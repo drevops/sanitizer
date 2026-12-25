@@ -10,12 +10,12 @@ namespace DrevOps\Sanitizer\Dummy;
 class RasterImage {
 
   /**
-   * Largest width or height that each format can hold.
+   * Largest width or height to create in each format.
    */
   protected const array MAX_SIDES = [
     'gif' => 65535,
     'jpg' => 65500,
-    'png' => 1000000,
+    'png' => 65535,
     'webp' => 16383,
   ];
 
@@ -23,6 +23,21 @@ class RasterImage {
    * Most memory to use for an image, in bytes.
    */
   protected const int MAX_MEMORY = 128 * 1024 * 1024;
+
+  /**
+   * Memory to leave free for the encoder and its output, in bytes.
+   */
+  protected const int RESERVED_MEMORY = 8 * 1024 * 1024;
+
+  /**
+   * Most pixels to draw. A larger size makes even a tiny original slow.
+   */
+  protected const int MAX_PIXELS = 50000000;
+
+  /**
+   * Size of a memory page, in bytes.
+   */
+  protected const int PAGE_SIZE = 4096;
 
   /**
    * Memory used for each image row in addition to its pixels, in bytes.
@@ -48,14 +63,17 @@ class RasterImage {
 
     [$width, $height] = $this->readSize($path);
 
-    if ($width < 1 || $height < 1 || max($width, $height) > self::MAX_SIDES[$format]) {
+    if ($width < 1 || $height < 1 || max($width, $height) > self::MAX_SIDES[$format] || $width * $height > self::MAX_PIXELS) {
       return NULL;
     }
 
     // Only the WebP encoder needs a true color image. A true color pixel takes
     // 4 bytes, and the encoder makes its own copy.
     $is_true_color = $format === 'webp';
-    $required_memory = $height * ($width * ($is_true_color ? 8 : 1) + self::ROW_OVERHEAD);
+    $row_size = $width * ($is_true_color ? 8 : 1);
+    // PHP allocates each row separately, and can round it up by almost a page
+    // or, if it is smaller than a page, by less than its own size.
+    $required_memory = $height * ($row_size + min($row_size, self::PAGE_SIZE) + self::ROW_OVERHEAD);
 
     if ($required_memory > $this->getAvailableMemory()) {
       return NULL;
@@ -113,7 +131,7 @@ class RasterImage {
   protected function getAvailableMemory(): int {
     $limit = ini_parse_quantity(ini_get('memory_limit'));
 
-    return $limit > 0 ? min(self::MAX_MEMORY, $limit - memory_get_usage(TRUE)) : self::MAX_MEMORY;
+    return $limit > 0 ? min(self::MAX_MEMORY, $limit - memory_get_usage(TRUE) - self::RESERVED_MEMORY) : self::MAX_MEMORY;
   }
 
 }

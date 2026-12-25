@@ -84,6 +84,7 @@ final class DummyGeneratorTest extends UnitTestCase {
     yield 'zero size' => ['a.png', self::createPngHeader(0, 0)];
     yield 'huge area' => ['a.png', self::createPngHeader(900000, 900000)];
     yield 'huge area, jpg' => ['a.jpg', self::createPngHeader(60000, 60000)];
+    yield 'area just over the limit' => ['a.png', self::createPngHeader(10000, 5001)];
     yield 'many rows' => ['a.png', self::createPngHeader(1, 2000000000)];
     yield 'side too long for gif' => ['a.gif', self::createPngHeader(65536, 1)];
     yield 'side too long for jpg' => ['a.jpg', self::createPngHeader(65501, 1)];

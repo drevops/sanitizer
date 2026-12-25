@@ -45,7 +45,8 @@ final class DummyGeneratorTest extends FunctionalTestCase {
 
     yield 'GD without WebP' => ['disable_functions=imagewebp', 'webp', 20, 10];
     yield 'GD without JPEG' => ['disable_functions=imagejpeg', 'jpg', 20, 10];
-    yield 'low memory limit' => ['memory_limit=32M', 'png', 8000, 8000];
+    yield 'low memory limit' => ['memory_limit=32M', 'png', 6000, 6000];
+    yield 'rows rounded up to 2 memory pages' => ['memory_limit=64M', 'png', 4097, 12000];
   }
 
   #[DataProvider('dataProviderMedia')]
