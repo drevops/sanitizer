@@ -16,7 +16,6 @@
 
     <file>src</file>
     <file>bin/sanitizer</file>
-    <file>playground</file>
     <file>tests/benchmark</file>
     <file>tests/phpunit</file>
 

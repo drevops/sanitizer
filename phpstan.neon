@@ -9,7 +9,6 @@ parameters:
   paths:
     - src
     - bin/sanitizer
-    - playground
     - tests/benchmark
     - tests/phpunit
 

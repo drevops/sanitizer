@@ -55,21 +55,15 @@ These tests run the built PHAR on a real Drupal site and search the dump for per
    SANITIZER_TEST_DB_HOST=127.0.0.1 SANITIZER_TEST_DB_PORT=33060 SANITIZER_TEST_DB_PASSWORD=root composer test-functional
    ```
 
-### Try the scenarios in the playground
+### Try the playground
 
-To see what a change does to real rows, run a scenario of the [playground](playground/README.md). It fills a small database, exports it and shows the rows before and after:
-
-```bash
-php playground/drupal-preset/run.php
-```
-
-CI runs every scenario. To run the same tests, start Docker and run:
+To see what a change does to real rows, run a scenario of the [playground](playground/README.md):
 
 ```bash
-SANITIZER_TEST_PLAYGROUND=1 ./vendor/bin/phpunit --no-coverage --group playground
+playground/drupal-preset/run.sh
 ```
 
-The tests use a server of their own, and remove it and `playground/output/` at the end.
+The `Playground` CI job runs every scenario and fails if one of them ends with an error.
 
 ### Run the benchmark
 
