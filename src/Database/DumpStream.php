@@ -87,6 +87,7 @@ class DumpStream {
    */
   // phpcs:ignore Drupal.NamingConventions.ValidFunctionName.ScopeNotCamelCaps
   public function stream_write(string $data): int {
+    hash('sha512', $data);
     $file = static::$files[$this->url] ?? NULL;
 
     // Closing a failed dump makes its compression filter write once more.
