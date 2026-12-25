@@ -329,5 +329,12 @@ composer build
 
 To report a vulnerability privately, follow [`SECURITY.md`](SECURITY.md). It also lists the versions that get security fixes.
 
+## Credits
+
+The work of these people inspired the way Sanitizer streams a database into a dump. Thank you to:
+
+- [Smile](https://github.com/Smile-SA) and the contributors of [gdpr-dump](https://github.com/Smile-SA/gdpr-dump)
+- [Druid.fi](https://github.com/druidfi), [Diego Torres](https://github.com/ifsnop) and the contributors of [mysqldump-php](https://github.com/druidfi/mysqldump-php)
+
 ---
 _This repository was created using the [Scaffold](https://getscaffold.dev/) project template_

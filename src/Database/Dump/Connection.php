@@ -1,0 +1,177 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DrevOps\Sanitizer\Database\Dump;
+
+use DrevOps\Sanitizer\Database\ExportException;
+use Pdo\Mysql;
+
+/**
+ * A connection that sees 1 moment of the source database and can't change it.
+ *
+ * A read-only transaction with a consistent snapshot is open for as long as
+ * the object exists. Only InnoDB tables have snapshots.
+ */
+class Connection {
+
+  /**
+   * Character set of the connection and of the dump.
+   */
+  public const string CHARACTER_SET = 'utf8mb4';
+
+  /**
+   * SQL mode of the connection and of the dump.
+   *
+   * The mode decides how values are quoted. If the 2 modes differ, a value can
+   * end its quotes early and run as SQL when the dump is loaded.
+   */
+  public const string SQL_MODE = 'NO_AUTO_VALUE_ON_ZERO';
+
+  /**
+   * Time zone of the connection and of the dump, for "TIMESTAMP" values.
+   */
+  public const string TIME_ZONE = '+00:00';
+
+  /**
+   * Prepares the session and starts the transaction.
+   *
+   * The server ends a query that runs for too long, or that waits too long for
+   * a slow output. MariaDB has another name for the first limit.
+   */
+  protected const array SESSION_STATEMENTS = [
+    "SET SESSION sql_mode = '" . self::SQL_MODE . "', time_zone = '" . self::TIME_ZONE . "', sql_quote_show_create = 1",
+    'SET SESSION net_write_timeout = 3600 /*!80000 , max_execution_time = 0 */ /*M!100100 , max_statement_time = 0 */',
+    'SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ',
+    'START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY',
+  ];
+
+  /**
+   * The driver connection.
+   */
+  protected \PDO $pdo;
+
+  /**
+   * Connect to a database.
+   *
+   * @param array<string, mixed> $values
+   *   The connection: "name", "user", "password", "host", "port",
+   *   "unix_socket" and "driver_options". Each one except "name" is optional.
+   *
+   * @throws \DrevOps\Sanitizer\Database\ExportException
+   *   When the connection fails.
+   */
+  public function __construct(#[\SensitiveParameter] array $values) {
+    $dsn = ['charset=' . static::CHARACTER_SET];
+
+    foreach (['host' => 'host', 'port' => 'port', 'unix_socket' => 'unix_socket', 'name' => 'dbname'] as $key => $parameter) {
+      $value = $this->getText($values, $key);
+
+      if ($value !== '') {
+        // In a DSN, 2 semicolons stand for 1 in the value.
+        $dsn[] = $parameter . '=' . str_replace(';', ';;', $value);
+      }
+    }
+
+    if ($this->getText($values, 'name') === '') {
+      throw new ExportException('The database connection has no database name.');
+    }
+
+    $options = [
+      \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,
+      // Without this, PHP converts a "FLOAT" or "DOUBLE" value and changes its
+      // last digits.
+      \PDO::ATTR_STRINGIFY_FETCHES => TRUE,
+      // A buffered query holds the whole table in memory.
+      Mysql::ATTR_USE_BUFFERED_QUERY => FALSE,
+      Mysql::ATTR_MULTI_STATEMENTS => FALSE,
+    ];
+
+    // The driver reports a failed connection with a warning too.
+    set_error_handler(static fn(): bool => TRUE);
+
+    try {
+      $this->pdo = new \PDO('mysql:' . implode(';', $dsn), $this->getText($values, 'user'), $this->getText($values, 'password'), $options + (array) ($values['driver_options'] ?? []));
+
+      foreach (static::SESSION_STATEMENTS as $statement) {
+        $this->pdo->exec($statement);
+      }
+    }
+    catch (\PDOException $exception) {
+      throw new ExportException($exception->getMessage(), 0, $exception);
+    }
+    finally {
+      restore_error_handler();
+    }
+  }
+
+  /**
+   * Run a statement that returns no rows.
+   */
+  public function execute(string $sql): void {
+    $this->pdo->exec($sql);
+  }
+
+  /**
+   * Get all rows of a query.
+   *
+   * @return list<array<string, string|null>>
+   *   The rows, keyed by column.
+   *
+   * @throws \DrevOps\Sanitizer\Database\ExportException
+   *   When the query fails.
+   */
+  public function fetchAll(string $sql): array {
+    try {
+      /** @var list<array<string, string|null>> $rows */
+      $rows = $this->query($sql, \PDO::FETCH_ASSOC)->fetchAll();
+    }
+    catch (\PDOException $exception) {
+      throw new ExportException($exception->getMessage(), 0, $exception);
+    }
+
+    return $rows;
+  }
+
+  /**
+   * Start a query whose rows stay on the server until they are read.
+   *
+   * @return \PDOStatement
+   *   The statement. Each of its rows is a list of values.
+   */
+  public function stream(string $sql): \PDOStatement {
+    return $this->query($sql, \PDO::FETCH_NUM);
+  }
+
+  /**
+   * Get the function that quotes a value for the SQL mode and character set.
+   *
+   * @return \Closure(string): (string|false)
+   *   The function of the driver.
+   */
+  public function getQuote(): \Closure {
+    return $this->pdo->quote(...);
+  }
+
+  /**
+   * Run a query.
+   */
+  protected function query(string $sql, int $fetch_mode): \PDOStatement {
+    return $this->pdo->query($sql, $fetch_mode) ?: throw new \LogicException('The driver does not throw its errors.');
+  }
+
+  /**
+   * Get a value of the connection as text.
+   *
+   * @param array<string, mixed> $values
+   *   The connection.
+   * @param string $key
+   *   The key of the value.
+   */
+  protected function getText(#[\SensitiveParameter] array $values, string $key): string {
+    $value = $values[$key] ?? '';
+
+    return is_scalar($value) ? (string) $value : '';
+  }
+
+}

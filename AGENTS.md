@@ -57,7 +57,8 @@ and `check files`. It accepts any input, prints an error and exits with code 1.
 
 `src/Database/TypeAdapter.php` corrects what the dump library writes incorrectly,
 such as wide `BIT` values. `ExportDbFaithfulTest` compares a copy with its
-original. To cover another column type, add it to `createTables()` there.
+original. To cover another column type, add it to `createTables()` in
+`FaithfulTestCase`.
 
 Only the dump goes to standard output.
 
@@ -84,6 +85,39 @@ in `commit()`, after the whole dump is on the disk:
   many PHP builds have no `pcntl`.
 - `DumpStream` fails on an incomplete write. `DumpTarget` compresses the dump,
   because the dump library ignores failed writes when it does.
+
+### Streaming export
+
+`src/Database/Dump/` is Sanitizer's own export, which will replace gdpr-dump. It
+makes a copy without rules, and no command uses it yet. The benchmark runs it with
+`tests/benchmark/ExportCommand.php`. Each class has 1 job:
+
+- `Connection` prepares the session and starts 1 read-only transaction with a
+  consistent snapshot. The transaction lasts as long as the object.
+- `Schema` reads the tables, columns, foreign keys, views and triggers.
+- `Plan` says for each table whether to copy it, write only its structure or leave
+  it out. A check builds the plan and stops. An export runs the same plan.
+- `RowReader` yields the rows of 1 table from an unbuffered query. The connection
+  can't run another query until the last row is read.
+- `RowTransformer` returns each row as it is. It gets the real values, so a binary
+  value is its bytes and not hexadecimal text.
+- `SqlWriter` writes the structure and the rows. It works without a server, so test
+  how a value or a statement is written in `SqlWriterTest`.
+- `Dumper` runs a plan and writes to a `DumpTarget`.
+
+Keep these rules when you change it:
+
+- The SQL mode, character set and time zone of the connection and the dump come
+  from the same constants in `Connection`. With different ones, a value could run as
+  SQL when the dump is loaded.
+- Never write a name from the database in an SQL comment. A line break in the name
+  would end the comment.
+- The loop in `SqlWriter::writeRows()` runs for every value. Run the benchmark
+  after you change it.
+- To add a column type that isn't text, add it to `ColumnType`.
+
+`FaithfulTestCase` has the tests of a copy without rules. `ExportDbFaithfulTest`
+runs them with `export db`, and `DumperDatabaseTest` with the streaming export.
 
 ### Build a command
 
@@ -244,7 +278,8 @@ a value there on its own, add it to `tests/drupal/seed.php`.
 
 ### Benchmark
 
-`tests/benchmark/` measures `export db` and `mysqldump` on a 10 GB database.
+`tests/benchmark/` measures `export db`, the streaming export and `mysqldump` on a
+10 GB database.
 `CONTRIBUTING.md` describes how to run it. `BenchmarkDatabaseTest` fills a very
 small database and exports it with every profile of the benchmark. To measure
 another rule, add a profile to `tests/benchmark/sanitizer.yml` and its name to

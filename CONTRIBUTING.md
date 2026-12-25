@@ -57,7 +57,7 @@ These tests install a real Drupal site, export it and search the dump for person
 
 ### Run the benchmark
 
-The benchmark compares the time and the peak memory of `export db` and `mysqldump` on a 10 GB database. It runs in Docker and needs about 25 GB of free disk space and 4 GB of free memory. Stop other programs first, because they change the times.
+The benchmark compares the time and the peak memory of `export db`, `mysqldump` and the streaming export in `src/Database/Dump/` on a 10 GB database. It runs in Docker and needs about 25 GB of free disk space and 4 GB of free memory. Stop other programs first, because they change the times.
 
 To run the benchmark:
 

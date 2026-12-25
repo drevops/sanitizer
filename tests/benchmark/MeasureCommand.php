@@ -23,11 +23,12 @@ class MeasureCommand extends Command {
   /**
    * The names of the measured dumps, keyed by the profile that makes them.
    *
-   * "mysqldump" isn't a profile.
+   * "mysqldump" and "own-export" aren't profiles.
    */
   protected const array DUMPS = [
     'mysqldump' => '`mysqldump`',
     'no-rules' => '`export db` without rules',
+    'own-export' => 'Own export without rules',
     'drupal' => '`export db` with the `drupal` preset',
     'table-random' => '1 table, random emails',
     'table-unique' => '1 table, random emails with `unique`',
@@ -108,19 +109,23 @@ class MeasureCommand extends Command {
    */
   protected function measure(string $name, string $file): array {
     // The options give the same kind of dump as the defaults of "export db".
-    $command = $name === 'mysqldump' ? [
-      'mysqldump',
-      '--host=' . $this->getVariable('HOST'),
-      '--port=' . $this->getVariable('PORT', '3306'),
-      '--user=' . $this->getVariable('USER'),
-      '--single-transaction',
-      '--complete-insert',
-      '--hex-blob',
-      '--no-tablespaces',
-      '--default-character-set=utf8mb4',
-      '--result-file=' . $file,
-      $this->getVariable('DATABASE'),
-    ] : [PHP_BINARY, dirname(__DIR__, 2) . '/bin/sanitizer', 'export', 'db', '--config=' . __DIR__ . '/sanitizer.yml', '--profile=' . $name, $file];
+    $command = match ($name) {
+      'mysqldump' => [
+        'mysqldump',
+        '--host=' . $this->getVariable('HOST'),
+        '--port=' . $this->getVariable('PORT', '3306'),
+        '--user=' . $this->getVariable('USER'),
+        '--single-transaction',
+        '--complete-insert',
+        '--hex-blob',
+        '--no-tablespaces',
+        '--default-character-set=utf8mb4',
+        '--result-file=' . $file,
+        $this->getVariable('DATABASE'),
+      ],
+      'own-export' => [PHP_BINARY, __DIR__ . '/benchmark.php', 'export', $file],
+      default => [PHP_BINARY, dirname(__DIR__, 2) . '/bin/sanitizer', 'export', 'db', '--config=' . __DIR__ . '/sanitizer.yml', '--profile=' . $name, $file],
+    };
 
     $process = new Process(['/usr/bin/time', '--format=%e %U %S %M', ...$command], NULL, ['MYSQL_PWD' => $this->getVariable('PASSWORD')], NULL, NULL);
 
