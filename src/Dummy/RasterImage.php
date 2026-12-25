@@ -57,7 +57,10 @@ class RasterImage {
    *   or the original has no readable size or is too large.
    */
   public function create(string $path, string $format): ?string {
-    if (!function_exists('imagecreate') || !function_exists($format === 'jpg' ? 'imagejpeg' : 'image' . $format)) {
+    // Only the WebP encoder needs a true color image.
+    $is_true_color = $format === 'webp';
+
+    if (!function_exists($is_true_color ? 'imagecreatetruecolor' : 'imagecreate') || !function_exists($format === 'jpg' ? 'imagejpeg' : 'image' . $format)) {
       return NULL;
     }
 
@@ -67,9 +70,7 @@ class RasterImage {
       return NULL;
     }
 
-    // Only the WebP encoder needs a true color image. A true color pixel takes
-    // 4 bytes, and the encoder makes its own copy.
-    $is_true_color = $format === 'webp';
+    // A true color pixel takes 4 bytes, and the encoder makes its own copy.
     $row_size = $width * ($is_true_color ? 8 : 1);
     // PHP allocates each row separately, and can round it up by almost a page
     // or, if it is smaller than a page, by less than its own size.
