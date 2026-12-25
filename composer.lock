@@ -4,8 +4,75 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "6b7189b692d6dad17651499eecf99368",
+    "content-hash": "79a93722edd652c1bc511f4b790b5b11",
     "packages": [
+        {
+            "name": "alexskrypnyk/file",
+            "version": "1.6.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/AlexSkrypnyk/file.git",
+                "reference": "38523bb62902c376095607bc499f1b8b85015498"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/AlexSkrypnyk/file/zipball/38523bb62902c376095607bc499f1b8b85015498",
+                "reference": "38523bb62902c376095607bc499f1b8b85015498",
+                "shasum": ""
+            },
+            "require": {
+                "php": ">=8.3",
+                "symfony/filesystem": "^7.4.21 || ^8.0.15"
+            },
+            "require-dev": {
+                "alexskrypnyk/phpunit-helpers": "^1.3.0",
+                "composer": ">=2.11.0",
+                "dealerdirect/phpcodesniffer-composer-installer": "^1.2.1",
+                "drevops/phpcs-standard": "^1.1.1",
+                "drupal/coder": "^9.0.1",
+                "ergebnis/composer-normalize": "^2.59.0",
+                "mikey179/vfsstream": "^1.6.12",
+                "phpbench/phpbench": "^1.7.1",
+                "phpstan/phpstan": "^2.4.0",
+                "phpunit/phpunit": "^11.5.58 || ^12.5.47 || ^13.5.1",
+                "rector/rector": "^2.9.4"
+            },
+            "suggest": {
+                "phpunit/phpunit": "Required for using FileAssertionsTrait and DirectoryAssertionsTrait (^11, ^12 or ^13)"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "AlexSkrypnyk\\File\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "GPL-2.0-or-later"
+            ],
+            "authors": [
+                {
+                    "name": "Alex Skrypnyk",
+                    "email": "alex@drevops.com",
+                    "homepage": "https://alexskrypnyk.com",
+                    "role": "Maintainer"
+                }
+            ],
+            "description": "Provides file manipulations functionality.",
+            "homepage": "https://github.com/alexskrypnyk/file",
+            "support": {
+                "issues": "https://github.com/alexskrypnyk/file/issues",
+                "source": "https://github.com/alexskrypnyk/file"
+            },
+            "funding": [
+                {
+                    "url": "https://github.com/alexskrypnyk",
+                    "type": "github"
+                }
+            ],
+            "time": "2026-12-13T05:24:38+00:00",
+            "published-time": "2026-12-13T05:26:34+00:00"
+        },
         {
             "name": "doctrine/dbal",
             "version": "3.10.7",
@@ -2103,73 +2170,6 @@
         }
     ],
     "packages-dev": [
-        {
-            "name": "alexskrypnyk/file",
-            "version": "1.6.0",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/AlexSkrypnyk/file.git",
-                "reference": "38523bb62902c376095607bc499f1b8b85015498"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/AlexSkrypnyk/file/zipball/38523bb62902c376095607bc499f1b8b85015498",
-                "reference": "38523bb62902c376095607bc499f1b8b85015498",
-                "shasum": ""
-            },
-            "require": {
-                "php": ">=8.3",
-                "symfony/filesystem": "^7.4.21 || ^8.0.15"
-            },
-            "require-dev": {
-                "alexskrypnyk/phpunit-helpers": "^1.3.0",
-                "composer": ">=2.11.0",
-                "dealerdirect/phpcodesniffer-composer-installer": "^1.2.1",
-                "drevops/phpcs-standard": "^1.1.1",
-                "drupal/coder": "^9.0.1",
-                "ergebnis/composer-normalize": "^2.59.0",
-                "mikey179/vfsstream": "^1.6.12",
-                "phpbench/phpbench": "^1.7.1",
-                "phpstan/phpstan": "^2.4.0",
-                "phpunit/phpunit": "^11.5.58 || ^12.5.47 || ^13.5.1",
-                "rector/rector": "^2.9.4"
-            },
-            "suggest": {
-                "phpunit/phpunit": "Required for using FileAssertionsTrait and DirectoryAssertionsTrait (^11, ^12 or ^13)"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "AlexSkrypnyk\\File\\": "src/"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "GPL-2.0-or-later"
-            ],
-            "authors": [
-                {
-                    "name": "Alex Skrypnyk",
-                    "email": "alex@drevops.com",
-                    "homepage": "https://alexskrypnyk.com",
-                    "role": "Maintainer"
-                }
-            ],
-            "description": "Provides file manipulations functionality.",
-            "homepage": "https://github.com/alexskrypnyk/file",
-            "support": {
-                "issues": "https://github.com/alexskrypnyk/file/issues",
-                "source": "https://github.com/alexskrypnyk/file"
-            },
-            "funding": [
-                {
-                    "url": "https://github.com/alexskrypnyk",
-                    "type": "github"
-                }
-            ],
-            "time": "2026-12-13T05:24:38+00:00",
-            "published-time": "2026-12-13T05:26:34+00:00"
-        },
         {
             "name": "alexskrypnyk/phpunit-helpers",
             "version": "1.3.0",
