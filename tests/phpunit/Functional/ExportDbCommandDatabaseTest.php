@@ -72,6 +72,16 @@ final class ExportDbCommandDatabaseTest extends DatabaseTestCase {
     }
   }
 
+  /**
+   * Test the report of a complete dump.
+   *
+   * @param string $rules
+   *   The gdpr-dump configuration.
+   * @param list<string> $expected_without_data
+   *   The lines for the tables without data.
+   * @param list<string> $expected_with_rules
+   *   The lines for the tables with rules.
+   */
   #[DataProvider('dataProviderReport')]
   public function testReport(string $rules, array $expected_without_data, array $expected_with_rules): void {
     $this->databaseExecute($this->databaseSource, 'CREATE TABLE log_old LIKE log; CREATE TABLE `<info>odd</info>` (id INT PRIMARY KEY, `<b>` VARCHAR(255))');
