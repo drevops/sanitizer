@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DrevOps\Sanitizer\Tests\Functional;
 
+use AlexSkrypnyk\File\File;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -42,6 +43,19 @@ final class BenchmarkDatabaseTest extends DatabaseTestCase {
     yield 'random' => ['table-random', 'webform_submission_data', 'person1@mail.example'];
     yield 'unique' => ['table-unique', 'webform_submission_data', 'person1@mail.example'];
     yield 'row ID' => ['table-row-id', 'user+50@localhost.localdomain', 'person1@mail.example'];
+  }
+
+  public function testOwnExport(): void {
+    $file = self::$sut . '/dump.sql';
+    $this->processRun('php', ['tests/benchmark/benchmark.php', 'export', $file], [], $this->getVariables());
+
+    $this->assertProcessSuccessful();
+    $this->databaseLoad($this->databaseTarget, File::read($file));
+
+    foreach (['webform_submission_data', 'cache_render', 'comment__comment_body'] as $table) {
+      $query = sprintf('CHECKSUM TABLE %s', $table);
+      $this->assertSame($this->databaseFetch($this->databaseSource, $query)[0]['Checksum'], $this->databaseFetch($this->databaseTarget, $query)[0]['Checksum']);
+    }
   }
 
   public function testFillRefusesDatabaseWithTables(): void {
