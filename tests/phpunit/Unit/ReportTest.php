@@ -30,6 +30,8 @@ final class ReportTest extends UnitTestCase {
     yield 'none' => [[], ['Tables: 0']];
     yield 'without parts' => [['log' => [], 'cache' => []], ['Tables: 2', '  cache', '  log']];
     yield 'with parts' => [['log' => ['message'], 'customer' => ['name', 'email']], ['Tables: 2', '  customer: email, name', '  log: message']];
+    yield 'control characters' => [["a\n  b: c" => ["\e[2J", "\u{9B}2J", "\x7F"]], ['Tables: 1', '  a\x0A  b: c: \x1B[2J, \x7F, \x9B2J']];
+    yield 'letters outside ASCII' => [['café' => ['имя', '🎉']], ['Tables: 1', '  café: имя, 🎉']];
     yield 'numbers as names' => [['20' => ['2', '10'], '3' => []], ['Tables: 2', '  20: 10, 2', '  3']];
   }
 
