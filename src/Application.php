@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DrevOps\Sanitizer;
 
+use DrevOps\Sanitizer\Command\ExportDbCommand;
 use DrevOps\Sanitizer\Command\UnbuiltCommand;
 use Symfony\Component\Console\Application as ConsoleApplication;
 use Symfony\Component\Console\Input\ArgvInput;
@@ -43,7 +44,7 @@ class Application extends ConsoleApplication {
   protected function getDefaultCommands(): array {
     return [
       ...parent::getDefaultCommands(),
-      new UnbuiltCommand('export db', 'Write a sanitized database dump'),
+      new ExportDbCommand(),
       new UnbuiltCommand('export files', 'Write a sanitized copy of a files directory'),
       new UnbuiltCommand('check db', 'Check the rules against the database'),
       new UnbuiltCommand('check files', 'Show which files would be kept or replaced'),

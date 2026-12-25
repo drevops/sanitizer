@@ -44,16 +44,15 @@ final class ApplicationTest extends FunctionalTestCase {
   }
 
   public static function dataProviderUnbuiltCommand(): \Iterator {
-    yield 'export db' => [['export', 'db'], 'export db'];
     yield 'export files' => [['export', 'files'], 'export files'];
     yield 'check db' => [['check', 'db'], 'check db'];
     yield 'check files' => [['check', 'files'], 'check files'];
     yield 'arguments' => [['export', 'files', 'source', 'target'], 'export files'];
-    yield 'options' => [['export', 'db', '--host=localhost', '--profile', 'site', 'dump.sql'], 'export db'];
-    yield 'option before the name' => [['--profile=site', 'export', 'db'], 'export db'];
+    yield 'options' => [['check', 'files', '--exclude=tmp', '--profile', 'site', 'source'], 'check files'];
+    yield 'option before the name' => [['--profile=site', 'check', 'db'], 'check db'];
     yield 'arguments that repeat a command name' => [['export', 'files', 'check', 'db'], 'export files'];
-    yield 'name as a single argument' => [['export db'], 'export db'];
-    yield 'quiet' => [['export', 'db', '--quiet'], 'export db'];
+    yield 'name as a single argument' => [['check db'], 'check db'];
+    yield 'quiet' => [['check', 'db', '--quiet'], 'check db'];
   }
 
   public function testUnbuiltCommandLeavesFilesUnchanged(): void {
@@ -66,10 +65,7 @@ final class ApplicationTest extends FunctionalTestCase {
     $this->runSanitizer(['export', 'files', $source, '--in-place']);
     $this->assertProcessFailed();
 
-    $this->runSanitizer(['export', 'db', self::$sut . '/dump.sql']);
-    $this->assertProcessFailed();
-
-    $this->assertFilesDoNotExist(self::$sut, ['target', 'dump.sql']);
+    $this->assertFilesDoNotExist(self::$sut, ['target']);
     $this->assertCount(1, File::scandir(self::$sut));
     $this->assertFileContainsString($source . '/private/report.txt', 'Original content');
   }

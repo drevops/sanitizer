@@ -1,0 +1,280 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DrevOps\Sanitizer\Database;
+
+use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\Exception as DatabaseException;
+use DrevOps\Sanitizer\Config\ConfigException;
+use Druidfi\Mysqldump\Mysqldump;
+use Smile\GdprDump\AppKernel;
+use Smile\GdprDump\Config\Config;
+use Smile\GdprDump\Config\Loader\ConfigLoader;
+use Smile\GdprDump\Config\Validator\JsonSchemaValidator;
+use Smile\GdprDump\Database\DatabaseFactory;
+use Smile\GdprDump\Database\DatabaseInterface;
+use Smile\GdprDump\Dumper\DumperInterface;
+use Symfony\Component\DependencyInjection\ContainerInterface;
+
+/**
+ * Writes a sanitized database dump with gdpr-dump, in the same process.
+ */
+class DatabaseExporter {
+
+  /**
+   * Values of the "dump" settings that the configuration doesn't set.
+   */
+  protected const array DUMP_SETTINGS = [
+    'default_character_set' => 'utf8mb4',
+    'hex_blob' => TRUE,
+    'single_transaction' => TRUE,
+    'skip_definer' => TRUE,
+  ];
+
+  /**
+   * Column types that the "hex_blob" setting applies to.
+   */
+  protected const array BINARY_TYPES = [
+    'binary',
+    'bit',
+    'blob',
+    'geometry',
+    'geometrycollection',
+    'linestring',
+    'longblob',
+    'mediumblob',
+    'multilinestring',
+    'multipoint',
+    'multipolygon',
+    'point',
+    'polygon',
+    'tinyblob',
+    'varbinary',
+  ];
+
+  /**
+   * Write a dump.
+   *
+   * @param array<mixed> $rules
+   *   The gdpr-dump configuration.
+   * @param string $directory
+   *   Absolute path to the directory where relative paths in "extends" start.
+   * @param array<string, string> $connection
+   *   Values that replace the ones in the "database" section of the rules.
+   * @param string $output
+   *   The file or stream to write to. Replaces "dump.output" in the rules.
+   *
+   * @throws \DrevOps\Sanitizer\Config\ConfigException
+   *   When gdpr-dump refuses the configuration. Nothing is written.
+   * @throws \DrevOps\Sanitizer\Database\ExportException
+   *   When the connection or the export fails. The output can be incomplete.
+   */
+  public function export(array $rules, string $directory, array $connection, string $output): void {
+    $kernel = new AppKernel();
+    // Sets an error handler that turns PHP warnings into exceptions, so a
+    // failed write stops the export.
+    $kernel->boot();
+
+    try {
+      $container = $kernel->getContainer();
+      $config = $this->createConfig($container, $rules, $directory, $connection);
+      $config->set('dump', ['output' => $output] + (array) $config->get('dump'));
+
+      // This sets the adapter for all instances. gdpr-dump creates its own one.
+      (new Mysqldump('mysql:host=localhost;dbname=any'))->addTypeAdapter(TypeAdapter::class);
+
+      /** @var \Smile\GdprDump\Dumper\DumperInterface $dumper */
+      $dumper = $container->get('dumper');
+      $this->check($dumper, $config);
+      $this->dump($dumper, $config);
+    }
+    finally {
+      restore_error_handler();
+    }
+  }
+
+  /**
+   * Create a complete and valid gdpr-dump configuration.
+   *
+   * @param \Symfony\Component\DependencyInjection\ContainerInterface $container
+   *   The gdpr-dump services.
+   * @param array<mixed> $rules
+   *   The gdpr-dump configuration.
+   * @param string $directory
+   *   Absolute path to the directory where relative paths in "extends" start.
+   * @param array<string, string> $connection
+   *   Values that replace the ones in the "database" section of the rules.
+   */
+  protected function createConfig(ContainerInterface $container, array $rules, string $directory, array $connection): Config {
+    $config = new Config();
+
+    try {
+      $this->loadParents($container, $config, $rules['extends'] ?? [], $directory);
+      unset($rules['extends']);
+      $config->merge($rules);
+
+      // The schema refuses an empty section with a message about its type. With
+      // a driver in it, the message is about the missing database name.
+      $this->overrideSection($config, 'database', static fn(array $section): array => $connection + $section ?: ['driver' => DatabaseInterface::DRIVER_MYSQL]);
+      $this->overrideSection($config, 'dump', static fn(array $section): array => array_diff_key($section, ['output' => TRUE]) + static::DUMP_SETTINGS);
+
+      try {
+        /** @var \Smile\GdprDump\Config\Compiler\CompilerInterface $compiler */
+        $compiler = $container->get('config.compiler');
+        $compiler->compile($config);
+      }
+      catch (\Throwable $exception) {
+        // The compiler doesn't expect a section of a wrong type. The schema has
+        // a message for it.
+        if ($exception instanceof \TypeError) {
+          $this->validate($config);
+        }
+
+        throw $exception;
+      }
+
+      $this->validate($config);
+    }
+    catch (ConfigException $exception) {
+      throw $exception;
+    }
+    catch (\Throwable $exception) {
+      throw new ConfigException($this->hideDatabaseUrl($exception->getMessage(), $config), 0, $exception);
+    }
+
+    return $config;
+  }
+
+  /**
+   * Load the configurations that the rules extend.
+   */
+  protected function loadParents(ContainerInterface $container, Config $config, mixed $parents, string $directory): void {
+    $parents = is_array($parents) ? $parents : [$parents];
+
+    foreach ($parents as $parent) {
+      if (!is_string($parent) || $parent === '') {
+        throw new ConfigException('"extends" in the gdpr-dump configuration must be a path or a list of paths.');
+      }
+    }
+
+    // The public method reads the list of parents only from a file. This one
+    // takes the list, and loads each file once, however many others extend it.
+    $loader = $container->get('config.loader');
+    (new \ReflectionMethod(ConfigLoader::class, 'loadParentFiles'))->invoke($loader, $parents, $config, $directory);
+  }
+
+  /**
+   * Change a section of the configuration.
+   *
+   * A section that isn't a map stays unchanged, for the validation to refuse.
+   *
+   * @param \Smile\GdprDump\Config\Config $config
+   *   The configuration.
+   * @param string $key
+   *   The key of the section.
+   * @param \Closure(array<mixed>): array<mixed> $override
+   *   Returns the new section for the current one.
+   */
+  protected function overrideSection(Config $config, string $key, \Closure $override): void {
+    $section = $config->has($key) ? $config->get($key) : [];
+
+    if (is_array($section)) {
+      $config->set($key, $override($section));
+    }
+  }
+
+  /**
+   * Check the configuration against the gdpr-dump schema.
+   */
+  protected function validate(Config $config): void {
+    $schema = dirname((string) (new \ReflectionClass(AppKernel::class))->getFileName(), 2) . '/app/config/schema.json';
+    $result = (new JsonSchemaValidator($schema))->validate($config->toArray());
+
+    if (!$result->isValid()) {
+      throw new ConfigException("The following errors were detected:\n  - " . implode("\n  - ", $result->getMessages()));
+    }
+  }
+
+  /**
+   * Check the configuration against the database, without writing anything.
+   */
+  protected function check(DumperInterface $dumper, Config $config): void {
+    // The dumper replaces the table patterns with the names of the tables.
+    $resolved_config = clone $config;
+
+    try {
+      $dumper->dump($resolved_config, TRUE);
+      $this->checkBinaryColumns($resolved_config);
+    }
+    catch (DatabaseException | \PDOException | \ErrorException $exception) {
+      throw new ExportException($exception->getMessage(), 0, $exception);
+    }
+    catch (ConfigException $exception) {
+      throw $exception;
+    }
+    catch (\Throwable $exception) {
+      throw new ConfigException($exception->getMessage(), 0, $exception);
+    }
+  }
+
+  /**
+   * Check that no rule gets the hexadecimal form of a binary value.
+   *
+   * With "hex_blob", a converter gets hexadecimal text and its result is
+   * written as hexadecimal. Converters of structured data find nothing to
+   * replace in it and return the real value, and others make the dump invalid.
+   */
+  protected function checkBinaryColumns(Config $config): void {
+    $settings = (array) $config->get('dump');
+
+    if ($settings['hex_blob'] !== TRUE) {
+      return;
+    }
+
+    $connection = (new DatabaseFactory())->create($config)->getConnection();
+    $columns = $connection->fetchAllNumeric('SELECT TABLE_NAME, COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND DATA_TYPE IN (?) ORDER BY TABLE_NAME, ORDINAL_POSITION', [static::BINARY_TYPES], [ArrayParameterType::STRING]);
+    $connection->close();
+
+    /** @var array<string, array{converters?: array<string, array{converter?: string, disabled?: bool}>}> $tables */
+    $tables = (array) $config->get('tables');
+
+    /** @var array{string, string} $names */
+    foreach ($columns as $names) {
+      [$table, $column] = $names;
+      $rule = $tables[$table]['converters'][$column] ?? ['disabled' => TRUE];
+
+      if (($rule['disabled'] ?? FALSE) || ($rule['converter'] ?? '') === 'setNull') {
+        continue;
+      }
+
+      throw new ConfigException(sprintf('The rule for the binary column "%s.%s" cannot be used while "dump.hex_blob" is on. Use the "setNull" converter, or set "hex_blob: false" in the "dump" section.', $table, $column));
+    }
+  }
+
+  /**
+   * Write the dump.
+   */
+  protected function dump(DumperInterface $dumper, Config $config): void {
+    try {
+      $dumper->dump($config);
+    }
+    catch (\Throwable $exception) {
+      // The date converters quote the value that they can't read.
+      $message = preg_replace('/(Failed to convert the value) ".*" (to a date\.)$/s', '$1 "***" $2', $exception->getMessage());
+
+      throw new ExportException((string) $message, 0, $exception);
+    }
+  }
+
+  /**
+   * Hide the database URL in a message, because it can contain a password.
+   */
+  protected function hideDatabaseUrl(string $message, Config $config): string {
+    $database = $config->get('database');
+    $url = is_array($database) ? $database['url'] ?? NULL : NULL;
+
+    return is_string($url) && $url !== '' ? str_replace($url, '***', $message) : $message;
+  }
+
+}

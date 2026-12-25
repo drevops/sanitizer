@@ -36,7 +36,7 @@ final class ApplicationTest extends UnitTestCase {
 
   public static function dataProviderRun(): \Iterator {
     yield 'version' => [new ArgvInput(['sanitizer', '--version']), Command::SUCCESS, 'Sanitizer 1.2.3'];
-    yield 'name in 2 tokens' => [new ArgvInput(['sanitizer', 'export', 'db']), Command::FAILURE, 'The "export db" command is not built yet.'];
+    yield 'name in 2 tokens' => [new ArgvInput(['sanitizer', 'export', 'files']), Command::FAILURE, 'The "export files" command is not built yet.'];
     yield 'name in array input' => [new ArrayInput(['command' => 'check files']), Command::FAILURE, 'The "check files" command is not built yet.'];
     yield 'name after the end of options' => [new ArgvInput(['sanitizer', 'help', '--', 'export', 'db']), Command::FAILURE, 'Command "export" is ambiguous.'];
   }

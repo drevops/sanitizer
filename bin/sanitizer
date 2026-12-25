@@ -10,6 +10,9 @@ declare(strict_types=1);
 
 use DrevOps\Sanitizer\Application;
 
+// PHP prints its own messages to standard output, where the dump goes.
+ini_set('display_errors', 'stderr');
+
 foreach ([
   $GLOBALS['_composer_autoload_path'] ?? NULL,
   __DIR__ . '/../../../autoload.php',
