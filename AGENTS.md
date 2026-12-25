@@ -37,8 +37,9 @@ and `check files`. It accepts any input, prints an error and exits with code 1.
   or a command's arguments.
 - It asks `DrushConnection` for the connection only when no part of one is set.
   It never mixes values of the 2 sources. `DrushConnection` runs the project's
-  `vendor/bin/drush sql:conf` as a separate process, and its messages never have
-  any of Drush's output, because the password is in it.
+  `vendor/bin/drush sql:conf --all` as a separate process. Keep `--all`: without
+  it, Drush runs the `mysql` client with the password as an argument. The
+  messages never have any of Drush's output, because the password is in it.
 - It merges a profile's rules into the preset, `resources/presets/<name>.yml`,
   with gdpr-dump's own merge. A merge keeps every key that the profile doesn't
   set, so put the exceptions of a preset rule in `parameters` and never use

@@ -54,14 +54,20 @@ final class DrushConnectionTest extends FunctionalTestCase {
   }
 
   public function testFindAfterWarnings(): void {
-    $this->drushCreateScript(self::$sut, 'echo "\nWarning: {old} in settings.php\n", json_encode(["driver" => "mysql", "database" => "site", "init_commands" => ["mode" => "SET {x}"]], JSON_PRETTY_PRINT), "\n";');
+    $this->drushCreateScript(self::$sut, 'echo "\nWarning: {old} in settings.php\n", json_encode(["default" => ["default" => ["driver" => "mysql", "database" => "site", "init_commands" => ["mode" => "SET {x}"]]]], JSON_PRETTY_PRINT), "\n";');
+
+    $this->assertSame(['name' => 'site'], (new DrushConnection())->find([self::$sut]));
+  }
+
+  public function testFindWithOtherConnections(): void {
+    $this->drushCreateScript(self::$sut, 'echo json_encode(["old" => ["default" => ["driver" => "mysql", "database" => "old"]], "default" => ["replica" => ["driver" => "mysql", "database" => "replica"], "default" => ["driver" => "mysql", "database" => "site"]]]);');
 
     $this->assertSame(['name' => 'site'], (new DrushConnection())->find([self::$sut]));
   }
 
   public function testShellLauncher(): void {
     $file = self::$sut . '/vendor/bin/drush';
-    File::dump($file, "#!/usr/bin/env sh\necho '{\"driver\": \"mysql\", \"database\": \"site\"}'\n");
+    File::dump($file, "#!/usr/bin/env sh\necho '{\"default\": {\"default\": {\"driver\": \"mysql\", \"database\": \"site\"}}}'\n");
     chmod($file, 0755);
 
     $this->assertSame(['name' => 'site'], (new DrushConnection())->find([self::$sut]));
@@ -86,7 +92,7 @@ final class DrushConnectionTest extends FunctionalTestCase {
     (new DrushConnection())->find([self::$sut]);
 
     $this->assertSame([
-      'arguments' => ['sql:conf', '--show-passwords', '--format=json', '--no-interaction'],
+      'arguments' => ['sql:conf', '--all', '--show-passwords', '--format=json', '--no-interaction'],
       'directory' => File::realpath(self::$sut),
       'pwd' => self::$sut,
       'verbosity' => FALSE,
@@ -114,9 +120,13 @@ final class DrushConnectionTest extends FunctionalTestCase {
     yield 'incomplete JSON' => ['echo \'{"password": "secret"\';', 'did not return a connection'];
     yield 'JSON text' => ['echo \'"secret"\';', 'did not return a connection'];
     yield 'empty list' => ['echo "[]";', 'did not return a connection'];
-    yield 'empty map' => ['echo "{}";', 'did not return a connection to a MySQL or MariaDB database'];
-    yield 'SQLite' => ['echo \'{"driver": "sqlite", "database": "site.sqlite"}\';', 'did not return a connection to a MySQL or MariaDB database'];
-    yield 'no database name' => ['echo \'{"driver": "mysql", "password": "secret"}\';', 'did not return a database name'];
+    yield 'empty map' => ['echo "{}";', 'did not return a connection'];
+    yield 'text in place of the targets' => ['echo \'{"default": "secret"}\';', 'did not return a connection'];
+    yield 'no default connection' => ['echo \'{"old": {"default": {"driver": "mysql", "database": "secret"}}}\';', 'did not return a connection'];
+    yield 'no default target' => ['echo \'{"default": {"replica": {"driver": "mysql", "database": "secret"}}}\';', 'did not return a connection'];
+    yield 'empty connection' => ['echo \'{"default": {"default": {}}}\';', 'did not return a connection to a MySQL or MariaDB database'];
+    yield 'SQLite' => ['echo \'{"default": {"default": {"driver": "sqlite", "database": "site.sqlite"}}}\';', 'did not return a connection to a MySQL or MariaDB database'];
+    yield 'no database name' => ['echo \'{"default": {"default": {"driver": "mysql", "password": "secret"}}}\';', 'did not return a database name'];
   }
 
   public function testTimeout(): void {

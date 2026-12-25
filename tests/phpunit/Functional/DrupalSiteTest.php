@@ -223,11 +223,20 @@ final class DrupalSiteTest extends DatabaseTestCase {
   }
 
   public function testPasswordStaysHidden(): void {
-    $this->processRun('./vendor/bin/drush', ['sql:conf', '--show-passwords'], [], $this->getExportVariables());
+    // Drush can run this client, which saves its arguments. A real one can be
+    // missing, or can end before the list of programs is read.
+    $calls = self::$sut . '/client/calls.log';
+    File::dump(self::$sut . '/client/mysql', "#!/bin/sh\necho \"\$@\" >> '" . $calls . "'\n");
+    chmod(self::$sut . '/client/mysql', 0755);
+    $variables = ['PATH' => self::$sut . '/client:' . getenv('PATH')] + $this->getExportVariables();
+
+    $this->processRun('./vendor/bin/drush', ['sql:conf', '--show-passwords'], [], $variables);
     $this->assertProcessOutputContains($this->databasePassword);
+    $this->assertStringContainsString($this->databasePassword, File::read($calls));
+    File::remove($calls);
 
     $this->writeConfig('{}');
-    $process = new Process($this->getExportCommand(TRUE), $this->processCwd, $this->getExportVariables());
+    $process = new Process($this->getExportCommand(TRUE), $this->processCwd, $variables);
     $programs = '';
     $process->start();
 
