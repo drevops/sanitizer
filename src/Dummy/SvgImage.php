@@ -15,6 +15,11 @@ class SvgImage {
   protected const int MAX_READ = 65536;
 
   /**
+   * Largest width or height to accept, in any unit.
+   */
+  protected const int MAX_LENGTH = 9999999;
+
+  /**
    * Create an empty drawing.
    *
    * @param string $path
@@ -69,11 +74,17 @@ class SvgImage {
     $lengths = [];
 
     foreach ([$width, $height] as $value) {
-      if (!preg_match('/^(\d{1,7})(?:(\.\d{1,3})\d*)?(px|pt|pc|mm|cm|in|em|ex)?$/D', trim($value), $matches)) {
+      if (!preg_match('/^(\+?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(px|pt|pc|mm|cm|in|em|ex)?$/Di', trim($value), $matches)) {
         return NULL;
       }
 
-      $lengths[] = $matches[1] . ($matches[2] ?? '') . ($matches[3] ?? '');
+      $length = round((float) $matches[1], 3);
+
+      if ($length > self::MAX_LENGTH) {
+        return NULL;
+      }
+
+      $lengths[] = $length . ($matches[2] ?? '');
     }
 
     return [$lengths[0], $lengths[1]];

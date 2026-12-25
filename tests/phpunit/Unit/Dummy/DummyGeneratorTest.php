@@ -130,6 +130,10 @@ final class DummyGeneratorTest extends UnitTestCase {
     yield 'pixels' => ['<svg width="640" height="480"><title>' . self::MARK . '</title></svg>', '640', '480'];
     yield 'units, single quotes' => ["<svg width='21cm'\n height = '29.7cm'></svg>", '21cm', '29.7cm'];
     yield 'long decimals' => ['<svg width="210.123456789mm" height="1.5">', '210.123mm', '1.5'];
+    yield 'scientific notation' => ['<svg width="2e2" height="1.5E+1em"/>', '200', '15em'];
+    yield 'no digits before the decimal point' => ['<svg width="+.5in" height="1em"/>', '0.5in', '1em'];
+    yield 'out of range' => ['<svg width="1e999" height="4"/>', '100', '100'];
+    yield 'negative' => ['<svg width="-5" height="4"/>', '100', '100'];
     yield 'view box' => ['<svg viewBox="0 0 24 12.5"/>', '24', '12.5'];
     yield 'view box with commas' => ['<svg viewBox="0,0, 24,12"/>', '24', '12'];
     yield 'relative size with a view box' => ['<svg width="100%" height="100%" viewBox="0 0 24 12"/>', '24', '12'];
