@@ -60,16 +60,30 @@ class FillCommand extends Command {
       throw new \InvalidArgumentException('The size must be a number greater than 0.');
     }
 
-    $connection = $this->connect();
+    $this->fill($this->connect(), (float) $size, $output);
 
+    return Command::SUCCESS;
+  }
+
+  /**
+   * Fill an empty database.
+   *
+   * @param \PDO $connection
+   *   The connection to the database.
+   * @param float $size
+   *   The size of the data and indexes in gigabytes.
+   * @param \Symfony\Component\Console\Output\OutputInterface $output
+   *   The output for the name and the rows of each table.
+   */
+  public function fill(\PDO $connection, float $size, OutputInterface $output): void {
     if ($this->fetch($connection, 'SHOW TABLES') !== []) {
-      throw new \RuntimeException(sprintf('The database "%s" is not empty.', $this->getVariable('DATABASE')));
+      throw new \RuntimeException(sprintf('The database "%s" is not empty.', $this->fetch($connection, 'SELECT DATABASE() AS name')[0]['name']));
     }
 
     $this->createSources($connection);
 
     foreach ($this->getTables() as $table => [$rows, $columns, $values]) {
-      $rows = max(1, (int) round($rows * (float) $size / static::BASE_SIZE));
+      $rows = max(1, (int) round($rows * $size / static::BASE_SIZE));
       $output->writeln(sprintf('%s: %s rows', $table, number_format($rows)));
       $connection->exec(sprintf('CREATE TABLE %s (%s) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4', $table, $columns));
 
@@ -79,8 +93,6 @@ class FillCommand extends Command {
 
       $this->fetch($connection, 'ANALYZE TABLE ' . $table);
     }
-
-    return Command::SUCCESS;
   }
 
   /**

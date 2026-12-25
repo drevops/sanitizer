@@ -19,10 +19,14 @@ trait ConnectionTrait {
   }
 
   /**
-   * Connect to the database.
+   * Connect to the server.
+   *
+   * @param string|null $database
+   *   The name of the database, or an empty string for none. Default: the one
+   *   that the variable sets.
    */
-  protected function connect(): \PDO {
-    $dsn = sprintf('mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4', $this->getVariable('HOST'), $this->getVariable('PORT', '3306'), $this->getVariable('DATABASE'));
+  protected function connect(?string $database = NULL): \PDO {
+    $dsn = sprintf('mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4', $this->getVariable('HOST'), $this->getVariable('PORT', '3306'), $database ?? $this->getVariable('DATABASE'));
 
     return new \PDO($dsn, $this->getVariable('USER'), $this->getVariable('PASSWORD'), [\PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC]);
   }

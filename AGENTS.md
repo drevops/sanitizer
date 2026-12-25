@@ -306,6 +306,19 @@ small database and exports it with every profile of the benchmark. To measure
 another rule, add a profile to `tests/benchmark/sanitizer.yml` and its name to
 `MeasureCommand::DUMPS`.
 
+The `*Bench.php` classes there are PHPBench benchmarks. `CompareCommand` runs
+them on 2 revisions in turns and fails on a regression. The
+`compare-performance.yml` workflow runs it on pull requests:
+
+- The benchmarks of the current checkout measure both revisions. The PHPBench
+  bootstrap file loads the code of the revision, so a benchmark can't use other
+  classes from `tests/benchmark/`.
+- `DatabaseBench` uses only the command line, so it can measure a revision with
+  other classes or dependencies.
+- The thresholds are in `Comparison`. They are above the difference between 2
+  measurements of the same code on a GitHub runner.
+- Only the `report` job can write to GitHub, and it runs no code of the project.
+
 ### Writing Tests
 
 Every test uses these 2 packages in place of its own helpers:
@@ -342,6 +355,8 @@ GitHub Actions workflows test across:
 Key workflows:
 
 - `.github/workflows/test-php.yml` - PHP testing
+- `.github/workflows/compare-performance.yml` - Compares the time and memory of a
+  pull request with its base
 - `.github/workflows/release-php.yml` - Runs on a pushed version tag: checks it, then attaches the asset, its checksum and its provenance attestation to the draft release before the release is published
   - Builds the PHAR to attach
 

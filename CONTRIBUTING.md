@@ -85,6 +85,73 @@ The `Benchmark` workflow runs `fill` and `measure` on a GitHub-hosted runner in 
 
 When the numbers change, update them in `README.md` and in `spec/spec-sanitizer.html`.
 
+### Compare the performance of a change
+
+The `Compare performance` workflow shows whether a pull request makes `export db` or `check db` faster or slower. It runs when a pull request changes the code, the presets, the dependencies or the benchmarks.
+
+The workflow measures the base and the pull request in turns, on the same machine and the same databases. It measures both with the PHPBench benchmarks of the pull request. The table is in the summary of the run and in a comment on the pull request.
+
+The job fails when a benchmark is more than 10% slower or uses more than 5% more memory. To read a row of the table:
+
+- **Time** is the median of 10 rounds. If only 1 row is slower and your change doesn't explain it, run the job again.
+- **Peak memory** is almost the same in every run, so even a small change is real.
+- **`new`** means that the benchmark has no result on the base, for example because the base doesn't have the code that it measures.
+- **Small** shows the fixed cost of a run, **medium** an ordinary site and **large** the cost per row.
+
+If you accept a regression, merge the pull request. The next one is compared with the new `main`.
+
+After each merge, the workflow adds the numbers of `main` to the `Performance benchmarks` issue. Those numbers come from different machines, so use them only as a trend.
+
+To compare 2 other revisions, open **Actions > Compare performance**, click **Run workflow** and enter a branch, a tag or a commit for each.
+
+To compare your change with `main` on your own machine:
+
+1. Start the database server:
+
+   ```bash
+   docker compose --file tests/benchmark/compose.yml up --detach --wait database
+   ```
+
+   The server uses port 33470. To use another port, set `BENCHMARK_PORT`.
+
+2. Set the connection:
+
+   ```bash
+   export SANITIZER_DB_HOST=127.0.0.1 SANITIZER_DB_PORT=33470 SANITIZER_DB_USER=root SANITIZER_DB_PASSWORD=root
+   ```
+
+3. Create databases of 10 MB, 200 MB and 1 GB:
+
+   ```bash
+   php tests/benchmark/benchmark.php prepare
+   ```
+
+   For a quick trial, add `--scale=0.1` to make each one 10 times smaller.
+
+4. Check out `main` next to your clone and install its dependencies:
+
+   ```bash
+   git worktree add --detach ../sanitizer-base main
+   composer install --working-dir=../sanitizer-base
+   ```
+
+5. Compare the 2 directories:
+
+   ```bash
+   php tests/benchmark/benchmark.php compare --base=../sanitizer-base
+   ```
+
+   To run only some benchmarks, add a part of their class or method name, such as `--filter=ConverterBench`. The converters need no database.
+
+6. Remove the checkout and the databases:
+
+   ```bash
+   git worktree remove ../sanitizer-base
+   docker compose --file tests/benchmark/compose.yml down --volumes
+   ```
+
+To measure only your own code, run `composer benchmark` after step 3.
+
 ## Submit a change
 
 Follow these rules for every pull request:
@@ -97,6 +164,7 @@ The checks come from these workflows:
 
 - `Test PHP`
 - `Audit`, which scans the code with CodeQL
+- `Compare performance`, which runs when a change can affect the speed of the database commands
 
 To report a security issue, follow [`SECURITY.md`](SECURITY.md) instead of opening a pull request.
 
