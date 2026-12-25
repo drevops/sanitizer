@@ -123,14 +123,19 @@ class MeasureCommand extends Command {
     ] : [PHP_BINARY, dirname(__DIR__, 2) . '/bin/sanitizer', 'export', 'db', '--config=' . __DIR__ . '/sanitizer.yml', '--profile=' . $name, $file];
 
     $process = new Process(['/usr/bin/time', '--format=%e %U %S %M', ...$command], NULL, ['MYSQL_PWD' => $this->getVariable('PASSWORD')], NULL, NULL);
-    $process->mustRun();
+
+    try {
+      $process->mustRun();
+      clearstatcache();
+      $size = (float) filesize($file);
+    }
+    finally {
+      File::remove($file);
+    }
 
     // The line of GNU time is the last one, after any warnings.
     $lines = explode("\n", trim($process->getErrorOutput()));
     [$time, $user_time, $system_time, $memory] = array_map(floatval(...), explode(' ', end($lines)));
-    clearstatcache();
-    $size = (float) filesize($file);
-    File::remove($file);
 
     return [$time, $user_time + $system_time, $memory * 1024 / 1e6, $size / 1e9];
   }

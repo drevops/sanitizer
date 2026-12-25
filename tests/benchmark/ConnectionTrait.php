@@ -13,7 +13,9 @@ trait ConnectionTrait {
    * Get the value of a connection variable.
    */
   protected function getVariable(string $name, string $default = ''): string {
-    return getenv('SANITIZER_DB_' . $name) ?: $default;
+    $value = getenv('SANITIZER_DB_' . $name);
+
+    return $value === FALSE || $value === '' ? $default : $value;
   }
 
   /**
