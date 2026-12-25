@@ -435,7 +435,7 @@
 </ul>
 <h3 id="what-not">What it doesn't do</h3>
 <ul>
-  <li>Have rules or a dump program of its own for databases. It passes the configuration to gdpr-dump and runs it.</li>
+  <li>Have rules of its own for databases yet. It passes the configuration to gdpr-dump and runs it. Its own export (section 6) will take the place of gdpr-dump.</li>
   <li>Change a database. To sanitize one that's already loaded, export it and load the result.</li>
   <li>Upload, compress, schedule, or name copies. The caller does that.</li>
   <li>Promise that data is anonymous. It replaces what the rules name, and nothing else. A column without a rule is exported as it is.</li>
@@ -470,10 +470,12 @@
   <li><strong>When a table matches 2 entries</strong>, such as <code>user__*</code> and <code>user__field_phone</code>, only the first one's replacements are used. The preset's entries come before the profile's.</li>
   <li><strong><code>disabled: true</code> switches off 1 replacement</strong>, so a profile can use it to remove one of the preset's. In gdpr-dump 5.0.7 it also switches off the replacements after it in that table. Our fork fixes that.</li>
 </ul>
+<h3 id="own-export">What replaces it</h3>
+<p>The app has its own streaming export, which makes a faithful copy without rules. It keeps gdpr-dump's approach and none of its code. <code>export db</code> and <code>check db</code> use gdpr-dump until the rules work in the new code. Section 6 describes its parts.</p>
 
 <h2 id="s-principles">3. Principles</h2>
 <ol>
-  <li><strong>It stays thin.</strong> For a database, whatever gdpr-dump can do is left to gdpr-dump. An error there ends the run.</li>
+  <li><strong>It stays thin.</strong> Until the app's own export has rules, whatever gdpr-dump can do is left to gdpr-dump, and an error there ends the run. The app's own export has only the features that Sanitizer needs. It uses PDO directly, without a database library.</li>
   <li><strong>Read only.</strong> It works with a database user that can only read.</li>
   <li><strong>Credentials stay hidden.</strong> They're never in a command's arguments, where other users of the machine can see them, and never in a file it writes.</li>
   <li><strong>A copy is complete or it isn't there.</strong> A failed run leaves nothing that looks finished.</li>
@@ -603,6 +605,29 @@ sanitizer export db --profile=migration --database=old_site</pre>
   <li><strong>Triggers need the <code>TRIGGER</code> privilege.</strong> Without it, the server hides them and the dump leaves them out.</li>
   <li><strong>Procedures and events aren't exported</strong>, and neither are MariaDB sequences and system-versioned tables.</li>
   <li><strong>A file is written under a temporary name</strong> with access for its owner only, and renamed when it's complete. A failed or interrupted run removes it and leaves an existing file unchanged. On standard output, a missing last line and the exit code show a failure.</li>
+</ul>
+<h3 id="database-architecture">The app's own export</h3>
+<p>The new code has these parts. Each one has 1 job:</p>
+<table>
+  <thead>
+    <tr><th>Part</th><th>Job</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>Connection</code></td><td>Opens the connection and 1 read-only transaction with a consistent snapshot</td></tr>
+    <tr><td><code>Schema</code></td><td>Reads the tables, columns, foreign keys, views and triggers, before any rows</td></tr>
+    <tr><td><code>Plan</code></td><td>Says for each table whether to copy it, write only its structure or leave it out. It will also say which columns change. It's complete before the dump starts</td></tr>
+    <tr><td><code>RowReader</code></td><td>Yields the rows of 1 table from an unbuffered query</td></tr>
+    <tr><td><code>RowTransformer</code></td><td>Will change the values that the plan names. Without rules, it returns the row as it is</td></tr>
+    <tr><td><code>SqlWriter</code></td><td>Writes the structure and the rows as SQL</td></tr>
+    <tr><td><code>Dumper</code></td><td>Runs the plan with the other parts</td></tr>
+    <tr><td><code>DumpTarget</code></td><td>Puts the dump in a file or on standard output</td></tr>
+  </tbody>
+</table>
+<ul>
+  <li><strong>The 2 commands can't disagree.</strong> <code>check db</code> will build the plan and stop, and <code>export db</code> will build the same plan and run it.</li>
+  <li><strong>Memory doesn't grow with a table.</strong> The app holds 1 row and 1 <code>INSERT</code> statement at a time. A statement has up to 1 MB, or 1 row if the row is longer.</li>
+  <li><strong>The site can change a table after it's read.</strong> The export releases its lock on the structure of each table before it reads the next one.</li>
+  <li><strong>A dump has no names in its comments</strong>, and no server name or version. A line break in a name could end the comment and run the rest as SQL.</li>
 </ul>
 
 <h2 id="s-files">7. Exporting files</h2>
