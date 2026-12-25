@@ -135,6 +135,24 @@ For a Drupal site, you can leave out the whole connection. When no option, varia
 
 If you set only a part of the connection, Drush isn't used, so the site's password never goes to another server. On a multisite, set `DRUSH_OPTIONS_URI` to choose the site.
 
+To skip more tables than the profile does in 1 run, use these options. Both add to the rules of the profile and its preset:
+
+| Option               | Variable                        | Result                                                        |
+|----------------------|---------------------------------|---------------------------------------------------------------|
+| `--structure-tables` | `SANITIZER_DB_STRUCTURE_TABLES` | The dump has the tables without their data (`truncate`).      |
+| `--exclude-tables`   | `SANITIZER_DB_EXCLUDE_TABLES`   | The dump doesn't have the tables at all (`tables_blacklist`). |
+
+Each one takes a comma-separated list of table names. In a name, `*` stands for any characters. Quote the list, so the shell doesn't expand `*`:
+
+```bash
+./sanitizer.phar export db --structure-tables='log,cache_*' --exclude-tables='legacy_*' dump.sql
+```
+
+Check the spelling of each name, because a name that matches no table is ignored. The options have 2 effects on other parts of the dump:
+
+- `--structure-tables` also leaves out the rows of other tables that point to the skipped rows with a foreign key. To keep those rows, set `enabled: false` under `filter_propagation` in `gdpr_dump`.
+- `--exclude-tables` keeps the views and triggers that use an excluded table, so the dump fails to load if there are any. Use `--structure-tables` for such a table.
+
 Sanitizer sets these values in the gdpr-dump `dump` settings. A value in `gdpr_dump` wins over them:
 
 | Setting                 | Value     |

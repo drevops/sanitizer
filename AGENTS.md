@@ -49,6 +49,10 @@ with code 1.
   `ExportException` (exit code 1).
 - It refuses a rule for a binary column while `hex_blob` is on, because the
   converter would get hexadecimal text and could leave the real value.
+- It adds the tables of `--structure-tables` and `--exclude-tables` after
+  gdpr-dump compiles the configuration, so an `if_version` rule can't replace
+  them. The structure tables go before the profile's, because gdpr-dump uses the
+  first pattern that has a setting.
 - It calls the private method `ConfigLoader::loadParentFiles()` to load
   `extends`. Check that method when you move the gdpr-dump pin.
 
