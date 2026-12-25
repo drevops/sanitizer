@@ -26,7 +26,7 @@
 
 ---
 
-Sanitizer is a command-line app that makes a sanitized copy of a site's database and files. `export db` is the first command that works. The [specification](spec/spec-sanitizer.html) describes the others.
+Sanitizer is a command-line app that makes a sanitized copy of a site's database and files. `export db` and `check db` work. The [specification](spec/spec-sanitizer.html) describes the other commands.
 
 ## Installation
 
@@ -148,7 +148,7 @@ Each one takes a comma-separated list of table names. In a name, `*` stands for 
 ./sanitizer.phar export db --structure-tables='log,cache_*' --exclude-tables='legacy_*' dump.sql
 ```
 
-Check the spelling of each name, because a name that matches no table is ignored. The options have 2 effects on other parts of the dump:
+Check the spelling of each name, because a name that matches no table is ignored. To list these names, run `check db` with the same options. The options have 2 effects on other parts of the dump:
 
 - `--structure-tables` also leaves out the rows of other tables that point to the skipped rows with a foreign key. To keep those rows, set `enabled: false` under `filter_propagation` in `gdpr_dump`.
 - `--exclude-tables` keeps the views and triggers that use an excluded table, so the dump fails to load if there are any. Use `--structure-tables` for such a table.
@@ -232,6 +232,39 @@ The preset leaves this data unchanged. Add a rule to `gdpr_dump` for each item t
 - Page text, comment text and every other field with personal data
 - IP addresses of comment authors, in the `hostname` column of `comment_field_data`
 - API keys and other secrets in the `config` table
+
+### Check the rules
+
+`check db` checks the rules against the database in seconds and writes no dump. Run it after you change the rules or the database. It takes the same options and variables as `export db`, except the filename:
+
+```bash
+./sanitizer.phar check db --host=127.0.0.1 --user=reader --database=site
+```
+
+`export db` runs the same checks before it writes a dump, so it refuses every rule that `check db` refuses. The checks find:
+
+- Converters for columns that don't exist
+- Converters with a wrong name or wrong parameters
+- Errors in the SQL of `where`, `order_by`, `variables` and `init_commands`
+- Errors in the PHP syntax of `condition` and `skip_conversion_if`
+
+`check db` reads the names and types of tables and columns, but no rows. An error that depends on a value, such as a date converter on a column of text, appears only during the export.
+
+A rule for a table that doesn't exist isn't an error, so 1 profile can serve sites with different modules. `check db` lists these rules, including the ones from a preset:
+
+```text
+The rules are valid.
+Rules that match no table: 1
+  tables: legacy_import_*
+```
+
+The exit code shows the result:
+
+| Exit code | Meaning                                                 |
+|-----------|---------------------------------------------------------|
+| 0         | The rules are valid.                                    |
+| 1         | Drush or the connection failed.                         |
+| 2         | The configuration or the value of an option is wrong.   |
 
 ### Supported database servers
 

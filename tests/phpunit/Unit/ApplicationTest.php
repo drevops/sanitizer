@@ -43,7 +43,7 @@ final class ApplicationTest extends UnitTestCase {
 
   public function testRunWithoutInput(): void {
     $argv = $_SERVER['argv'] ?? [];
-    $_SERVER['argv'] = ['sanitizer', 'check', 'db'];
+    $_SERVER['argv'] = ['sanitizer', 'check', 'files'];
     $output = new BufferedOutput();
 
     try {
@@ -54,7 +54,7 @@ final class ApplicationTest extends UnitTestCase {
     }
 
     $this->assertSame(Command::FAILURE, $code);
-    $this->assertStringContainsString('The "check db" command is not built yet.', $output->fetch());
+    $this->assertStringContainsString('The "check files" command is not built yet.', $output->fetch());
   }
 
   #[DataProvider('dataProviderRunPassesArgumentsToCommand')]

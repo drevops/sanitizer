@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace DrevOps\Sanitizer\Tests\Functional;
 
 use AlexSkrypnyk\File\File;
+use DrevOps\Sanitizer\Command\DatabaseCommand;
 use DrevOps\Sanitizer\Command\ExportDbCommand;
 use DrevOps\Sanitizer\Database\DatabaseExporter;
+use DrevOps\Sanitizer\Database\RuleChecker;
 use DrevOps\Sanitizer\Report\Report;
 use DrevOps\Sanitizer\Tests\Traits\DrushTrait;
 use Pdo\Mysql;
@@ -19,7 +21,9 @@ use Symfony\Component\Process\Process;
  * Functional test for the "export db" command with a real database.
  */
 #[CoversClass(ExportDbCommand::class)]
+#[CoversClass(DatabaseCommand::class)]
 #[CoversClass(DatabaseExporter::class)]
+#[CoversClass(RuleChecker::class)]
 #[CoversClass(Report::class)]
 #[Group('database')]
 final class ExportDbCommandDatabaseTest extends DatabaseTestCase {

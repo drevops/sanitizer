@@ -7,8 +7,10 @@ namespace DrevOps\Sanitizer\Tests\Functional;
 use AlexSkrypnyk\File\File;
 use AlexSkrypnyk\PhpunitHelpers\Traits\EnvTrait;
 use DrevOps\Sanitizer\Application;
+use DrevOps\Sanitizer\Command\DatabaseCommand;
 use DrevOps\Sanitizer\Command\ExportDbCommand;
 use DrevOps\Sanitizer\Database\DatabaseExporter;
+use DrevOps\Sanitizer\Database\RuleChecker;
 use DrevOps\Sanitizer\Tests\Traits\DrushTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -19,7 +21,9 @@ use Symfony\Component\Console\Tester\ApplicationTester;
  * Functional test for the "export db" command without a database.
  */
 #[CoversClass(ExportDbCommand::class)]
+#[CoversClass(DatabaseCommand::class)]
 #[CoversClass(DatabaseExporter::class)]
+#[CoversClass(RuleChecker::class)]
 #[Group('command')]
 final class ExportDbCommandTest extends FunctionalTestCase {
 
