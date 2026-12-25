@@ -214,12 +214,20 @@ final class ExportDbCommandTest extends FunctionalTestCase {
     restore_error_handler();
   }
 
-  public function testPreset(): void {
-    $tester = $this->runExport('{}', ['file' => self::$sut . '/dump.sql'], 'preset: drupal');
+  #[DataProvider('dataProviderPresetWithoutTables')]
+  public function testPresetWithoutTables(string $rules): void {
+    File::dump(self::$sut . '/empty.yml', 'tables:');
 
-    $this->assertSame('The preset "drupal" of the profile "site" is not built yet, so "export db" cannot use it.', trim($tester->getErrorOutput()));
+    $tester = $this->runExport($rules, ['file' => self::$sut . '/dump.sql', '--database' => 'site'], 'preset: drupal');
+
+    $this->assertSame('"tables" in the gdpr-dump configuration is empty, which removes all rules of the preset "drupal". Remove the key, or add rules under it.', trim($tester->getErrorOutput()));
     $this->assertSame(2, $tester->getStatusCode());
     $this->assertFileDoesNotExist(self::$sut . '/dump.sql');
+  }
+
+  public static function dataProviderPresetWithoutTables(): \Iterator {
+    yield 'profile' => ['{tables: null}'];
+    yield 'extended file' => ['{extends: empty.yml}'];
   }
 
   /**

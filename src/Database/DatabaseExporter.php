@@ -17,6 +17,7 @@ use Smile\GdprDump\Database\DatabaseFactory;
 use Smile\GdprDump\Database\DatabaseInterface;
 use Smile\GdprDump\Dumper\DumperInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
+use Symfony\Component\Yaml\Yaml;
 
 /**
  * Writes a sanitized database dump with gdpr-dump, in the same process.
@@ -87,6 +88,8 @@ class DatabaseExporter {
    * @param string $output
    *   Path to the file to write, or "php://stdout". Replaces "dump.output" in
    *   the rules. A file is created or replaced only by a complete dump.
+   * @param string|null $preset
+   *   The name of the preset that the rules are merged into.
    *
    * @throws \DrevOps\Sanitizer\Config\ConfigException
    *   When gdpr-dump refuses the configuration, or nothing gives a connection.
@@ -95,7 +98,7 @@ class DatabaseExporter {
    *   When the connection or the export fails. Standard output can have an
    *   incomplete dump.
    */
-  public function export(array $rules, string $directory, array $connection, string $output): void {
+  public function export(array $rules, string $directory, array $connection, string $output, ?string $preset = NULL): void {
     $kernel = new AppKernel();
     // Sets an error handler that turns PHP warnings into exceptions, so a
     // failed write stops the export.
@@ -103,7 +106,7 @@ class DatabaseExporter {
 
     try {
       $container = $kernel->getContainer();
-      $config = $this->createConfig($container, $rules, $directory, $connection);
+      $config = $this->createConfig($container, $rules, $directory, $connection, $preset);
 
       // This sets the adapter for all instances. gdpr-dump creates its own one.
       (new Mysqldump('mysql:host=localhost;dbname=any'))->addTypeAdapter(TypeAdapter::class);
@@ -129,14 +132,21 @@ class DatabaseExporter {
    *   Absolute path to the directory where relative paths in "extends" start.
    * @param array<string, string> $connection
    *   Values that replace the ones in the "database" section of the rules.
+   * @param string|null $preset
+   *   The name of the preset that the rules are merged into.
    */
-  protected function createConfig(ContainerInterface $container, array $rules, string $directory, array $connection): Config {
-    $config = new Config();
+  protected function createConfig(ContainerInterface $container, array $rules, string $directory, array $connection, ?string $preset): Config {
+    $config = new Config($preset === NULL ? [] : $this->loadPreset($preset));
 
     try {
       $this->loadParents($container, $config, $rules['extends'] ?? [], $directory);
       unset($rules['extends']);
       $config->merge($rules);
+
+      // A merge with an empty key removes the whole section.
+      if ($preset !== NULL && !$config->has('tables')) {
+        throw new ConfigException(sprintf('"tables" in the gdpr-dump configuration is empty, which removes all rules of the preset "%s". Remove the key, or add rules under it.', $preset));
+      }
 
       // The schema refuses an empty section with a message about its type. With
       // a driver in it, the check of the connection finds what is missing.
@@ -209,6 +219,20 @@ class DatabaseExporter {
     elseif (!isset($section['name'])) {
       throw new ConfigException('The database connection has no database name. ' . static::CONNECTION_HELP);
     }
+  }
+
+  /**
+   * Load the gdpr-dump configuration of a preset.
+   *
+   * @return array<string, mixed>
+   *   The configuration.
+   */
+  protected function loadPreset(string $name): array {
+    // The gdpr-dump loader cannot find a file inside a PHAR by its path.
+    /** @var array<string, mixed> $config */
+    $config = Yaml::parse(File::read(dirname(__DIR__, 2) . '/resources/presets/' . $name . '.yml'));
+
+    return $config;
   }
 
   /**

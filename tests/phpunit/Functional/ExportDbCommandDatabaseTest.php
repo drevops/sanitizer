@@ -7,7 +7,6 @@ namespace DrevOps\Sanitizer\Tests\Functional;
 use AlexSkrypnyk\File\File;
 use DrevOps\Sanitizer\Command\ExportDbCommand;
 use DrevOps\Sanitizer\Database\DatabaseExporter;
-use DrevOps\Sanitizer\Tests\Traits\DatabaseTrait;
 use DrevOps\Sanitizer\Tests\Traits\DrushTrait;
 use Pdo\Mysql;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -21,9 +20,8 @@ use Symfony\Component\Process\Process;
 #[CoversClass(ExportDbCommand::class)]
 #[CoversClass(DatabaseExporter::class)]
 #[Group('database')]
-final class ExportDbCommandDatabaseTest extends FunctionalTestCase {
+final class ExportDbCommandDatabaseTest extends DatabaseTestCase {
 
-  use DatabaseTrait;
   use DrushTrait;
 
   /**
@@ -34,7 +32,6 @@ final class ExportDbCommandDatabaseTest extends FunctionalTestCase {
   protected function setUp(): void {
     parent::setUp();
 
-    $this->databaseSetUp();
     $this->databaseExecute($this->databaseSource, <<<'SQL'
       CREATE TABLE customer (id INT PRIMARY KEY AUTO_INCREMENT, email VARCHAR(255), name VARCHAR(255), note TEXT, picture BLOB, details LONGBLOB) CHARACTER SET utf8mb4;
       INSERT INTO customer (email, name, note, picture, details) VALUES
@@ -45,12 +42,6 @@ final class ExportDbCommandDatabaseTest extends FunctionalTestCase {
       CREATE VIEW customer_name AS SELECT id, name FROM customer;
       CREATE SQL SECURITY INVOKER VIEW customer_id AS SELECT id FROM customer;
       SQL);
-  }
-
-  protected function tearDown(): void {
-    $this->databaseTearDown();
-
-    parent::tearDown();
   }
 
   public function testFile(): void {
@@ -482,43 +473,6 @@ final class ExportDbCommandDatabaseTest extends FunctionalTestCase {
   protected function assertExistingDump(string $file): void {
     $this->assertSame(['.', '..', 'dump.sql'], scandir(dirname($file)));
     $this->assertSame('existing', File::read($file));
-  }
-
-  /**
-   * Assert that a dump has nothing before its first or after its last line.
-   */
-  protected function assertDump(string $dump): void {
-    $this->assertStringStartsWith('-- mysqldump-php ', $dump);
-    $this->assertMatchesRegularExpression('/\n-- Dump completed on: [^\n]+\n$/D', $dump);
-  }
-
-  /**
-   * Write a configuration file with 1 profile.
-   */
-  protected function writeConfig(string $rules): void {
-    $rules = $rules === '{}' ? ' {}' : "\n        " . str_replace("\n", "\n        ", $rules);
-    File::dump(self::$sut . '/sanitizer.yml', "sanitizer: {profile: site}\nprofiles:\n  site:\n    db:\n      gdpr_dump:" . $rules . "\n");
-  }
-
-  /**
-   * Get the variables that connect as the user that can only read.
-   */
-  protected function getVariables(): array {
-    return [
-      'SANITIZER_DB_HOST' => $this->databaseHost,
-      'SANITIZER_DB_PORT' => $this->databasePort,
-      'SANITIZER_DB_USER' => $this->databaseUser,
-      'SANITIZER_DB_PASSWORD' => $this->databasePassword,
-      'SANITIZER_DB_DATABASE' => $this->databaseSource,
-    ];
-  }
-
-  /**
-   * Export the source database as the user that can only read.
-   */
-  protected function runExport(string $rules, array $arguments = [], array $variables = []): void {
-    $this->writeConfig($rules);
-    $this->processRun('./bin/sanitizer', ['--no-interaction', 'export', 'db', '--config=' . self::$sut . '/sanitizer.yml', ...$arguments], [], $variables + $this->getVariables());
   }
 
 }
