@@ -89,6 +89,7 @@ final class CheckDbCommandDatabaseTest extends DatabaseTestCase {
     yield 'unknown formatter' => ['tables: {customer: {converters: {email: {converter: faker, parameters: {formatter: other}}}}}', 'Faker formatter error'];
     yield 'binary column' => ['tables: {customer: {converters: {details: {converter: randomizeText}}}}', 'The rule for the binary column "customer.details" cannot be used'];
     yield 'overlapping patterns' => ['tables: {"cust*": {converters: {id: {converter: setNull}}}, customer: {converters: {email: {converter: setNull}}}}', 'The rule for the column "customer.email" under "customer" is not used'];
+    yield 'disabled rule in an earlier pattern' => ['tables: {customer: {converters: {email: {converter: setNull, disabled: true}}}, "*customer": {converters: {email: {converter: setNull}}}}', 'The rule for the column "customer.email" under "*customer" is not used'];
     yield 'missing column in a filter' => ['tables: {customer: {where: mail = 1}}', '"where" of the table "customer" is not valid: '];
     yield 'syntax of a filter' => ['tables: {"customer_*": {where: city = = 1}}', '"where" of the table "customer_address" is not valid: '];
     yield 'missing column in a sort order' => ['tables: {customer: {order_by: "id, mail"}}', '"order_by" of the table "customer" is not valid: '];

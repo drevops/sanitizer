@@ -196,14 +196,14 @@ class RuleChecker {
   protected function checkOverlappingPatterns(Config $config, Config $resolved_config): void {
     /** @var array<string, array{converters?: array<string, array<string, mixed>>}> $rules */
     $rules = (array) $config->get('tables');
-    /** @var array<string, array{converters?: array<string, mixed>}> $tables */
+    /** @var array<string, array{converters?: array<string, array<string, mixed>>}> $tables */
     $tables = (array) $resolved_config->get('tables');
 
     foreach ($rules as $pattern => $rule) {
       $converters = $this->getEnabledConverters($rule);
 
       foreach ($tables as $table => $resolved_rule) {
-        $unused = array_diff_key($converters, $resolved_rule['converters'] ?? []);
+        $unused = array_diff_key($converters, $this->getEnabledConverters($resolved_rule));
 
         if ($unused !== [] && $this->matches($pattern, $table)) {
           throw new ConfigException(sprintf('The rule for the column "%s.%s" under "%s" is not used, because an earlier table pattern matches the same table. Put all converters of the table under 1 name.', $table, array_key_first($unused), $pattern));
