@@ -136,17 +136,15 @@ class DatabaseExporter {
    *   The name of the preset that the rules are merged into.
    */
   protected function createConfig(ContainerInterface $container, array $rules, string $directory, array $connection, ?string $preset): Config {
-    $config = new Config($preset === NULL ? [] : $this->loadPreset($preset));
+    $preset_rules = $preset === NULL ? [] : $this->loadPreset($preset);
+    $config = new Config($preset_rules);
 
     try {
       $this->loadParents($container, $config, $rules['extends'] ?? [], $directory);
       unset($rules['extends']);
       $config->merge($rules);
 
-      // A merge with an empty key removes the whole section.
-      if ($preset !== NULL && !$config->has('tables')) {
-        throw new ConfigException(sprintf('"tables" in the gdpr-dump configuration is empty, which removes all rules of the preset "%s". Remove the key, or add rules under it.', $preset));
-      }
+      $this->checkPresetRules($preset_rules, $config->toArray());
 
       // The schema refuses an empty section with a message about its type. With
       // a driver in it, the check of the connection finds what is missing.
@@ -233,6 +231,34 @@ class DatabaseExporter {
     $config = Yaml::parse(File::read(dirname(__DIR__, 2) . '/resources/presets/' . $name . '.yml'));
 
     return $config;
+  }
+
+  /**
+   * Check that the merged configuration still has every rule of the preset.
+   *
+   * A merge with an empty key, such as "tables:" with all lines under it
+   * commented out, removes everything that the preset has under the key.
+   *
+   * @param array<mixed> $preset_rules
+   *   The gdpr-dump configuration of the preset.
+   * @param array<mixed> $rules
+   *   The merged configuration.
+   * @param string $path
+   *   Where the rules are in the configuration. Empty for the top level.
+   */
+  protected function checkPresetRules(array $preset_rules, array $rules, string $path = ''): void {
+    foreach ($preset_rules as $key => $preset_rule) {
+      $key_path = ltrim($path . '.' . $key, '.');
+
+      if (!isset($rules[$key])) {
+        throw new ConfigException(sprintf('An empty key in the gdpr-dump configuration removes "%s" of the preset. Delete the empty key. To switch a rule off, use "disabled: true" for a column or "truncate: false" for a table.', $key_path));
+      }
+
+      // The keys of a converter depend on its name, so they are not compared.
+      if (is_array($preset_rule) && !isset($preset_rule['converter']) && is_array($rules[$key])) {
+        $this->checkPresetRules($preset_rule, $rules[$key], $key_path);
+      }
+    }
   }
 
   /**

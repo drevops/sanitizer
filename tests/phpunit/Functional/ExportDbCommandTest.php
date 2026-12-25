@@ -214,20 +214,25 @@ final class ExportDbCommandTest extends FunctionalTestCase {
     restore_error_handler();
   }
 
-  #[DataProvider('dataProviderPresetWithoutTables')]
-  public function testPresetWithoutTables(string $rules): void {
+  #[DataProvider('dataProviderEmptyKeyWithPreset')]
+  public function testEmptyKeyWithPreset(string $rules, string $expected_path): void {
     File::dump(self::$sut . '/empty.yml', 'tables:');
 
     $tester = $this->runExport($rules, ['file' => self::$sut . '/dump.sql', '--database' => 'site'], 'preset: drupal');
 
-    $this->assertSame('"tables" in the gdpr-dump configuration is empty, which removes all rules of the preset "drupal". Remove the key, or add rules under it.', trim($tester->getErrorOutput()));
+    $this->assertStringStartsWith(sprintf('An empty key in the gdpr-dump configuration removes "%s" of the preset.', $expected_path), $tester->getErrorOutput());
     $this->assertSame(2, $tester->getStatusCode());
     $this->assertFileDoesNotExist(self::$sut . '/dump.sql');
   }
 
-  public static function dataProviderPresetWithoutTables(): \Iterator {
-    yield 'profile' => ['{tables: null}'];
-    yield 'extended file' => ['{extends: empty.yml}'];
+  public static function dataProviderEmptyKeyWithPreset(): \Iterator {
+    yield 'all tables' => ['{tables: null}', 'tables'];
+    yield 'table with converters' => ['{tables: {users_field_data: null}}', 'tables.users_field_data'];
+    yield 'table without data' => ['{tables: {sessions: null}}', 'tables.sessions'];
+    yield 'converters' => ['{tables: {users_field_data: {converters: null}}}', 'tables.users_field_data'];
+    yield 'column' => ['{tables: {users_field_data: {converters: {mail: null}}}}', 'tables.users_field_data.converters.mail'];
+    yield 'extended file' => ['{extends: empty.yml}', 'tables'];
+    yield 'extended file, with tables added later' => ['{extends: empty.yml, tables: {customer: {truncate: true}}}', 'tables.users_field_data'];
   }
 
   /**

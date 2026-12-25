@@ -187,6 +187,8 @@ gdpr_dump:
       truncate: false
 ```
 
+To switch a rule off, use `disabled: true` or `truncate: false`. An empty key, such as `users_field_data:` with nothing under it, is an error.
+
 Write the table names exactly as the preset has them. The preset's rules come first when another pattern, such as `users_*`, matches the same table.
 
 #### Add rules for the rest of the personal data

@@ -39,7 +39,7 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
 
 ### S1 Command line
 
-- paths: `bin/**`, `src/**`, except `src/Dummy/**`
+- paths: `bin/**`, `src/**`, except `src/Dummy/**`, and `resources/presets/**`
 - reached by: P3, P5, P7
 - input: command-line arguments and options. `export db` reads the configuration file, the files that `extends` names, `%env()%` placeholders in the rules, the variables `SANITIZER_CONFIG`, `SANITIZER_PROFILE` and `SANITIZER_DB_*`, the output of the project's own `vendor/bin/drush sql:conf` when no part of the connection is set, and the schema and content of the source database. The operator is responsible for the content of the configuration file (assumed)
 - invariants:
@@ -56,7 +56,7 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
   - I21 A connection from Drush is never mixed with values from the options, the variables or the configuration, so the site's password does not go to another server. Enforced: `src/Database/DatabaseExporter.php` `completeConnection`.
   - I22 The TLS options of a connection from Drush are passed on, so the export is not less protected than the site. Enforced: `src/Database/DrushConnection.php` `parse`, and `src/Database/DatabaseExporter.php` `completeConnection`.
   - I23 A file gets its name only when its dump is complete. Until then, the dump is in a file with mode 0600 and a random name, created without following links. Every incomplete write ends the run with a non-zero code. Enforced: `src/Database/DumpTarget.php` `createTemporary`, `commit`, and `src/Database/DumpStream.php` `stream_write`.
-  - I24 The rules of a preset apply to every column that the profile does not override, and an empty `tables` key that would remove them all is refused. Enforced: `src/Database/DatabaseExporter.php` `createConfig`.
+  - I24 The rules of a preset apply to every column that the profile does not override, and an empty key that would remove one is refused, in the profile and in the files that it extends. Enforced: `src/Database/DatabaseExporter.php` `checkPresetRules`.
 - sinks: running the project's Drush, SQL on the source database, SQL in the database where the dump is loaded, the dump file or standard output, `eval()` of gdpr-dump conditions from the configuration, `unserialize()` of column values in the `serializedData` converter, and `sh`, which runs a fixed cleanup script with the path of the temporary file as an argument and only `PATH` in its environment
 
 ### S2 Build and release pipeline

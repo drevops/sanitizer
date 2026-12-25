@@ -23,6 +23,9 @@ final class DrupalPresetDatabaseTest extends DatabaseTestCase {
 
   protected const array TABLES_WITHOUT_DATA = ['sessions', 'cache_default', 'cache_page', 'flood', 'watchdog'];
 
+  /**
+   * {@inheritdoc}
+   */
   protected string $preset = 'drupal';
 
   protected function setUp(): void {
@@ -113,7 +116,7 @@ final class DrupalPresetDatabaseTest extends DatabaseTestCase {
     $this->exportAndLoad($rules);
 
     $user = $this->databaseFetch($this->databaseTarget, "SELECT mail, init, name, pass FROM users_field_data WHERE uid = 7 AND langcode = 'en'")[0];
-    $this->assertStringNotContainsString('secret', $user['pass']);
+    $this->assertStringNotContainsString('secret', (string) $user['pass']);
     unset($user['pass']);
     $this->assertSame(['mail' => $expected_mail, 'init' => $expected_init, 'name' => $expected_name], $user);
     $this->assertSame([['name' => 'User7', 'mail' => self::USER_MAIL]], $this->databaseFetch($this->databaseTarget, 'SELECT name, mail FROM comment_field_data WHERE cid = 2'));
