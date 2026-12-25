@@ -279,10 +279,11 @@ final class ExportDbCommandDatabaseTest extends DatabaseTestCase {
       INSERT INTO cache VALUES (1);
       SQL);
 
+    ksort($expected);
     $this->runExport($rules, $arguments, $variables);
 
     $this->assertProcessSuccessful();
-    $this->assertSame('', $this->processGet()->getErrorOutput());
+    $this->assertReport(array_keys($expected, 0, TRUE), []);
     $this->databaseExecute($this->databaseTarget, $this->processGet()->getOutput());
 
     $counts = [];
@@ -293,7 +294,6 @@ final class ExportDbCommandDatabaseTest extends DatabaseTestCase {
     }
 
     ksort($counts);
-    ksort($expected);
     $this->assertSame($expected, $counts);
   }
 
