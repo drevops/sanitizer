@@ -150,6 +150,18 @@ Key workflows:
 - `.github/workflows/release-php.yml` - Runs on a pushed version tag: checks it, then attaches the asset, its checksum and its provenance attestation to the draft release before the release is published
   - Builds the PHAR to attach
 
+The `main` branch ruleset requires the `PHP 8.4, Deps normal, ubuntu-latest`,
+`Build PHAR` and `Security` checks by name. A renamed check never reports, so it
+blocks every merge. Keep those job names and the `test-php.yml` matrix values as
+they are. Put tests that need a service or several versions of one, such as
+MySQL and MariaDB, in a new job.
+
+## Dogfood
+
+This project is a command-line application with no web interface. Skip browser
+testing. Build the PHAR with `composer build`, then run each command the change
+affects with `php dist/sanitizer.phar` and check its output and exit code.
+
 ## Releasing
 
 `RELEASING.md` describes how to release the project: where a release starts,
