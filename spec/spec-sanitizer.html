@@ -465,7 +465,7 @@
 <h3 id="gdpr-dump-limits">What to know about it</h3>
 <ul>
   <li><strong>MySQL and MariaDB only.</strong> The supported versions are MySQL 8.0, 8.4 and 9.7, and MariaDB 10.6, 10.11, 11.4, 11.8 and 12.3. Every change is tested on each of them.</li>
-  <li><strong>It's slower than <code>mysqldump</code></strong>, because it's written in PHP. On a 10 GB database, an export without rules took 52 seconds and 41 MB of memory. <code>mysqldump</code> took 47 seconds and 14 MB.</li>
+  <li><strong>It's slower than <code>mysqldump</code></strong>, because it's written in PHP. On a 10 GB database, an export without rules took 55 seconds and 42 MB of memory. <code>mysqldump</code> took 48 seconds and 14 MB.</li>
   <li><strong>The app adds no kinds of replacement.</strong> It has the ones gdpr-dump has.</li>
   <li><strong>When a table matches 2 entries</strong>, such as <code>user__*</code> and <code>user__field_phone</code>, only the first one's replacements are used. The preset's entries come before the profile's.</li>
   <li><strong><code>disabled: true</code> switches off 1 replacement</strong>, so a profile can use it to remove one of the preset's. In gdpr-dump 5.0.7 it also switches off the replacements after it in that table. Our fork fixes that.</li>
@@ -704,7 +704,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
   </thead>
   <tbody>
     <tr><td>1</td><td><strong>How <code>files.map</code> works in detail.</strong> How wildcards and regular expressions are written, which line wins when 2 match, and what happens to a file that no line covers.</td><td>To be worked out when the files part is designed</td></tr>
-    <tr><td>2</td><td><strong>Whether the limit in section 11 is right.</strong> An export without rules takes 1.1 times as long as <code>mysqldump</code>, and 41 MB of memory. A maintainer has to agree the limit.</td><td>Twice the time of <code>mysqldump</code> and 128 MB, which leaves room for sites with more rules than the preset</td></tr>
+    <tr><td>2</td><td><strong>Whether the limit in section 11 is right.</strong> An export without rules takes 1.1 times as long as <code>mysqldump</code>, and 42 MB of memory. A maintainer has to agree the limit.</td><td>Twice the time of <code>mysqldump</code> and 128 MB, which leaves room for sites with more rules than the preset</td></tr>
   </tbody>
 </table>
 </body>
