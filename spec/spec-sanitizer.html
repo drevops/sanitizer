@@ -600,7 +600,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
   <li><strong>The dump loads anywhere.</strong> It has no <code>DEFINER</code>, uses <code>utf8mb4</code>, and has binary data as hexadecimal.</li>
   <li><strong>A rule for a binary column needs <code>hex_blob: false</code></strong>, except <code>setNull</code>. gdpr-dump gives a converter the hexadecimal text, where it can't find the real value to replace, so the app refuses such a rule.</li>
   <li><strong>Procedures and events aren't exported.</strong></li>
-  <li><strong>A file is written under a temporary name</strong> with access for its owner only, and renamed when it's complete. On standard output, a missing last line and the exit code show a failure.</li>
+  <li><strong>A file is written under a temporary name</strong> with access for its owner only, and renamed when it's complete. A failed or interrupted run removes it and leaves an existing file unchanged. On standard output, a missing last line and the exit code show a failure.</li>
 </ul>
 
 <h2 id="s-files">7. Exporting files</h2>
@@ -658,6 +658,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
     <tr><td><code>0</code></td><td>Complete</td></tr>
     <tr><td><code>1</code></td><td>Failed: Drush, the connection, the disk, or gdpr-dump</td></tr>
     <tr><td><code>2</code></td><td>An option is wrong, or gdpr-dump refused the configuration. Nothing was written</td></tr>
+    <tr><td>Over <code>128</code></td><td>Stopped by a signal, such as <code>130</code> for Ctrl-C</td></tr>
   </tbody>
 </table>
 

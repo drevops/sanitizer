@@ -49,6 +49,15 @@ with code 1.
 
 Only the dump goes to standard output.
 
+`src/Database/DumpTarget.php` is where the dump goes. A file gets its name only
+in `commit()`, after the whole dump is on the disk:
+
+- A small `sh` process removes the temporary file when the app ends, however it
+  ends. A PHP signal handler can't do that: it waits for a blocked query, and
+  many PHP builds have no `pcntl`.
+- `DumpStream` fails on an incomplete write. `DumpTarget` compresses the dump,
+  because the dump library ignores failed writes when it does.
+
 ### Build a command
 
 To build one of these commands:

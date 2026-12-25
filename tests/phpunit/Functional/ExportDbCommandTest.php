@@ -61,6 +61,7 @@ final class ExportDbCommandTest extends FunctionalTestCase {
     $schema_error = "The following errors were detected:\n  - ";
 
     yield 'empty file' => ['{}', ['file' => ''], 'The path to the dump file is empty.'];
+    yield 'URL as the file' => ['{}', ['file' => 'php://stdout'], 'The dump file "php://stdout" is a URL, not a path.'];
     yield 'empty host' => ['{}', ['--host' => ''], 'The "--host" option is empty.'];
     yield 'empty database' => ['{}', ['--database' => ''], 'The "--database" option is empty.'];
     yield 'text as a port' => ['{}', ['--port' => 'abc'], 'The database port "abc" is not a number from 1 to 65535.'];
