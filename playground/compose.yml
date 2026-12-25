@@ -1,0 +1,20 @@
+name: sanitizer-playground
+
+services:
+  database:
+    image: mysql:8.4@sha256:dda33f32f0a2dce4cdbf3ffc3ea4db2a99d8f3fa4f22ad41986995f5b9fa46e5
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+    # Docker picks a free port, so another server on this machine is no problem.
+    ports:
+      - '127.0.0.1::3306'
+    healthcheck:
+      test: ['CMD', 'mysqladmin', 'ping', '--host=127.0.0.1']
+      interval: 2s
+      timeout: 5s
+      retries: 60
+    volumes:
+      - database:/var/lib/mysql
+
+volumes:
+  database:

@@ -64,6 +64,7 @@
     },
     "autoload-dev": {
         "psr-4": {
+            "DrevOps\\Sanitizer\\Playground\\": "playground",
             "DrevOps\\Sanitizer\\Tests\\": "tests/phpunit",
             "DrevOps\\Sanitizer\\Tests\\Benchmark\\": "tests/benchmark"
         },

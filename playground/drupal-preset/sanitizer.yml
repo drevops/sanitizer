@@ -1,0 +1,8 @@
+sanitizer:
+  profile: site
+
+profiles:
+  site:
+    preset: drupal
+    db:
+      gdpr_dump: {}

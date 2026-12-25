@@ -1,0 +1,35 @@
+sanitizer:
+  profile: shop
+
+profiles:
+  shop:
+    db:
+      gdpr_dump:
+        tables:
+          customer:
+            converters:
+              # Every customer gets an address of their own, built from the ID.
+              email:
+                converter: chain
+                parameters:
+                  converters:
+                    - converter: fromContext
+                      parameters: {key: row_data.id}
+                    - converter: prependText
+                      parameters: {value: 'customer+'}
+                    - converter: appendText
+                      parameters: {value: '@localhost.localdomain'}
+              name:
+                converter: anonymizeText
+              phone:
+                converter: randomizeNumber
+              notes:
+                converter: setNull
+
+          payment:
+            # Failed payments are left out of the dump.
+            where: "status <> 'failed'"
+            converters:
+              card_holder:
+                converter: setValue
+                parameters: {value: Test Customer}

@@ -1,0 +1,25 @@
+sanitizer:
+  # The profile of a run without the --profile option.
+  profile: newsletter
+
+profiles:
+  newsletter:
+    db:
+      gdpr_dump:
+        tables:
+          subscriber:
+            converters:
+              email:
+                converter: randomizeEmail
+
+  helpdesk:
+    db:
+      gdpr_dump:
+        tables:
+          ticket:
+            converters:
+              requester:
+                converter: setValue
+                parameters: {value: Requester}
+              message:
+                converter: anonymizeText
