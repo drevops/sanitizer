@@ -128,6 +128,45 @@ jobs:
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
+  test-dummies:
+    name: Dummy files without GD
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Cache Composer dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: /tmp/composer-cache
+          key: ${{ runner.os }}-${{ hashFiles('**/composer.lock') }}
+
+      - name: Setup PHP without GD
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: 8.4
+          extensions: :gd
+
+      - name: Install the programs that open the dummy files
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bzip2 ffmpeg libarchive-tools libreoffice-calc libreoffice-draw libreoffice-impress libreoffice-writer poppler-utils xz-utils
+
+      - name: Install dependencies
+        run: composer install --no-scripts
+
+      - name: Check that GD is not loaded
+        run: php -r 'exit((int) extension_loaded("gd"));'
+
+      - name: Run tests
+        run: ./vendor/bin/phpunit --no-coverage --exclude-group gd --fail-on-skipped --display-skipped
+
   build-php:
     name: Build PHAR
     runs-on: ubuntu-latest

@@ -19,6 +19,7 @@
     "require": {
         "php": ">=8.4",
         "ext-pdo_mysql": "*",
+        "ext-zlib": "*",
         "alexskrypnyk/file": "^1.6.0",
         "smile/gdpr-dump": "5.x-dev#a3b4c0291703eba8627e09a62b540da2679d0759",
         "symfony/console": "^7.4.26",
@@ -42,6 +43,9 @@
         "symfony/config": ">=8.0 <8.1.11",
         "symfony/filesystem": ">=8.0 <8.1.11",
         "symfony/yaml": ">=8.0 <8.1.11"
+    },
+    "suggest": {
+        "ext-gd": "Keeps the width and height of an image in its dummy"
     },
     "repositories": [
         {

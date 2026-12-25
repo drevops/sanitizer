@@ -52,6 +52,20 @@ To build one of these commands:
 Use `AlexSkrypnyk\File\File` from `alexskrypnyk/file` for file operations in
 `src/` too.
 
+### Dummy files
+
+`src/Dummy/DummyGenerator.php` returns the dummy content for an original file. It
+picks the type by extension and opens the original only to read an image's size:
+
+- `RasterImage` draws `png`, `jpg`, `gif` and `webp` with GD.
+- `SvgImage` writes `svg` and `svgz`.
+- Every other type is a template, `resources/dummies/dummy.<extension>`. The
+  small images for a PHP without GD are templates too.
+
+To add a type, add its template and a test that opens it with a real parser. To
+share a template, add the extension to `DummyGenerator::ALIASES`. Keep templates
+small and free of personal metadata, because each one is copied many times.
+
 ### Namespace Structure
 
 - Source code: `DrevOps\Sanitizer\`
@@ -145,6 +159,15 @@ composer install
 - `tests/phpunit/Unit/` - Unit tests with mocks, no I/O
 - `tests/phpunit/Functional/` - Integration tests, real file system
 - `tests/phpunit/Traits/` - Shared test utilities
+
+### Test groups
+
+- `gd` - needs the GD extension.
+- `parser` - opens the dummy files with FFmpeg, LibreOffice, Poppler and bsdtar.
+  A test is skipped if its program isn't installed.
+
+The `Dummy files without GD` CI job installs these programs, runs every test
+outside the `gd` group without GD, and fails if a test is skipped.
 
 ### Writing Tests
 
