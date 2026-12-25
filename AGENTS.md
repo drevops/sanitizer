@@ -6,8 +6,10 @@ code in this repository.
 
 ## Project Overview
 
-Sanitizer is a PHP command-line application built on Symfony Console and
-distributed as a PHAR attached to each GitHub release.
+Sanitizer is a PHP command-line application that makes a sanitized copy of a
+site's database and files. It is built on Symfony Console and distributed as a
+PHAR attached to each GitHub release. `spec/spec-sanitizer.html` is the
+technical specification.
 
 
 ## PHP Application Architecture

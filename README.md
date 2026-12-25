@@ -26,6 +26,8 @@
 
 ---
 
+Sanitizer is a command-line app that makes a sanitized copy of a site's database and files. The export commands aren't built yet. The [specification](spec/spec-sanitizer.html) describes how they'll work.
+
 ## Installation
 
 Sanitizer needs PHP 8.3 or later with the `zlib` extension.
