@@ -18,6 +18,7 @@
     },
     "require": {
         "php": ">=8.4",
+        "smile/gdpr-dump": "5.x-dev",
         "symfony/console": "^7.4.26"
     },
     "require-dev": {
@@ -34,6 +35,18 @@
         "phpunit/phpunit": "^12.5.48",
         "rector/rector": "^2.9.4"
     },
+    "conflict": {
+        "symfony/config": ">=8.0 <8.1.11",
+        "symfony/filesystem": ">=8.0 <8.1.11",
+        "symfony/yaml": ">=8.0 <8.1.11"
+    },
+    "repositories": [
+        {
+            "name": "gdpr-dump",
+            "type": "vcs",
+            "url": "https://github.com/AlexSkrypnyk/gdpr-dump"
+        }
+    ],
     "minimum-stability": "stable",
     "prefer-stable": true,
     "autoload": {
