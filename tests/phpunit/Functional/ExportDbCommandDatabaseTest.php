@@ -124,13 +124,35 @@ final class ExportDbCommandDatabaseTest extends DatabaseTestCase {
     yield 'password from the configuration' => ['{password: "{password}"}', $options, []];
   }
 
-  #[DataProvider('dataProviderDrushConnection')]
-  public function testDrushConnection(array $pdo_options, string $rules, bool $is_tls): void {
-    // The server refuses this user without TLS.
-    if ($is_tls) {
-      $this->databaseAdmin->exec(sprintf("ALTER USER '%s'@'%%' REQUIRE SSL", $this->databaseUser));
+  public function testDrushConnection(): void {
+    $this->assertDrushConnection([], '{}');
+  }
+
+  #[DataProvider('dataProviderDrushTlsConnection')]
+  #[Group('database-tls')]
+  public function testDrushTlsConnection(array $pdo_options, string $rules): void {
+    // MariaDB creates its own certificate only from version 11.4.
+    if (($this->databaseFetch($this->databaseSource, "SHOW VARIABLES LIKE 'have_ssl'")[0]['Value'] ?? 'YES') !== 'YES') {
+      $this->markTestSkipped('The server has no TLS.');
     }
 
+    // The server refuses this user without TLS.
+    $this->databaseAdmin->exec(sprintf("ALTER USER '%s'@'%%' REQUIRE SSL", $this->databaseUser));
+
+    $this->assertDrushConnection($pdo_options, $rules);
+  }
+
+  public static function dataProviderDrushTlsConnection(): \Iterator {
+    $verify = Mysql::ATTR_SSL_VERIFY_SERVER_CERT;
+
+    yield 'TLS' => [[Mysql::ATTR_SSL_CIPHER => 'DEFAULT', $verify => FALSE], '{}'];
+    yield 'configuration wins over an option of the site' => [[Mysql::ATTR_SSL_CIPHER => 'DEFAULT', $verify => TRUE], sprintf('database: {driver_options: {%d: false}}', $verify)];
+  }
+
+  /**
+   * Assert that an export works with a connection from Drush.
+   */
+  protected function assertDrushConnection(array $pdo_options, string $rules): void {
     $this->drushCreate(self::$sut, [
       'driver' => 'mysql',
       'database' => $this->databaseSource,
@@ -147,14 +169,6 @@ final class ExportDbCommandDatabaseTest extends DatabaseTestCase {
     $this->assertSame('', $this->processGet()->getErrorOutput());
     $this->assertDump($this->processGet()->getOutput());
     $this->assertStringNotContainsString($this->databasePassword, $this->processGet()->getOutput());
-  }
-
-  public static function dataProviderDrushConnection(): \Iterator {
-    $verify = Mysql::ATTR_SSL_VERIFY_SERVER_CERT;
-
-    yield 'without TLS' => [[], '{}', FALSE];
-    yield 'TLS' => [[Mysql::ATTR_SSL_CIPHER => 'DEFAULT', $verify => FALSE], '{}', TRUE];
-    yield 'configuration wins over an option of the site' => [[Mysql::ATTR_SSL_CIPHER => 'DEFAULT', $verify => TRUE], sprintf('database: {driver_options: {%d: false}}', $verify), TRUE];
   }
 
   public function testDumpSettings(): void {

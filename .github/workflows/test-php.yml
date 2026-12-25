@@ -190,9 +190,11 @@ jobs:
           - name: MariaDB 10.6
             image: mariadb:10.6@sha256:75079c0fb96894284d00d035bc4bef94234814f6f6c28b79877bc69d3285d760
             healthcheck: healthcheck.sh --connect --innodb_initialized
+            arguments: --exclude-group database-tls # This version has no TLS by default.
           - name: MariaDB 10.11
             image: mariadb:10.11@sha256:c337adf7a93246ddfda55015e45c8c7a0c7cb04674e4fcde7f8c471dd4f1cf71
             healthcheck: healthcheck.sh --connect --innodb_initialized
+            arguments: --exclude-group database-tls # This version has no TLS by default.
           - name: MariaDB 11.4
             image: mariadb:11.4@sha256:a106fece95d9c406df814614fb6c7922df0687a04b38810c794223e12758eca0
             healthcheck: healthcheck.sh --connect --innodb_initialized
@@ -231,7 +233,7 @@ jobs:
         run: composer install --no-scripts
 
       - name: Run database tests
-        run: ./vendor/bin/phpunit --no-coverage --group database --fail-on-skipped
+        run: ./vendor/bin/phpunit --no-coverage --group database --fail-on-skipped ${{ matrix.arguments }}
         env:
           SANITIZER_TEST_DB_HOST: 127.0.0.1
           SANITIZER_TEST_DB_PORT: ${{ job.services.database.ports[3306] }}

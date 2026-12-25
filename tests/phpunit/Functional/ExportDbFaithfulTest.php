@@ -91,7 +91,7 @@ final class ExportDbFaithfulTest extends DatabaseTestCase {
 
   public static function dataProviderSameDumpAsGdprDump(): \Iterator {
     yield 'no rules' => [''];
-    yield 'converters' => ['tables: {"customer": {converters: {email: {converter: setValue, parameters: {value: new@example.com}}, name: {converter: chain, parameters: {converters: [{converter: anonymizeText}, {converter: prependText, parameters: {value: "user-"}}]}, details: {converter: jsonData, parameters: {converters: {phone: {converter: setValue, parameters: {value: "000"}}}}}, picture: {converter: setNull}}}}'];
+    yield 'converters' => ['tables: {"customer": {converters: {email: {converter: setValue, parameters: {value: new@example.com}}, name: {converter: chain, parameters: {converters: [{converter: anonymizeText}, {converter: prependText, parameters: {value: "user-"}}]}}, details: {converter: jsonData, parameters: {converters: {phone: {converter: setValue, parameters: {value: "000"}}}}}, picture: {converter: setNull}}}}'];
     yield 'conditions' => ['tables: {customer: {skip_conversion_if: "{{name}} === \'Admin\'", converters: {email: {converter: setNull, condition: "{{id}} > 1"}, name: {converter: setValue, parameters: {value: "New"}}}}}'];
     yield 'fewer rows' => ['tables: {customer: {where: "id = 3"}, log: {limit: 2, order_by: "id desc"}}'];
     yield 'fewer tables' => ["tables: {customer_order: {truncate: true}}\ntables_blacklist: [\"lo*\"]"];
@@ -176,14 +176,21 @@ final class ExportDbFaithfulTest extends DatabaseTestCase {
       CREATE TABLE empty_table (id INT PRIMARY KEY);
       CREATE TABLE trigger_log (id INT PRIMARY KEY AUTO_INCREMENT, message VARCHAR(255));
       SET SESSION sql_mode = 'STRICT_ALL_TABLES,ANSI_QUOTES';
+      SQL);
+
+    // In a query of several statements, MySQL adds the separator to the trigger.
+    $this->databaseExecute($this->databaseSource, <<<'SQL'
       CREATE TRIGGER parent_insert AFTER INSERT ON parent FOR EACH ROW BEGIN
         -- A comment; with a semicolon.
         IF NEW.id > 0 THEN
           INSERT INTO "trigger_log" (message) VALUES (CONCAT('Added 🎉 ', NEW.id));
         END IF;
-      END;
-      SET SESSION sql_mode = DEFAULT;
-      CREATE TRIGGER parent_delete BEFORE DELETE ON parent FOR EACH ROW INSERT INTO trigger_log (message) VALUES ('Deleted');
+      END
+      SQL);
+    $this->databaseExecute($this->databaseSource, 'SET SESSION sql_mode = DEFAULT');
+    $this->databaseExecute($this->databaseSource, "CREATE TRIGGER parent_delete BEFORE DELETE ON parent FOR EACH ROW INSERT INTO trigger_log (message) VALUES ('Deleted')");
+
+    $this->databaseExecute($this->databaseSource, <<<'SQL'
       INSERT INTO parent VALUES (2);
       CREATE VIEW view_base AS SELECT id, short, 'it''s 🎉' AS label FROM text_value WHERE short <> '';
       CREATE SQL SECURITY INVOKER VIEW a_view_of_view AS SELECT id, label FROM view_base;

@@ -207,6 +207,8 @@ composer install
 - `database` - needs a MySQL or MariaDB server, through `DatabaseTrait`. A test is
   skipped if `SANITIZER_TEST_DB_HOST` isn't set. `CONTRIBUTING.md` describes how
   to run them.
+- `database-tls` - needs a server with TLS, on top of the `database` group. CI
+  leaves it out on MariaDB 10.6 and 10.11, which have no TLS by default.
 
 The `Dummy files without GD` CI job installs these programs, runs every test
 outside the `gd` and `database` groups without GD, and fails if a test is

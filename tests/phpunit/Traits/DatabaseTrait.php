@@ -130,9 +130,15 @@ trait DatabaseTrait {
    * Load a dump into a database.
    *
    * "DELIMITER" is a command of the "mysql" client, and the server refuses it.
+   * Like the client, this sends what is between 2 of them as 1 statement.
    */
   protected function databaseLoad(string $database, string $dump): void {
-    $this->databaseExecute($database, (string) preg_replace('/^DELIMITER ;;\n(.*?);;\nDELIMITER ;$/ms', '$1;', $dump));
+    $parts = preg_split('/^DELIMITER ;;\n(.*?);;\nDELIMITER ;$/ms', $dump, -1, PREG_SPLIT_DELIM_CAPTURE);
+    $this->assertIsArray($parts);
+
+    foreach ($parts as $part) {
+      $this->databaseExecute($database, $part);
+    }
   }
 
   /**
