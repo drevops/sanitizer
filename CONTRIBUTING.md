@@ -33,6 +33,14 @@ To report a security issue, follow [`SECURITY.md`](SECURITY.md) instead of openi
 
 Only the project's maintainers need the steps in this section.
 
+### Update gdpr-dump
+
+`composer.json` pins `smile/gdpr-dump` to a commit on the `5.x` branch of [the fork](https://github.com/AlexSkrypnyk/gdpr-dump). Renovate doesn't update this pin. To move it to the latest commit, run the following command with `COMMIT` replaced by the full commit hash:
+
+```bash
+composer require "smile/gdpr-dump:5.x-dev#COMMIT" --with-all-dependencies
+```
+
 ### Update from the template
 
 To pull the latest infrastructure from the Scaffold template into this project, ask Claude Code to "update scaffold". Claude Code follows the instructions in [`AGENTS.md`](AGENTS.md).
