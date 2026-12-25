@@ -502,6 +502,7 @@ sanitizer <strong>check files</strong> &lt;source&gt;                   show whi
     <tr><td><code>--in-place</code></td><td><code>SANITIZER_FILES_IN_PLACE</code></td><td><code>export files</code></td><td>Replace the files in <code>&lt;source&gt;</code> itself. Refused together with <code>&lt;directory&gt;</code></td></tr>
   </tbody>
 </table>
+<p>An empty variable counts as not set. An empty option isn't skipped, so <code>--profile=</code> is an error and never falls back to another profile.</p>
 <p>The table options are passed on as gdpr-dump's own <code>truncate</code> and <code>tables_blacklist</code>.</p>
 
 <h2 id="s-configuration">5. Configuration</h2>
@@ -560,6 +561,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
   <li><strong>The profile's rules win over the preset's</strong>, column by column. gdpr-dump merges them itself, as it does with <code>extends</code>.</li>
   <li><strong><code>gdpr_dump</code> is passed on as it is.</strong> gdpr-dump checks it, and its error messages are shown unchanged.</li>
   <li><strong>The app adds 2 things to it</strong>: the connection, and where the dump goes, which comes from the command line.</li>
+  <li><strong>The app checks its own keys</strong>, in every profile and not only in the one a run uses. An unknown key or preset is an error. <code>db</code> has to have <code>gdpr_dump</code> in it, and <code>files</code> has to have <code>map</code>. Without any rules, they are written as <code>{}</code>.</li>
   <li><strong>The <code>dump</code> settings have starting values</strong>, such as <code>utf8mb4</code> and no <code>DEFINER</code> (section 6). A value in <code>gdpr_dump</code> wins over them.</li>
   <li><strong>A path in <code>gdpr_dump.extends</code></strong> starts from the folder of <code>sanitizer.yml</code>.</li>
   <li><strong>gdpr-dump stops at a rule for a column that doesn't exist</strong>, and ignores a table that doesn't, so 1 profile works for sites with different modules.</li>

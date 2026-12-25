@@ -33,18 +33,24 @@ error and exits with code 1.
 To build one of these commands:
 
 1. Create a class in `src/Command/`, such as `ExportDbCommand.php`, that extends
-   `Symfony\Component\Console\Command\Command`. Give it the same command name.
-2. In `Application::getDefaultCommands()`, replace the command's
+   `ProfileCommand`. Give it the same command name. If it overrides
+   `configure()`, it calls the parent method first.
+2. Put the work in `executeProfile()`. It gets the `Profile` of the run:
+   `getGdprDump()` and `getFilesMap()` return the rules, and `$directory` is where
+   relative paths in them start. `ProfileCommand` turns a `ConfigException` into
+   an error message and exit code 2.
+3. Add each option that takes a value as a `VariableOption`, which names its
+   environment variable. Read it with `resolve()`, so the command line wins.
+4. In `Application::getDefaultCommands()`, replace the command's
    `new UnbuiltCommand(...)` line with your class.
-3. Add a functional test in `tests/phpunit/Functional/`, and remove the command
+5. Add a functional test in `tests/phpunit/Functional/`, and remove the command
    from the `UnbuiltCommand` cases in the existing tests.
 
 
 ### File operations
 
 Use `AlexSkrypnyk\File\File` from `alexskrypnyk/file` for file operations in
-`src/` too. The package is in `require-dev`, which the PHAR leaves out. The first
-change that uses it in `src/` moves it to `require`.
+`src/` too.
 
 ### Namespace Structure
 

@@ -37,10 +37,12 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
 
 - paths: `bin/**`, `src/**`
 - reached by: P3
-- input: command-line arguments and options
+- input: command-line arguments and options. `src/Command/ProfileCommand.php` adds the configuration file and the variables `SANITIZER_CONFIG` and `SANITIZER_PROFILE`, but no registered command extends it yet. The operator is responsible for the content of the configuration file (assumed)
 - invariants:
   - I1 Only 2 adjacent arguments that exactly spell a registered command name are joined, and the result goes only to Symfony Console's command lookup. Enforced: `src/Application.php` `joinCommandName`.
   - I2 A command that is not built reads no data, and exits with a non-zero code whenever it runs. Symfony Console answers `--help` and `--version` without running it. Enforced: `src/Command/UnbuiltCommand.php` `execute`.
+  - I9 An error about the configuration never contains values from inside `gdpr_dump` and `map`, or the YAML parser's own message, because the file can hold a password. Enforced: `src/Config/ProfileLoader.php` `read`, `getMap`.
+  - I10 The content of `gdpr_dump` and `map` is not checked when a profile is loaded. The command that uses it checks it, including paths that start from the directory of the configuration file. Enforced: nowhere until the commands are built.
 - sinks: none until the commands are built
 
 ### S2 Build and release pipeline
@@ -67,4 +69,4 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
 
 ## Global invariants
 
-- G1 Error messages of the app's own commands go to standard error, so they never mix with a dump on standard output. Enforced: `src/Command/UnbuiltCommand.php` `execute`.
+- G1 Error messages of the app's own commands go to standard error, so they never mix with a dump on standard output. Enforced: `src/Command/ErrorOutputTrait.php` `writeError`.
