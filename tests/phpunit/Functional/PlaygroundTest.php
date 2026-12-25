@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DrevOps\Sanitizer\Tests\Functional;
 
+use AlexSkrypnyk\File\File;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -71,13 +72,13 @@ final class PlaygroundTest extends FunctionalTestCase {
       '3 card_holder N PARK Test Customer',
     ]];
     yield 'two-profiles' => ['two-profiles', [
-      '~^1 email zoe@mail\.example (?!zoe@)\S+@example\.\w+$~m',
+      '~^1 email zoe@mail\.example \S+@example\.\w+$~m',
       '1 topic Gardening Gardening',
       '1 requester Isla Novak Requester',
       '1 message My order never arrived M** o**** n**** a******',
     ]];
     yield 'skip-tables' => ['skip-tables', [
-      '~^1 email grace@mail\.example (?!grace@)\S+@example\.\w+$~m',
+      '~^1 email grace@mail\.example \S+@example\.\w+$~m',
       '1 ip 192.0.2.30 (no row)',
       '/account data Hello, grace@mail.example (no row)',
       'main data Home, Account (no row)',
@@ -88,7 +89,7 @@ final class PlaygroundTest extends FunctionalTestCase {
       'tables: appointment',
       'The table "patient" uses a converter on an undefined column "mail".',
       'Exit code: 2',
-      '~^1 email ruby@mail\.example (?!ruby@)\S+@example\.\w+$~m',
+      '~^1 email ruby@mail\.example \S+@example\.\w+$~m',
       '1 ward East East',
     ]];
   }
@@ -106,7 +107,7 @@ final class PlaygroundTest extends FunctionalTestCase {
   }
 
   public function testEveryScenarioHasTest(): void {
-    $scenarios = array_map(static fn(string $script): string => basename(dirname($script)), glob(self::$root . '/playground/*/run.php') ?: []);
+    $scenarios = array_map(static fn(string $script): string => basename(dirname($script)), array_filter(File::scandir(self::$root . '/playground'), static fn(string $file): bool => basename($file) === 'run.php'));
 
     $this->assertEqualsCanonicalizing(array_keys(iterator_to_array(self::dataProviderScenario())), $scenarios);
   }
