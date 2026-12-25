@@ -109,7 +109,7 @@ final class PlaygroundTest extends FunctionalTestCase {
   public function testEveryScenarioHasTest(): void {
     $scenarios = array_map(static fn(string $script): string => basename(dirname($script)), array_filter(File::scandir(self::$root . '/playground'), static fn(string $file): bool => basename($file) === 'run.php'));
 
-    $this->assertEqualsCanonicalizing(array_keys(iterator_to_array(self::dataProviderScenario())), $scenarios);
+    $this->assertEqualsCanonicalizing(array_keys(iterator_to_array(self::dataProviderScenario())), array_values($scenarios));
   }
 
   /**
