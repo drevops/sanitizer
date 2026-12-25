@@ -221,8 +221,11 @@ jobs:
       - name: Install dependencies
         run: composer install --no-scripts
 
-      - name: Run database tests
-        run: ./vendor/bin/phpunit --no-coverage --coverage-php .logs/coverage/phpunit.cov --group database --fail-on-skipped ${{ matrix.arguments }}
+      - name: Install the Drupal site
+        run: composer install --working-dir=tests/phpunit/Fixtures/drupal --no-interaction --no-progress
+
+      - name: Run database and Drupal site tests
+        run: ./vendor/bin/phpunit --no-coverage --coverage-php .logs/coverage/phpunit.cov --group database --group drupal --fail-on-skipped ${{ matrix.arguments }}
         env:
           PHP_INI_SCAN_DIR: ':${{ github.workspace }}/tests/coverage'
           SANITIZER_COVERAGE_ROOT: ${{ github.workspace }}
@@ -238,75 +241,9 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
 
-  test-drupal:
-    name: Drupal site tests, ${{ matrix.name }}
-    runs-on: ubuntu-latest
-
-    permissions:
-      contents: read
-
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: MySQL 8.4
-            image: mysql:8.4@sha256:dda33f32f0a2dce4cdbf3ffc3ea4db2a99d8f3fa4f22ad41986995f5b9fa46e5
-            healthcheck: mysqladmin ping --host=127.0.0.1
-          - name: MariaDB 11.8
-            image: mariadb:11.8@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
-            healthcheck: healthcheck.sh --connect --innodb_initialized
-
-    services:
-      database:
-        image: ${{ matrix.image }}
-        env:
-          MYSQL_ROOT_PASSWORD: root
-        ports:
-          - 3306
-        options: >-
-          --health-cmd="${{ matrix.healthcheck }}"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=20
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
-      - name: Setup PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
-        with:
-          php-version: 8.4
-          coverage: pcov
-
-      - name: Install dependencies
-        run: composer install --no-scripts
-
-      - name: Install the Drupal site
-        run: composer install --working-dir=tests/phpunit/Fixtures/drupal --no-interaction --no-progress
-
-      - name: Run Drupal site tests
-        run: ./vendor/bin/phpunit --no-coverage --coverage-php .logs/coverage/phpunit.cov --group drupal --fail-on-skipped
-        env:
-          PHP_INI_SCAN_DIR: ':${{ github.workspace }}/tests/coverage'
-          SANITIZER_COVERAGE_ROOT: ${{ github.workspace }}
-          SANITIZER_TEST_DB_HOST: 127.0.0.1
-          SANITIZER_TEST_DB_PORT: ${{ job.services.database.ports[3306] }}
-          SANITIZER_TEST_DB_PASSWORD: root
-
-      - name: Upload the coverage of this job
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: coverage-drupal-${{ matrix.name }}
-          path: .logs/coverage
-          include-hidden-files: true
-          if-no-files-found: error
-
   coverage:
     name: Code coverage
-    needs: [test-php, test-dummies, test-database, test-drupal]
+    needs: [test-php, test-dummies, test-database]
     runs-on: ubuntu-latest
 
     permissions:

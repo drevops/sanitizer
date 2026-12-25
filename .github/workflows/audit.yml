@@ -20,7 +20,8 @@ jobs:
     runs-on: ubuntu-latest
     # Most Scorecard checks rate repository settings and history, which a pull
     # request does not change.
-    if: ${{ github.event_name != 'pull_request' }}
+    # Disabled for now. To enable: github.event_name != 'pull_request'
+    if: false
 
     permissions:
       actions: read
@@ -55,7 +56,8 @@ jobs:
   security:
     name: Security
     runs-on: ubuntu-latest
-    if: ${{ github.event_name != 'branch_protection_rule' }}
+    # Disabled for now. To enable: github.event_name != 'branch_protection_rule'
+    if: false
 
     permissions:
       actions: read

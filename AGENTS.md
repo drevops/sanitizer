@@ -270,8 +270,7 @@ composer install
 
 The `Dummy files without GD` CI job installs these programs, runs every test
 outside the `gd`, `database` and `drupal` groups without GD, and fails if a test
-is skipped. The `Database tests` jobs run the `database` group, and the `Drupal
-site tests` jobs run the `drupal` group.
+is skipped. The `Database tests` jobs run the `database` and `drupal` groups.
 
 `DrupalSiteTest` puts a mark in every place that has a rule and searches for the
 marks. When you add a rule to the preset, add its column or table to the
@@ -344,8 +343,6 @@ The `main` branch ruleset requires these checks by name:
 - `Dummy files without GD`
 - `Database tests, MySQL 9.7`
 - `Database tests, MariaDB 12.3`
-- `Drupal site tests, MySQL 8.4`
-- `Drupal site tests, MariaDB 11.8`
 - `Code coverage`
 
 A renamed or removed check never reports, so it blocks every merge. Before you
@@ -376,7 +373,9 @@ new or changed release workflow.
 
 `.github/workflows/audit.yml` runs OpenSSF Scorecard, CodeQL and, on PHP
 projects, Semgrep. The results appear under **Security > Code scanning** in the
-GitHub repository.
+GitHub repository. Both of its jobs are disabled with `if: false`, and GitHub
+counts the skipped `Security` check as passed. To enable a job, replace its
+`false` with the condition in the comment above it.
 
 
 ## Updating from the template
