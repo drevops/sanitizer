@@ -72,7 +72,8 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
   - I3 A release is built only from a tag that matches the version format and is on the default branch. Enforced: `.github/workflows/release-php.yml` `Check release tag`.
   - I4 The job that reads the signing key uses the `release` environment. Enforced: `.github/workflows/release-php.yml` `publish`.
   - I5 The tag must still point to the built commit when the assets are attached and when the release is published. Enforced: `.github/workflows/release-php.yml` `Attach assets to the release`, `Publish the release`.
-  - I6 Every workflow starts without token permissions, and each job lists the ones it needs. Enforced: `.github/workflows/test-php.yml`, `.github/workflows/audit.yml` and `.github/workflows/release-php.yml` `permissions`.
+  - I6 Every workflow starts without token permissions, and each job lists the ones it needs. Enforced: `.github/workflows/test-php.yml`, `.github/workflows/audit.yml`, `.github/workflows/benchmark.yml` and `.github/workflows/release-php.yml` `permissions`.
+  - I27 A release build does not read the Composer packages that the test jobs cache. Both restore the same cache key, but only the test jobs set `COMPOSER_CACHE_DIR`, and the checksums in `composer.lock` are empty. Enforced: `.github/workflows/release-php.yml`, which does not set `COMPOSER_CACHE_DIR`.
 - sinks: publishing a release, signing checksums, writing pull request comments
 
 ### S3 Dependencies
