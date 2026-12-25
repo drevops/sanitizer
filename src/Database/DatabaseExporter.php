@@ -420,12 +420,16 @@ class DatabaseExporter {
     /** @var array<string, array{converters?: array<string, array{disabled?: bool}>}> $rules */
     $rules = (array) $config->get('tables');
     /** @var array<string, array{converters?: array<string, mixed>, truncate?: bool}> $tables */
-    $tables = array_filter((array) $resolved_config->get('tables'), static fn(array $rule): bool => !($rule['truncate'] ?? FALSE));
+    $tables = (array) $resolved_config->get('tables');
 
     foreach ($rules as $pattern => $rule) {
       $converters = array_filter($rule['converters'] ?? [], static fn(array $converter): bool => !($converter['disabled'] ?? FALSE));
 
       foreach ($tables as $table => $resolved_rule) {
+        if ($resolved_rule['truncate'] ?? FALSE) {
+          continue;
+        }
+
         $unused = array_diff_key($converters, $resolved_rule['converters'] ?? []);
 
         // gdpr-dump matches the patterns with the same function.
