@@ -168,8 +168,10 @@ class SqlWriter {
    *   The views.
    */
   public function writeViews(array $views): void {
-    // The server refuses a view of a view that doesn't exist yet, so all of
-    // them exist with the same columns first.
+    $views = $this->sortViews($views);
+
+    // The server refuses a view of a view that doesn't exist yet. If the order
+    // is wrong, these with the same columns take the place of the missing ones.
     foreach ($views as $view) {
       $this->write(sprintf("CREATE VIEW %s AS SELECT %s;\n", Identifier::quote($view->name), implode(', ', array_map(static fn(string $column): string => '1 AS ' . Identifier::quote($column), $view->columns))));
     }
@@ -179,6 +181,45 @@ class SqlWriter {
     }
 
     $this->write("\n");
+  }
+
+  /**
+   * Sort views, so that each one comes after the views that it uses.
+   *
+   * MariaDB has no list of what a view uses, so this searches the statements.
+   * A "WITH CHECK OPTION" view needs the real view that it uses, because the
+   * server can't update a view of constants.
+   *
+   * @param list<\DrevOps\Sanitizer\Database\Dump\View> $views
+   *   The views.
+   *
+   * @return list<\DrevOps\Sanitizer\Database\Dump\View>
+   *   The sorted views.
+   */
+  protected function sortViews(array $views): array {
+    $sorted = [];
+    $visited = [];
+
+    $visit = static function (View $view) use (&$visit, &$sorted, &$visited, $views): void {
+      if (isset($visited[$view->name])) {
+        return;
+      }
+
+      $visited[$view->name] = TRUE;
+
+      foreach ($views as $other) {
+        // After "AS" or a dot, the name is one of a column.
+        if (preg_match('/(?<!\bas )(?<!\.)' . preg_quote(Identifier::quote($other->name), '/') . '/i', $view->statement) === 1) {
+          $visit($other);
+        }
+      }
+
+      $sorted[] = $view;
+    };
+
+    array_walk($views, static fn(View $view) => $visit($view));
+
+    return $sorted;
   }
 
   /**

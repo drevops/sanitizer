@@ -120,21 +120,47 @@ final class SqlWriterTest extends UnitTestCase {
   public function testViews(): void {
     $views = [new View('a', 'CREATE VIEW `a` AS select `b`.`id` AS `id` from `b`', 'utf8mb4_bin', ['id']), new View('b', 'CREATE VIEW `b` AS select 1 AS `id`,2 AS `co``de`', 'utf8mb4_general_ci', ['id', 'co`de'])];
     $expected = <<<'SQL'
-      CREATE VIEW `a` AS SELECT 1 AS `id`;
       CREATE VIEW `b` AS SELECT 1 AS `id`, 1 AS `co``de`;
-
-      DROP VIEW `a`;
-      SET collation_connection = 'utf8mb4_bin';
-      CREATE VIEW `a` AS select `b`.`id` AS `id` from `b`;
+      CREATE VIEW `a` AS SELECT 1 AS `id`;
 
       DROP VIEW `b`;
       SET collation_connection = 'utf8mb4_general_ci';
       CREATE VIEW `b` AS select 1 AS `id`,2 AS `co``de`;
 
+      DROP VIEW `a`;
+      SET collation_connection = 'utf8mb4_bin';
+      CREATE VIEW `a` AS select `b`.`id` AS `id` from `b`;
+
 
       SQL;
 
     $this->assertSame($expected, $this->write(static fn(SqlWriter $writer) => $writer->writeViews($views)));
+  }
+
+  /**
+   * Test the order of views.
+   *
+   * @param array<string, string> $statements
+   *   The statements of the views, keyed by name.
+   * @param list<string> $expected
+   *   The names in the order of the dump.
+   */
+  #[DataProvider('dataProviderViewOrder')]
+  public function testViewOrder(array $statements, array $expected): void {
+    $views = array_map(static fn(string $name, string $statement): View => new View($name, $statement, 'utf8mb4_bin', ['id']), array_keys($statements), $statements);
+
+    preg_match_all('/^DROP VIEW `(\w+)`;$/m', $this->write(static fn(SqlWriter $writer) => $writer->writeViews($views)), $matches);
+
+    $this->assertSame($expected, $matches[1]);
+  }
+
+  public static function dataProviderViewOrder(): \Iterator {
+    yield 'independent' => [['a' => 'select 1', 'b' => 'select 2'], ['a', 'b']];
+    yield 'chain' => [['a' => 'select `b`.`id` AS `id` from `b`', 'b' => 'select `c`.`id` AS `id` from `c`', 'c' => 'select 1'], ['c', 'b', 'a']];
+    yield 'join' => [['a' => 'select 1 from (`b` join `c`)', 'b' => 'select 1 from `c`', 'c' => 'select 1'], ['c', 'b', 'a']];
+    yield 'column with the name of another view' => [['a' => 'select `z`.`id` AS `id` from `z`', 'z' => 'select `t`.`a` AS `a` from `t`'], ['z', 'a']];
+    yield 'column with the name of a later view' => [['a' => 'select `t`.`z` AS `z` from `t`', 'z' => 'select `a`.`z` AS `id` from `a`'], ['a', 'z']];
+    yield 'views that seem to use each other' => [['a' => 'select 1 from `b`', 'b' => 'select 1 from `a`'], ['b', 'a']];
   }
 
   public function testHeaderAndFooter(): void {

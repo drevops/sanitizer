@@ -71,6 +71,38 @@ final class DumperDatabaseTest extends FaithfulTestCase {
     $this->assertSame(['utf8mb4_bin'], array_values(array_unique(array_column($this->databaseFetch($this->databaseTarget, $collations), 'collation'))));
   }
 
+  public function testViewsOfViews(): void {
+    $this->databaseExecute($this->databaseSource, <<<'SQL'
+      CREATE TABLE member (id INT PRIMARY KEY, a_checked INT);
+      INSERT INTO member VALUES (1, 2);
+      CREATE VIEW z_base AS SELECT id, a_checked FROM member;
+      CREATE VIEW m_middle AS SELECT id, a_checked FROM z_base WHERE id > 0 WITH CASCADED CHECK OPTION;
+      CREATE VIEW a_checked AS SELECT id FROM m_middle WHERE id < 9 WITH LOCAL CHECK OPTION;
+      SQL);
+    $original = $this->getContent($this->databaseSource);
+
+    $this->databaseLoad($this->databaseTarget, $this->exportCopy());
+
+    $this->assertSame($original, $this->getContent($this->databaseTarget));
+  }
+
+  public function testLiteralsOfOtherCharacterSet(): void {
+    $this->databaseAdmin->exec(sprintf("GRANT TRIGGER ON `%s`.* TO '%s'@'%%'", $this->databaseSource, $this->databaseUser));
+    $this->databaseExecute($this->databaseSource, 'CREATE TABLE member (id INT PRIMARY KEY, note VARCHAR(20)) CHARACTER SET utf8mb4');
+    $this->databaseExecute($this->databaseSource, 'SET NAMES latin1');
+    $this->databaseExecute($this->databaseSource, "CREATE VIEW labels AS SELECT 'caf\xE9' AS label");
+    $this->databaseExecute($this->databaseSource, "CREATE TRIGGER member_insert BEFORE INSERT ON member FOR EACH ROW SET NEW.note = 'caf\xE9'");
+    $this->databaseExecute($this->databaseSource, 'SET NAMES utf8mb4');
+
+    $this->databaseLoad($this->databaseTarget, $this->exportCopy());
+
+    foreach ([$this->databaseSource, $this->databaseTarget] as $database) {
+      $this->databaseExecute($database, 'INSERT INTO member (id) VALUES (1)');
+      $this->assertSame([['label' => 'café']], $this->databaseFetch($database, 'SELECT label FROM labels'));
+      $this->assertSame([['note' => 'café']], $this->databaseFetch($database, 'SELECT note FROM member'));
+    }
+  }
+
   public function testSchema(): void {
     $this->databaseExecute($this->databaseSource, <<<'SQL'
       CREATE TABLE parent (id INT, code INT, PRIMARY KEY (id, code));
