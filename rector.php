@@ -45,7 +45,7 @@ return RectorConfig::configure()
     // Dependencies.
     '*/vendor/*',
     '*/node_modules/*',
-    __DIR__ . '/tests/drupal/web',
+    __DIR__ . '/tests/phpunit/Fixtures/drupal/web',
   ])
   ->withFileExtensions([
     'php',

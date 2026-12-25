@@ -251,6 +251,8 @@ composer install
 - `tests/phpunit/Unit/` - Unit tests with mocks, no I/O
 - `tests/phpunit/Functional/` - Integration tests, real file system
 - `tests/phpunit/Traits/` - Shared test utilities
+- `tests/phpunit/Fixtures/` - Sites that the tests install, 1 directory each,
+  such as `drupal/`. The linters and Composer's class map skip it
 
 ### Test groups
 
@@ -262,9 +264,9 @@ composer install
   to run them.
 - `database-tls` - needs a server with TLS, on top of the `database` group. CI
   leaves it out on MariaDB 10.6 and 10.11, which have no TLS by default.
-- `drupal` - installs the Drupal site in `tests/drupal/`, and needs a server as
-  the `database` group does. A test is skipped if the site's packages aren't
-  installed.
+- `drupal` - installs the Drupal site in `tests/phpunit/Fixtures/drupal/`, and
+  needs a server as the `database` group does. A test is skipped if the site's
+  packages aren't installed.
 
 The `Dummy files without GD` CI job installs these programs, runs every test
 outside the `gd`, `database` and `drupal` groups without GD, and fails if a test
@@ -274,7 +276,20 @@ site tests` jobs run the `drupal` group.
 `DrupalSiteTest` puts a mark in every place that has a rule and searches for the
 marks. When you add a rule to the preset, add its column or table to the
 constants there, or `testEveryPresetRuleHasMark()` fails. If Drupal doesn't save
-a value there on its own, add it to `tests/drupal/seed.php`.
+a value there on its own, add it to `tests/phpunit/Fixtures/drupal/seed.php`.
+
+### Code coverage
+
+Each test job saves its own coverage, and the `Code coverage` job merges it with
+`tests/coverage/merge.php`. That job fails if the total is below 90%. To change
+the limit, set the `CI_CODE_COVERAGE_THRESHOLD` variable of the GitHub repository.
+
+PHPUnit measures only its own process, and most functional tests run
+`bin/sanitizer` as a separate one. `tests/coverage/coverage.ini` makes PHP load
+`tests/coverage/prepend.php`, which saves the coverage of each of those processes.
+In a new test job, set `PHP_INI_SCAN_DIR` and `SANITIZER_COVERAGE_ROOT` as the
+other jobs do, upload `.logs/coverage` as a `coverage-*` artifact and add the job
+to `needs` of the `coverage` job.
 
 ### Benchmark
 
@@ -310,7 +325,7 @@ Tests should use PHPUnit 12 features:
 GitHub Actions workflows test across:
 
 - PHP versions: 8.4
-- Separate jobs: lint, test, coverage upload (Codecov)
+- Separate jobs: lint and test, then merged coverage with its Codecov upload
 - Database tests: every supported MySQL and MariaDB version, in the
   `test-database` job. When you change its matrix, update the list in
   `README.md`
@@ -331,6 +346,7 @@ The `main` branch ruleset requires these checks by name:
 - `Database tests, MariaDB 12.3`
 - `Drupal site tests, MySQL 8.4`
 - `Drupal site tests, MariaDB 11.8`
+- `Code coverage`
 
 A renamed or removed check never reports, so it blocks every merge. Before you
 change one of these job names or its `test-php.yml` matrix values, update the

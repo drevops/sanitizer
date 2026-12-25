@@ -17,7 +17,11 @@
     <file>src</file>
     <file>bin/sanitizer</file>
     <file>tests/benchmark</file>
+    <file>tests/coverage</file>
     <file>tests/phpunit</file>
+
+    <!-- The sites in the fixtures have third-party code. -->
+    <exclude-pattern>*/tests/phpunit/Fixtures/*</exclude-pattern>
 
     <!-- Allow long array lines in tests. -->
     <rule ref="Drupal.Arrays.Array.LongLineDeclaration">

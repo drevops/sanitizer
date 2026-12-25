@@ -30,7 +30,7 @@ final class DrupalSiteTest extends DatabaseTestCase {
   /**
    * The Composer project of the site.
    */
-  protected const string SITE_DIR = 'tests/drupal';
+  protected const string SITE_DIR = 'tests/phpunit/Fixtures/drupal';
 
   /**
    * The columns that a rule of the preset protects.

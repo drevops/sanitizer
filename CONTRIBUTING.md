@@ -46,7 +46,7 @@ These tests install a real Drupal site, export it and search the dump for person
 2. Install the packages of the site, which needs the `gd` extension:
 
    ```bash
-   composer install --working-dir=tests/drupal
+   composer install --working-dir=tests/phpunit/Fixtures/drupal
    ```
 
 3. Run the tests:
@@ -54,6 +54,32 @@ These tests install a real Drupal site, export it and search the dump for person
    ```bash
    SANITIZER_TEST_DB_HOST=127.0.0.1 SANITIZER_TEST_DB_PORT=33060 SANITIZER_TEST_DB_PASSWORD=root ./vendor/bin/phpunit --no-coverage --group drupal
    ```
+
+### Measure the full code coverage
+
+`composer test-coverage` leaves out the code that tests run as a separate process. To include it, as CI does:
+
+1. Enable the PCOV extension.
+2. Start a database server and install the Drupal site, as in [Run the Drupal site tests](#run-the-drupal-site-tests).
+3. Delete the coverage of earlier runs:
+
+   ```bash
+   rm -rf .logs/coverage
+   ```
+
+4. Run the tests:
+
+   ```bash
+   PHP_INI_SCAN_DIR=":$PWD/tests/coverage" SANITIZER_COVERAGE_ROOT="$PWD" SANITIZER_TEST_DB_HOST=127.0.0.1 SANITIZER_TEST_DB_PORT=33060 SANITIZER_TEST_DB_PASSWORD=root composer test -- --coverage-php .logs/coverage/phpunit.cov
+   ```
+
+5. Merge the coverage and check that at least 90% of the lines are covered:
+
+   ```bash
+   php tests/coverage/merge.php 90
+   ```
+
+   The reports are in `.logs/`.
 
 ### Run the benchmark
 
