@@ -4,50 +4,56 @@ declare(strict_types=1);
 
 namespace DrevOps\Sanitizer\Tests\Functional;
 
-use AlexSkrypnyk\File\Testing\DirectoryAssertionsTrait;
-use AlexSkrypnyk\File\Testing\FileAssertionsTrait;
-use AlexSkrypnyk\PhpunitHelpers\Traits\ProcessTrait;
-use AlexSkrypnyk\PhpunitHelpers\UnitTestCase;
+use AlexSkrypnyk\File\File;
+use DrevOps\Sanitizer\Tests\Integration\DatabaseTestCase;
 
 /**
- * Base class for tests that run the application as a separate process.
+ * Base class for tests that run the built PHAR on a real site.
+ *
+ * The site is a copy of a directory in the fixtures. The tests of a class share
+ * the copy.
  */
-abstract class FunctionalTestCase extends UnitTestCase {
-
-  use DirectoryAssertionsTrait;
-  use FileAssertionsTrait;
-  use ProcessTrait;
+abstract class FunctionalTestCase extends DatabaseTestCase {
 
   /**
-   * {@inheritdoc}
+   * The PHAR, relative to the root of the project.
    */
+  protected const string PHAR = 'dist/sanitizer.phar';
+
+  /**
+   * The directory of the site. Empty until the site is created.
+   */
+  protected static string $siteDir = '';
+
   protected function setUp(): void {
     parent::setUp();
 
-    $this->processCwd = static::$root;
+    $this->assertFileExists(self::$root . '/' . self::PHAR, 'The PHAR is not built. Run "composer build".');
+  }
+
+  public static function tearDownAfterClass(): void {
+    if (self::$siteDir !== '') {
+      File::remove(self::$siteDir);
+      self::$siteDir = '';
+    }
+
+    parent::tearDownAfterClass();
   }
 
   /**
-   * {@inheritdoc}
+   * Copy a site from the fixtures and install its Composer packages.
+   *
+   * @param string $fixture
+   *   The name of the site's directory in the fixtures.
    */
-  protected function tearDown(): void {
-    $this->processTearDown();
+  protected function createSite(string $fixture): void {
+    // The workspace is removed after each test, so the site is next to it.
+    self::$siteDir = self::locationsMkdir(self::$workspace . '-' . $fixture);
+    self::locationsCopy(self::$fixtures . '/' . $fixture, self::$siteDir);
 
-    parent::tearDown();
-  }
-
-  /**
-   * {@inheritdoc}
-   */
-  public static function locationsFixturesDir(): string {
-    return 'tests/phpunit/Fixtures';
-  }
-
-  /**
-   * Run the application entry point.
-   */
-  protected function runSanitizer(array $arguments): void {
-    $this->processRun('./bin/sanitizer', ['--no-interaction', ...$arguments]);
+    $this->processCwd = self::$siteDir;
+    $this->processRun('composer', ['install', '--no-interaction', '--no-progress'], [], [], 300, 300);
+    $this->assertProcessSuccessful();
   }
 
 }

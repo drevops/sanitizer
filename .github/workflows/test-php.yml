@@ -18,86 +18,8 @@ env:
   COMPOSER_CACHE_DIR: /tmp/composer-cache
 
 jobs:
-  test-php:
-    name: PHP ${{ matrix.php-versions }}, Deps ${{ matrix.deps }}, ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-
-    permissions:
-      contents: read
-
-    strategy:
-      fail-fast: false
-      matrix:
-        os:
-          - ubuntu-latest
-        php-versions: ['8.4']
-        deps: ['normal']
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
-      - name: Cache Composer dependencies
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: /tmp/composer-cache
-          key: ${{ runner.os }}-${{ matrix.deps }}-${{ hashFiles('**/composer.lock') }}
-
-      - name: Setup PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
-        with:
-          php-version: ${{ matrix.php-versions }}
-          coverage: pcov
-          ini-values: pcov.directory=.
-
-      - name: Install dependencies
-        shell: bash
-        run: |
-          if [[ "${{ matrix.deps }}" == "lowest" ]]; then
-            composer update --no-scripts --prefer-lowest --prefer-stable ${{ (matrix.php-versions == '8.5' || matrix.php-versions == '8.6') && '--ignore-platform-req=php+' || '' }}
-          else
-            composer install --no-scripts ${{ (matrix.php-versions == '8.5' || matrix.php-versions == '8.6') && '--ignore-platform-req=php+' || '' }}
-          fi
-
-      - name: Validate composer.json
-        run: |
-          composer --verbose validate
-          composer normalize --dry-run
-
-      - name: Check coding standards
-        if: matrix.php-versions == '8.4' && matrix.deps == 'normal' && matrix.os == 'ubuntu-latest'
-        run: composer lint
-        continue-on-error: ${{ vars.CI_LINT_IGNORE_FAILURE == '1' }}
-
-      - name: Run tests
-        run: composer test-coverage -- --coverage-php .logs/coverage/phpunit.cov
-        continue-on-error: ${{ vars.CI_TEST_IGNORE_FAILURE == '1' }}
-        env:
-          PHP_INI_SCAN_DIR: ':${{ github.workspace }}/tests/coverage'
-          SANITIZER_COVERAGE_ROOT: ${{ github.workspace }}
-
-      - name: Upload the coverage of this job
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: coverage-php-${{ matrix.php-versions }}-${{ matrix.deps }}-${{ matrix.os }}
-          path: .logs/coverage
-          include-hidden-files: true
-          if-no-files-found: error
-
-      - name: Upload test results to Codecov
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
-        if: matrix.php-versions == '8.4' && matrix.deps == 'normal' && matrix.os == 'ubuntu-latest' && env.CODECOV_TOKEN != '' && !github.event.pull_request.head.repo.fork
-        with:
-          files: .logs/junit.xml
-          report_type: test_results
-          fail_ci_if_error: true
-        env:
-          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
-
-  test-dummies:
-    name: Dummy files without GD
+  lint:
+    name: Lint
     runs-on: ubuntu-latest
 
     permissions:
@@ -115,44 +37,30 @@ jobs:
           path: /tmp/composer-cache
           key: ${{ runner.os }}-${{ hashFiles('**/composer.lock') }}
 
-      - name: Setup PHP without GD
+      - name: Setup PHP
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: 8.4
-          extensions: :gd
-          coverage: pcov
-
-      - name: Install the programs that open the dummy files
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends bzip2 ffmpeg libarchive-tools libreoffice-calc libreoffice-draw libreoffice-impress libreoffice-writer poppler-utils xz-utils
 
       - name: Install dependencies
         run: composer install --no-scripts
 
-      - name: Check that GD is not loaded
-        run: php -r 'exit((int) extension_loaded("gd"));'
+      - name: Validate composer.json
+        run: |
+          composer --verbose validate
+          composer normalize --dry-run
 
-      - name: Run tests
-        run: ./vendor/bin/phpunit --no-coverage --coverage-php .logs/coverage/phpunit.cov --exclude-group gd --exclude-group database --exclude-group drupal --fail-on-skipped --display-skipped
-        env:
-          PHP_INI_SCAN_DIR: ':${{ github.workspace }}/tests/coverage'
-          SANITIZER_COVERAGE_ROOT: ${{ github.workspace }}
+      - name: Check coding standards
+        run: composer lint
+        continue-on-error: ${{ vars.CI_LINT_IGNORE_FAILURE == '1' }}
 
-      - name: Upload the coverage of this job
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: coverage-dummies
-          path: .logs/coverage
-          include-hidden-files: true
-          if-no-files-found: error
-
-  test-database:
-    name: Database tests, ${{ matrix.name }}
+  test-php:
+    name: Unit tests, ${{ matrix.name }}
     runs-on: ubuntu-latest
 
     permissions:
       contents: read
+      pull-requests: write # Post the coverage summary as a PR comment.
 
     strategy:
       fail-fast: false
@@ -163,29 +71,41 @@ jobs:
           # - name: MySQL 8.0
           #   image: mysql:8.0@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b
           #   healthcheck: mysqladmin ping --host=127.0.0.1
+          #   arguments: --exclude-group parser
           # - name: MySQL 8.4
           #   image: mysql:8.4@sha256:dda33f32f0a2dce4cdbf3ffc3ea4db2a99d8f3fa4f22ad41986995f5b9fa46e5
           #   healthcheck: mysqladmin ping --host=127.0.0.1
+          #   arguments: --exclude-group parser
           - name: MySQL 9.7
             image: mysql:9.7@sha256:5f4a2cb7e07ec00c119d129fea05b4f6013017ff1967eec9754c33dbb076be96
             healthcheck: mysqladmin ping --host=127.0.0.1
+            arguments: --exclude-group parser
+            coverage-comment: true
           # - name: MariaDB 10.6
           #   image: mariadb:10.6@sha256:75079c0fb96894284d00d035bc4bef94234814f6f6c28b79877bc69d3285d760
           #   healthcheck: healthcheck.sh --connect --innodb_initialized
-          #   arguments: --exclude-group database-tls # This version has no TLS by default.
+          #   arguments: --exclude-group parser --exclude-group database-tls # This version has no TLS by default.
           # - name: MariaDB 10.11
           #   image: mariadb:10.11@sha256:c337adf7a93246ddfda55015e45c8c7a0c7cb04674e4fcde7f8c471dd4f1cf71
           #   healthcheck: healthcheck.sh --connect --innodb_initialized
-          #   arguments: --exclude-group database-tls # This version has no TLS by default.
+          #   arguments: --exclude-group parser --exclude-group database-tls # This version has no TLS by default.
           # - name: MariaDB 11.4
           #   image: mariadb:11.4@sha256:a106fece95d9c406df814614fb6c7922df0687a04b38810c794223e12758eca0
           #   healthcheck: healthcheck.sh --connect --innodb_initialized
+          #   arguments: --exclude-group parser
           # - name: MariaDB 11.8
           #   image: mariadb:11.8@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
           #   healthcheck: healthcheck.sh --connect --innodb_initialized
+          #   arguments: --exclude-group parser
           - name: MariaDB 12.3
             image: mariadb:12.3@sha256:b34e1f2b9d369e43e98f3345357ad009bbbe05ccba97c83f1ee616b6f614d021
             healthcheck: healthcheck.sh --connect --innodb_initialized
+            arguments: --exclude-group parser
+          - name: MySQL 9.7 without GD
+            image: mysql:9.7@sha256:5f4a2cb7e07ec00c119d129fea05b4f6013017ff1967eec9754c33dbb076be96
+            healthcheck: mysqladmin ping --host=127.0.0.1
+            arguments: --exclude-group gd
+            extensions: :gd
 
     services:
       database:
@@ -216,79 +136,38 @@ jobs:
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: 8.4
+          extensions: ${{ matrix.extensions }}
           coverage: pcov
+          ini-values: pcov.directory=.
+
+      - name: Check that GD is not loaded
+        if: matrix.extensions == ':gd'
+        run: php -r 'exit((int) extension_loaded("gd"));'
+
+      - name: Install the programs that open the dummy files
+        if: matrix.extensions == ':gd'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bzip2 ffmpeg libarchive-tools libreoffice-calc libreoffice-draw libreoffice-impress libreoffice-writer poppler-utils xz-utils
 
       - name: Install dependencies
         run: composer install --no-scripts
 
-      - name: Install the Drupal site
-        run: composer install --working-dir=tests/phpunit/Fixtures/drupal --no-interaction --no-progress
-
-      - name: Run database and Drupal site tests
-        run: ./vendor/bin/phpunit --no-coverage --coverage-php .logs/coverage/phpunit.cov --group database --group drupal --fail-on-skipped ${{ matrix.arguments }}
+      - name: Run tests
+        run: composer test-coverage -- --fail-on-skipped --display-skipped ${{ matrix.arguments }}
+        continue-on-error: ${{ vars.CI_TEST_IGNORE_FAILURE == '1' }}
         env:
-          PHP_INI_SCAN_DIR: ':${{ github.workspace }}/tests/coverage'
-          SANITIZER_COVERAGE_ROOT: ${{ github.workspace }}
           SANITIZER_TEST_DB_HOST: 127.0.0.1
           SANITIZER_TEST_DB_PORT: ${{ job.services.database.ports[3306] }}
           SANITIZER_TEST_DB_PASSWORD: root
 
-      - name: Upload the coverage of this job
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: coverage-database-${{ matrix.name }}
-          path: .logs/coverage
-          include-hidden-files: true
-          if-no-files-found: error
-
-  coverage:
-    name: Code coverage
-    needs: [test-php, test-dummies, test-database]
-    runs-on: ubuntu-latest
-
-    permissions:
-      contents: read
-      pull-requests: write # Post the coverage summary as a PR comment.
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
-      - name: Cache Composer dependencies
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: /tmp/composer-cache
-          key: ${{ runner.os }}-${{ hashFiles('**/composer.lock') }}
-
-      - name: Setup PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
-        with:
-          php-version: 8.4
-          coverage: pcov
-
-      - name: Install dependencies
-        run: composer install --no-scripts
-
-      - name: Download the coverage of every test job
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          pattern: coverage-*
-          path: .logs/coverage
-
-      - name: Merge the coverage and check the threshold
-        run: php tests/coverage/merge.php "$CI_CODE_COVERAGE_THRESHOLD"
-        env:
-          CI_CODE_COVERAGE_THRESHOLD: ${{ vars.CI_CODE_COVERAGE_THRESHOLD || '90' }}
-
       - name: Read the coverage summary
-        if: ${{ !cancelled() }}
+        if: matrix.coverage-comment
         run: |
           { echo "COVERAGE_CONTENT<<EOF"; sed '/./,$!d' .logs/coverage.txt; echo "EOF"; } >> "$GITHUB_ENV"
 
       - name: Post coverage summary as PR comment
-        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        if: matrix.coverage-comment && github.event_name == 'pull_request'
         uses: marocchino/sticky-pull-request-comment@ce9fea08e4be7d9049893dc16adce10d344b6b2c # v4.0.0
         with:
           header: coverage-php
@@ -301,16 +180,37 @@ jobs:
           # Post a new comment every time to keep the coverage history.
           hide_and_recreate: true
 
-      - name: Upload the merged report as an artifact
+      - name: Check code coverage threshold
+        if: matrix.coverage-comment
+        run: |
+          RATE=$(grep -o 'line-rate="[0-9.]*"' .logs/cobertura.xml | head -1 | tr -cd '0-9.')
+          PERCENT=$(awk "BEGIN {printf \"%.2f\", $RATE*100}")
+          echo "Coverage: $PERCENT% (threshold: $CI_CODE_COVERAGE_THRESHOLD%)"
+          if [[ ${PERCENT//./} -lt $((CI_CODE_COVERAGE_THRESHOLD*100)) ]]; then
+            echo "FAIL: coverage too low"
+            exit 1
+          fi
+        env:
+          CI_CODE_COVERAGE_THRESHOLD: ${{ vars.CI_CODE_COVERAGE_THRESHOLD || '90' }}
+
+      - name: Upload coverage report as an artifact
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: code-coverage-report
-          path: |
-            .logs
-            !.logs/coverage
+          name: code-coverage-report-${{ matrix.name }}
+          path: .logs
           include-hidden-files: true
           if-no-files-found: error
+
+      - name: Upload test results to Codecov
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
+        if: ${{ !cancelled() && env.CODECOV_TOKEN != '' && !github.event.pull_request.head.repo.fork }}
+        with:
+          files: .logs/junit.xml
+          report_type: test_results
+          fail_ci_if_error: true
+        env:
+          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
       - name: Upload coverage report to Codecov
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
@@ -355,3 +255,75 @@ jobs:
         run: |
           ./dist/sanitizer.phar --version
           ./dist/sanitizer.phar list || exit 1
+
+      - name: Upload PHAR as an artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: phar
+          path: dist/sanitizer.phar
+          if-no-files-found: error
+
+  test-functional:
+    name: Functional tests, ${{ matrix.name }}
+    needs: build-php
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Drupal
+            filter: DrupalSiteTest
+
+    services:
+      database:
+        image: mysql:9.7@sha256:5f4a2cb7e07ec00c119d129fea05b4f6013017ff1967eec9754c33dbb076be96
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306
+        options: >-
+          --health-cmd="mysqladmin ping --host=127.0.0.1"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Cache Composer dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: /tmp/composer-cache
+          key: ${{ runner.os }}-${{ hashFiles('**/composer.lock') }}
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: 8.4
+
+      - name: Install dependencies
+        run: composer install --no-scripts
+
+      - name: Download PHAR
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: phar
+          path: dist
+
+      # An artifact does not keep the permissions of its files.
+      - name: Make PHAR executable
+        run: chmod +x dist/sanitizer.phar
+
+      - name: Run functional tests
+        run: composer test-functional -- --fail-on-skipped --display-skipped --filter ${{ matrix.filter }}
+        env:
+          SANITIZER_TEST_DB_HOST: 127.0.0.1
+          SANITIZER_TEST_DB_PORT: ${{ job.services.database.ports[3306] }}
+          SANITIZER_TEST_DB_PASSWORD: root

@@ -17,10 +17,9 @@
     <file>src</file>
     <file>bin/sanitizer</file>
     <file>tests/benchmark</file>
-    <file>tests/coverage</file>
     <file>tests/phpunit</file>
 
-    <!-- The sites in the fixtures have third-party code. -->
+    <!-- The scripts in the fixtures run inside a site. -->
     <exclude-pattern>*/tests/phpunit/Fixtures/*</exclude-pattern>
 
     <!-- Allow long array lines in tests. -->

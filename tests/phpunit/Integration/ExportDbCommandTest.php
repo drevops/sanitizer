@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace DrevOps\Sanitizer\Tests\Functional;
+namespace DrevOps\Sanitizer\Tests\Integration;
 
 use AlexSkrypnyk\File\File;
 use AlexSkrypnyk\PhpunitHelpers\Traits\EnvTrait;
@@ -18,14 +18,14 @@ use PHPUnit\Framework\Attributes\Group;
 use Symfony\Component\Console\Tester\ApplicationTester;
 
 /**
- * Functional test for the "export db" command without a database.
+ * Integration test for the "export db" command without a database.
  */
 #[CoversClass(ExportDbCommand::class)]
 #[CoversClass(DatabaseCommand::class)]
 #[CoversClass(DatabaseExporter::class)]
 #[CoversClass(RuleChecker::class)]
 #[Group('command')]
-final class ExportDbCommandTest extends FunctionalTestCase {
+final class ExportDbCommandTest extends IntegrationTestCase {
 
   use DrushTrait;
   use EnvTrait;

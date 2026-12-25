@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace DrevOps\Sanitizer\Tests\Functional;
+namespace DrevOps\Sanitizer\Tests\Integration;
 
 use AlexSkrypnyk\File\File;
 use DrevOps\Sanitizer\Command\ExportDbCommand;

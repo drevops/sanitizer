@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace DrevOps\Sanitizer\Tests\Functional;
+namespace DrevOps\Sanitizer\Tests\Integration;
 
 use DrevOps\Sanitizer\Command\CheckDbCommand;
 use DrevOps\Sanitizer\Command\DatabaseCommand;
@@ -13,7 +13,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
- * Functional test for the "check db" command with a real database.
+ * Integration test for the "check db" command with a real database.
  */
 #[CoversClass(CheckDbCommand::class)]
 #[CoversClass(DatabaseCommand::class)]

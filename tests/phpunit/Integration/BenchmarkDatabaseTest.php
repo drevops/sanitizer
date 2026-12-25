@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace DrevOps\Sanitizer\Tests\Functional;
+namespace DrevOps\Sanitizer\Tests\Integration;
 
 use AlexSkrypnyk\File\File;
 use PHPUnit\Framework\Attributes\CoversNothing;
@@ -10,7 +10,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
- * Functional test for the data and the profiles of the benchmark.
+ * Integration test for the data and the profiles of the benchmark.
  */
 #[CoversNothing]
 #[Group('database')]

@@ -2,6 +2,7 @@
 <phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://schema.phpunit.de/12.5/phpunit.xsd"
          bootstrap="vendor/autoload.php"
          cacheDirectory=".phpunit.cache"
+         defaultTestSuite="unit"
          executionOrder="depends,defects"
          requireCoverageMetadata="true"
          beStrictAboutCoverageMetadata="false"
@@ -14,9 +15,12 @@
          displayDetailsOnTestsThatTriggerDeprecations="true"
          displayDetailsOnPhpunitDeprecations="true">
     <testsuites>
-        <testsuite name="default">
-            <directory>tests/phpunit</directory>
-            <exclude>tests/phpunit/Fixtures</exclude>
+        <testsuite name="unit">
+            <directory>tests/phpunit/Unit</directory>
+            <directory>tests/phpunit/Integration</directory>
+        </testsuite>
+        <testsuite name="functional">
+            <directory>tests/phpunit/Functional</directory>
         </testsuite>
     </testsuites>
     <source restrictNotices="true"

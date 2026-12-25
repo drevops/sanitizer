@@ -135,7 +135,7 @@ To build one of these commands:
    environment variable. Read it with `resolve()`, so the command line wins.
 4. In `Application::getDefaultCommands()`, replace the command's
    `new UnbuiltCommand(...)` line with your class.
-5. Add a functional test in `tests/phpunit/Functional/`, and remove the command
+5. Add a test in `tests/phpunit/Integration/`, and remove the command
    from the `UnbuiltCommand` cases in the existing tests.
 
 
@@ -185,15 +185,19 @@ composer lint-fix
 ### Testing
 
 ```bash
-# Run all PHPUnit tests (fast, no coverage)
+# Run the unit suite (fast, no coverage)
 composer test
+
+# Run the functional suite, which needs the PHAR and a database server
+composer build
+composer test-functional
 
 # Run with coverage reports
 composer test-coverage
 # Coverage reports: .logs/.coverage-html/index.html, .logs/cobertura.xml
 
 # Run specific test file
-./vendor/bin/phpunit tests/phpunit/Functional/ApplicationTest.php
+./vendor/bin/phpunit tests/phpunit/Integration/ApplicationTest.php
 
 # Run specific test method
 ./vendor/bin/phpunit --filter testMethodName
@@ -249,10 +253,14 @@ composer install
 ### PHPUnit Structure
 
 - `tests/phpunit/Unit/` - Unit tests with mocks, no I/O
-- `tests/phpunit/Functional/` - Integration tests, real file system
+- `tests/phpunit/Integration/` - Tests with real files, processes and databases
+- `tests/phpunit/Functional/` - Tests that run the built PHAR on a real site
 - `tests/phpunit/Traits/` - Shared test utilities
 - `tests/phpunit/Fixtures/` - Sites that the tests install, 1 directory each,
   such as `drupal/`. The linters and Composer's class map skip it
+
+The `unit` suite has the `Unit` and `Integration` directories, and is the default.
+The `functional` suite has the `Functional` directory.
 
 ### Test groups
 
@@ -264,13 +272,14 @@ composer install
   to run them.
 - `database-tls` - needs a server with TLS, on top of the `database` group. CI
   leaves it out on MariaDB 10.6 and 10.11, which have no TLS by default.
-- `drupal` - installs the Drupal site in `tests/phpunit/Fixtures/drupal/`, and
-  needs a server as the `database` group does. A test is skipped if the site's
-  packages aren't installed.
 
-The `Dummy files without GD` CI job installs these programs, runs every test
-outside the `gd`, `database` and `drupal` groups without GD, and fails if a test
-is skipped. The `Database tests` jobs run the `database` and `drupal` groups.
+### Functional tests
+
+`FunctionalTestCase` runs `dist/sanitizer.phar`, so build it again after each
+change in `src/`. `createSite()` copies a site from the fixtures to a temporary
+directory and installs its Composer packages there. To test another kind of site,
+add its directory to the fixtures, extend `FunctionalTestCase` and add the test to
+the matrix of the `test-functional` CI job.
 
 `DrupalSiteTest` puts a mark in every place that has a rule and searches for the
 marks. When you add a rule to the preset, add its column or table to the
@@ -279,16 +288,14 @@ a value there on its own, add it to `tests/phpunit/Fixtures/drupal/seed.php`.
 
 ### Code coverage
 
-Each test job saves its own coverage, and the `Code coverage` job merges it with
-`tests/coverage/merge.php`. That job fails if the total is below 90%. To change
-the limit, set the `CI_CODE_COVERAGE_THRESHOLD` variable of the GitHub repository.
+Every `Unit tests` CI job uploads its coverage to Codecov, which combines them.
+The `MySQL 9.7` job also posts the coverage as a comment on the pull request and
+fails if it is below 90%. To change the limit, set the
+`CI_CODE_COVERAGE_THRESHOLD` variable of the GitHub repository.
 
-PHPUnit measures only its own process, and most functional tests run
-`bin/sanitizer` as a separate one. `tests/coverage/coverage.ini` makes PHP load
-`tests/coverage/prepend.php`, which saves the coverage of each of those processes.
-In a new test job, set `PHP_INI_SCAN_DIR` and `SANITIZER_COVERAGE_ROOT` as the
-other jobs do, upload `.logs/coverage` as a `coverage-*` artifact and add the job
-to `needs` of the `coverage` job.
+PHPUnit measures only its own process, so a test that runs `bin/sanitizer` adds no
+coverage. `DatabaseCommandInProcessTest` runs the database commands in the process
+of the test. The functional tests add no coverage.
 
 ### Benchmark
 
@@ -308,7 +315,7 @@ Every test uses these 2 packages in place of its own helpers:
 - `alexskrypnyk/file`: create, read and list files with `File`, and check them
   with `FileAssertionsTrait` and `DirectoryAssertionsTrait`.
 
-Extend `FunctionalTestCase` in functional tests. It includes the process and
+Extend `IntegrationTestCase` in integration tests. It includes the process and
 file traits, and `runSanitizer()` runs `bin/sanitizer`. To test a command with a
 real database, extend `DatabaseTestCase`.
 
@@ -324,10 +331,13 @@ Tests should use PHPUnit 12 features:
 GitHub Actions workflows test across:
 
 - PHP versions: 8.4
-- Separate jobs: lint and test, then merged coverage with its Codecov upload
-- Database tests: every supported MySQL and MariaDB version, in the
-  `test-database` job. When you change its matrix, update the list in
-  `README.md`
+- `Lint`: validates `composer.json` and runs the linters
+- `Unit tests`: the `unit` suite, 1 job for each database version. The job without
+  GD also installs the programs of the `parser` group, and the other jobs leave
+  that group out. A skipped test fails the job. When you change the versions,
+  update the list in `README.md`
+- `Build PHAR`: builds the PHAR and shares it with the functional tests
+- `Functional tests`: the `functional` suite, 1 job for each kind of site
 
 Key workflows:
 
@@ -337,18 +347,17 @@ Key workflows:
 
 The `main` branch ruleset requires these checks by name:
 
-- `PHP 8.4, Deps normal, ubuntu-latest`
+- `Lint`
+- `Unit tests, MySQL 9.7`
+- `Unit tests, MariaDB 12.3`
+- `Unit tests, MySQL 9.7 without GD`
 - `Build PHAR`
+- `Functional tests, Drupal`
 - `Security`
-- `Dummy files without GD`
-- `Database tests, MySQL 9.7`
-- `Database tests, MariaDB 12.3`
-- `Code coverage`
 
 A renamed or removed check never reports, so it blocks every merge. Before you
 change one of these job names or its `test-php.yml` matrix values, update the
-ruleset. Put tests that need a service or several versions of one, such as MySQL
-and MariaDB, in a new job.
+ruleset. To test another database version, add it to the matrix of the `test-php` job.
 
 ## Dogfood
 
