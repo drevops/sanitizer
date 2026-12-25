@@ -18,7 +18,7 @@
     },
     "require": {
         "php": ">=8.4",
-        "smile/gdpr-dump": "5.x-dev",
+        "smile/gdpr-dump": "5.x-dev#a3b4c0291703eba8627e09a62b540da2679d0759",
         "symfony/console": "^7.4.26"
     },
     "require-dev": {
