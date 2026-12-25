@@ -64,7 +64,8 @@
     },
     "autoload-dev": {
         "psr-4": {
-            "DrevOps\\Sanitizer\\Tests\\": "tests/phpunit"
+            "DrevOps\\Sanitizer\\Tests\\": "tests/phpunit",
+            "DrevOps\\Sanitizer\\Tests\\Benchmark\\": "tests/benchmark"
         },
         "classmap": [
             "tests/phpunit"

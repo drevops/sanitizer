@@ -16,6 +16,7 @@
 
     <file>src</file>
     <file>bin/sanitizer</file>
+    <file>tests/benchmark</file>
     <file>tests/phpunit</file>
 
     <!-- Allow long array lines in tests. -->
