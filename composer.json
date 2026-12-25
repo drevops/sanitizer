@@ -17,7 +17,7 @@
         "source": "https://github.com/drevops/sanitizer"
     },
     "require": {
-        "php": ">=8.3",
+        "php": ">=8.4",
         "symfony/console": "^7.4.26"
     },
     "require-dev": {
@@ -60,7 +60,7 @@
         },
         "discard-changes": true,
         "platform": {
-            "php": "8.3"
+            "php": "8.4"
         },
         "policy": {
             "advisories": {

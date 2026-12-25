@@ -107,9 +107,9 @@ composer install
   - Config: `phpstan.neon`
   - Ignores: Untyped iterables in tests/data providers
 
-3. **Rector** - PHP 8.3 modernization + code quality
+3. **Rector** - PHP 8.4 modernization + code quality
   - Config: `rector.php`
-  - Sets: PHP_83, CODE_QUALITY, CODING_STYLE, DEAD_CODE,
+  - Sets: PHP_84, CODE_QUALITY, CODING_STYLE, DEAD_CODE,
     TYPE_DECLARATION
 
 ### Coding Conventions

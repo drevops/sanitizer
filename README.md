@@ -30,7 +30,7 @@ Sanitizer is a command-line app that makes a sanitized copy of a site's database
 
 ## Installation
 
-Sanitizer needs PHP 8.3 or later with the `zlib` extension.
+Sanitizer needs PHP 8.4 or later with the `zlib` extension.
 
 1. Download `sanitizer.phar` from the [latest release](https://github.com/drevops/sanitizer/releases/latest).
 2. Make the file executable:

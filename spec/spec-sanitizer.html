@@ -663,7 +663,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
   <li><strong>The Composer package <code>drevops/sanitizer</code></strong>, from <a href="https://github.com/drevops/sanitizer">the repository of the same name</a>. There, <code>smile/gdpr-dump</code> is an ordinary dependency.</li>
   <li><strong>A release contains its own <code>vendor</code> directory</strong>, and asks nothing of the project's. So it installs next to any Drupal version, and an ordinary deployment puts it on the server. It needs no container and no upload.</li>
   <li><strong>It ships as plain files</strong>, so it also runs on a host where PHP can't open PHAR files.</li>
-  <li><strong>PHP 8.2 or newer</strong>, with <code>pdo_mysql</code>.</li>
+  <li><strong>PHP 8.4 or newer</strong>, with <code>pdo_mysql</code>.</li>
   <li><strong>Licence:</strong> GPL-3.0-or-later, the same as gdpr-dump.</li>
 </ul>
 

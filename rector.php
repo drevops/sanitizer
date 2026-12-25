@@ -22,7 +22,7 @@ return RectorConfig::configure()
     // Extensionless entry points, which the file extensions below don't match.
     __DIR__ . '/bin/sanitizer',
   ])
-  ->withPhpSets(php83: TRUE)
+  ->withPhpSets(php84: TRUE)
   ->withPreparedSets(
     deadCode: TRUE,
     codeQuality: TRUE,
