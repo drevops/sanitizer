@@ -135,7 +135,7 @@ For a Drupal site, you can leave out the whole connection. When no option, varia
 
 If you set only a part of the connection, Drush isn't used, so the site's password never goes to another server. On a multisite, set `DRUSH_OPTIONS_URI` to choose the site.
 
-To skip more tables than the profile does in 1 run, use these options. Both add to the rules in `gdpr_dump`:
+To skip more tables than the profile does in 1 run, use these options. Both add to the rules of the profile and its preset:
 
 | Option               | Variable                        | Result                                                        |
 |----------------------|---------------------------------|---------------------------------------------------------------|
