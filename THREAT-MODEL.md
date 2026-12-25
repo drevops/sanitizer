@@ -74,10 +74,10 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
 - reached by: P5
 - input: the path of an original file, and the header of an original image. No command calls the generator yet.
 - invariants:
-  - I9 A dummy holds nothing from the original except the width and height of an image. Enforced: `src/Dummy/SvgImage.php` `parseSize`, `src/Dummy/RasterImage.php` `create`.
-  - I10 The declared size of an image is checked against a pixel limit and the available memory before the image is created. Enforced: `src/Dummy/RasterImage.php` `create`.
-  - I11 `getimagesize()` reads only a file with the signature of a PNG, JPEG, GIF or WebP image, and only the first 64 KB of an SVG drawing are read. Enforced: `src/Dummy/RasterImage.php` `readSize`, `src/Dummy/SvgImage.php` `readSize`.
-  - I12 A file extension selects a template only inside `resources/dummies`. Enforced: `src/Dummy/DummyGenerator.php` `getExtension`.
+  - I11 A dummy holds nothing from the original except the width and height of an image. Enforced: `src/Dummy/SvgImage.php` `parseSize`, `src/Dummy/RasterImage.php` `create`.
+  - I12 The declared size of an image is checked against a pixel limit and the available memory before the image is created. Enforced: `src/Dummy/RasterImage.php` `create`.
+  - I13 `getimagesize()` reads only a file with the signature of a PNG, JPEG, GIF or WebP image, and only the first 64 KB of an SVG drawing are read. Enforced: `src/Dummy/RasterImage.php` `readSize`, `src/Dummy/SvgImage.php` `readSize`.
+  - I14 A file extension selects a template only inside `resources/dummies`. Enforced: `src/Dummy/DummyGenerator.php` `getExtension`.
 - sinks: GD, `getimagesize()`, the zlib stream, the content of the sanitized copy
 
 ## Global invariants
