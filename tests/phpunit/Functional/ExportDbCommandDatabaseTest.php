@@ -135,6 +135,19 @@ final class ExportDbCommandDatabaseTest extends FunctionalTestCase {
     $this->assertFileDoesNotExist('ignored.sql');
   }
 
+  public function testSqlMode(): void {
+    $note = "\\'); DROP TABLE log; -- ";
+    $this->databaseExecute($this->databaseSource, 'UPDATE customer SET note = 0x' . bin2hex($note) . ' WHERE id = 1');
+
+    // The mode changes the quoting, and the dump is loaded without it.
+    $this->runExport("dump: {init_commands: [\"SET SESSION sql_mode='NO_BACKSLASH_ESCAPES,ANSI_QUOTES'\"]}");
+
+    $this->assertProcessSuccessful();
+    $this->databaseExecute($this->databaseTarget, $this->processGet()->getOutput());
+    $this->assertSame([['note' => $note]], $this->databaseFetch($this->databaseTarget, 'SELECT note FROM customer WHERE id = 1'));
+    $this->assertCount(1, $this->databaseFetch($this->databaseTarget, 'SELECT * FROM log'));
+  }
+
   public function testBinaryColumnWithoutHexadecimalForm(): void {
     $this->runExport("dump: {hex_blob: false}\ntables: {customer: {converters: {details: {converter: jsonData, parameters: {converters: {phone: {converter: setValue, parameters: {value: new-phone}}}}}}}}");
 

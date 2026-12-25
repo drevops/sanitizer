@@ -33,6 +33,14 @@ class DatabaseExporter {
   ];
 
   /**
+   * Sets the SQL mode that the dump sets when it is loaded.
+   *
+   * The mode decides how values and names are quoted. With another one, a value
+   * can end its quotes early and run as SQL when the dump is loaded.
+   */
+  protected const string SQL_MODE_COMMAND = "SET SESSION sql_mode='NO_AUTO_VALUE_ON_ZERO'";
+
+  /**
    * Column types that the "hex_blob" setting applies to.
    */
   protected const array BINARY_TYPES = [
@@ -117,7 +125,16 @@ class DatabaseExporter {
       // The schema refuses an empty section with a message about its type. With
       // a driver in it, the message is about the missing database name.
       $this->overrideSection($config, 'database', static fn(array $section): array => $connection + $section ?: ['driver' => DatabaseInterface::DRIVER_MYSQL]);
-      $this->overrideSection($config, 'dump', static fn(array $section): array => array_diff_key($section, ['output' => TRUE]) + static::DUMP_SETTINGS);
+      $this->overrideSection($config, 'dump', static function (array $section): array {
+        unset($section['output']);
+        $commands = $section['init_commands'] ?? [];
+
+        if (is_array($commands)) {
+          $section['init_commands'] = [...array_values($commands), static::SQL_MODE_COMMAND];
+        }
+
+        return $section + static::DUMP_SETTINGS;
+      });
 
       try {
         /** @var \Smile\GdprDump\Config\Compiler\CompilerInterface $compiler */

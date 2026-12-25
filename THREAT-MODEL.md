@@ -45,11 +45,12 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
   - I1 Only 2 adjacent arguments that exactly spell a registered command name are joined, and the result goes only to Symfony Console's command lookup. Enforced: `src/Application.php` `joinCommandName`.
   - I2 A command that is not built reads no data, and exits with a non-zero code whenever it runs. Symfony Console answers `--help` and `--version` without running it. Enforced: `src/Command/UnbuiltCommand.php` `execute`.
   - I9 An error from loading a profile never contains values from inside `gdpr_dump` and `map`, or the YAML parser's own message, because the file can hold a password. gdpr-dump's own messages can quote a value from the rules, such as a query, but never the password or the database URL. Enforced: `src/Config/ProfileLoader.php` `read`, `getMap`, and `src/Database/DatabaseExporter.php` `hideDatabaseUrl`.
-  - I10 The content of `gdpr_dump` and `map` is not checked when a profile is loaded. The command that uses it checks it, including paths that start from the directory of the configuration file. Enforced: `src/Database/DatabaseExporter.php` `validate`, `check`, `checkBinaryColumns` for `gdpr_dump`; nowhere for `map` until its commands are built.
+  - I10 The content of `gdpr_dump` and `map` is not checked when a profile is loaded. The command that uses it checks it, including paths that start from the directory of the configuration file. Enforced: `src/Database/DatabaseExporter.php` `validate`, `check`, `checkBinaryColumns` for `gdpr_dump`, except table rules that match no table and table patterns that overlap, which gdpr-dump accepts; nowhere for `map` until its commands are built.
   - I15 A message from `export db` never contains a value from the database. Enforced: `src/Database/DatabaseExporter.php` `dump`, which hides the value that the date converters quote.
   - I16 A rule for a binary column is refused while `hex_blob` is on, except `setNull`. Enforced: `src/Database/DatabaseExporter.php` `checkBinaryColumns`.
   - I17 A profile with a preset is refused, because the preset rules are not built. Enforced: `src/Command/ExportDbCommand.php` `executeProfile`.
-- sinks: SQL on the source database, the dump file or standard output, `eval()` of gdpr-dump conditions from the configuration, and `unserialize()` of column values in the `serializedData` converter
+  - I18 Values are quoted under the same SQL mode that the dump sets when it is loaded, because P5 controls them and they run as part of the SQL of the dump. Enforced: `src/Database/DatabaseExporter.php` `SQL_MODE_COMMAND`.
+- sinks: SQL on the source database, SQL in the database where the dump is loaded, the dump file or standard output, `eval()` of gdpr-dump conditions from the configuration, and `unserialize()` of column values in the `serializedData` converter
 
 ### S2 Build and release pipeline
 
