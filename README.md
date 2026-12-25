@@ -26,11 +26,11 @@
 
 ---
 
-Sanitizer is a command-line app that makes a sanitized copy of a site's database and files. The export commands aren't built yet. The [specification](spec/spec-sanitizer.html) describes how they'll work.
+Sanitizer is a command-line app that makes a sanitized copy of a site's database and files. Its commands aren't built yet. The [specification](spec/spec-sanitizer.html) describes how they'll work.
 
 ## Installation
 
-Sanitizer needs PHP 8.4 or later with the `zlib` extension.
+Sanitizer needs PHP 8.4 or later with the `pdo_mysql`, `phar` and `zlib` extensions.
 
 1. Download `sanitizer.phar` from the [latest release](https://github.com/drevops/sanitizer/releases/latest).
 2. Make the file executable:
@@ -55,14 +55,14 @@ To list the available commands, run:
 ./sanitizer.phar list
 ```
 
-The project has 2 example commands from the template:
+Sanitizer has 4 commands of its own. Until a command is built, it prints an error and exits with code 1:
 
-| Command     | Options                            | Description                                         |
-|-------------|------------------------------------|-----------------------------------------------------|
-| `roll-dice` | `--sides` (6), `--count` (1)       | Rolls dice. Runs when you don't name a command.     |
-| `say-hello` | None                               | Says hello.                                         |
-
-The numbers in parentheses are the default values.
+| Command        | Description                                     |
+|----------------|-------------------------------------------------|
+| `export db`    | Writes a sanitized database dump.               |
+| `export files` | Writes a sanitized copy of a files directory.   |
+| `check db`     | Checks the rules against the database.          |
+| `check files`  | Shows which files would be kept or replaced.    |
 
 ## Build the PHAR
 
