@@ -69,15 +69,8 @@ class ExportDbCommand extends ProfileCommand {
       throw new ConfigException(sprintf('The dump file "%s" is a URL, not a path.', $file));
     }
 
-    $rules = $profile->getGdprDump();
-
-    // Without the rules of the preset, the dump would have real data.
-    if ($profile->preset !== NULL) {
-      throw new ConfigException(sprintf('The preset "%s" of the profile "%s" is not built yet, so "export db" cannot use it.', $profile->preset, $profile->name));
-    }
-
     try {
-      (new DatabaseExporter())->export($rules, $profile->directory, $this->getConnection($input), $file);
+      (new DatabaseExporter())->export($profile->getGdprDump(), $profile->directory, $this->getConnection($input), $file, $profile->preset);
     }
     catch (ExportException $exception) {
       $this->writeError($output, $exception->getMessage());

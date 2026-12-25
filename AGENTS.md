@@ -39,6 +39,11 @@ with code 1.
   It never mixes values of the 2 sources. `DrushConnection` runs the project's
   `vendor/bin/drush sql:conf` as a separate process, and its messages never have
   any of Drush's output, because the password is in it.
+- It merges a profile's rules into the preset, `resources/presets/<name>.yml`,
+  with gdpr-dump's own merge. A merge keeps every key that the profile doesn't
+  set, so put the exceptions of a preset rule in `parameters` and never use
+  `condition` or a top-level `chain`. A change that protects less is a breaking
+  change.
 - It runs gdpr-dump's dry run first. An error there is a `ConfigException` (exit
   code 2), unless the connection failed. An error after it is an
   `ExportException` (exit code 1).
@@ -213,7 +218,8 @@ Every test uses these 2 packages in place of its own helpers:
   with `FileAssertionsTrait` and `DirectoryAssertionsTrait`.
 
 Extend `FunctionalTestCase` in functional tests. It includes the process and
-file traits, and `runSanitizer()` runs `bin/sanitizer`.
+file traits, and `runSanitizer()` runs `bin/sanitizer`. To test `export db` with
+a real database, extend `DatabaseTestCase`.
 
 Tests should use PHPUnit 12 features:
 

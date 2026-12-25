@@ -214,12 +214,26 @@ final class ExportDbCommandTest extends FunctionalTestCase {
     restore_error_handler();
   }
 
-  public function testPreset(): void {
-    $tester = $this->runExport('{}', ['file' => self::$sut . '/dump.sql'], 'preset: drupal');
+  #[DataProvider('dataProviderEmptyKeyWithPreset')]
+  public function testEmptyKeyWithPreset(string $rules, string $expected_path): void {
+    File::dump(self::$sut . '/empty.yml', 'tables:');
 
-    $this->assertSame('The preset "drupal" of the profile "site" is not built yet, so "export db" cannot use it.', trim($tester->getErrorOutput()));
+    $tester = $this->runExport($rules, ['file' => self::$sut . '/dump.sql', '--database' => 'site'], 'preset: drupal');
+
+    $this->assertStringStartsWith(sprintf('An empty key in the gdpr-dump configuration removes "%s" of the preset.', $expected_path), $tester->getErrorOutput());
     $this->assertSame(2, $tester->getStatusCode());
     $this->assertFileDoesNotExist(self::$sut . '/dump.sql');
+  }
+
+  public static function dataProviderEmptyKeyWithPreset(): \Iterator {
+    yield 'all tables' => ['{tables: null}', 'tables'];
+    yield 'table with converters' => ['{tables: {users_field_data: null}}', 'tables.users_field_data'];
+    yield 'table without data' => ['{tables: {sessions: null}}', 'tables.sessions'];
+    yield 'converters' => ['{tables: {users_field_data: {converters: null}}}', 'tables.users_field_data'];
+    yield 'column' => ['{tables: {users_field_data: {converters: {mail: null}}}}', 'tables.users_field_data.converters.mail'];
+    yield 'part of a converter' => ['{tables: {comment_field_data: {converters: {mail: {parameters: {if_true_converter: null}}}}}}', 'tables.comment_field_data.converters.mail.parameters.if_true_converter'];
+    yield 'extended file' => ['{extends: empty.yml}', 'tables'];
+    yield 'extended file, with tables added later' => ['{extends: empty.yml, tables: {customer: {truncate: true}}}', 'tables.users_field_data'];
   }
 
   /**

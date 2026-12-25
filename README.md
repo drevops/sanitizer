@@ -132,8 +132,6 @@ Sanitizer sets these values in the gdpr-dump `dump` settings. A value in `gdpr_d
 | `single_transaction`    | `true`    |
 | `skip_definer`          | `true`    |
 
-`export db` refuses a profile that has a `preset`, because the preset rules aren't built yet.
-
 When 2 table patterns match the same table, put all its converters under 1 of them. `export db` refuses a rule that gdpr-dump would ignore.
 
 A rule for a binary column, such as a `BLOB`, works only with `hex_blob: false`. The `setNull` converter works with both values.
@@ -146,6 +144,63 @@ The exit code shows the result:
 | 1         | Drush, the connection, the disk or the export failed.                      |
 | 2         | The configuration or the value of an option is wrong. Nothing was written. |
 | Over 128  | A signal stopped the run, such as 130 for <kbd>Ctrl-C</kbd>.               |
+
+### Start from the Drupal preset
+
+A preset is a set of rules that ships with Sanitizer. The `drupal` preset protects users, comments and sessions on Drupal 8 or later. To use it, set `preset` in the profile:
+
+```yaml
+sanitizer:
+  profile: site
+profiles:
+  site:
+    preset: drupal
+    db:
+      gdpr_dump: {}
+```
+
+The preset has these rules:
+
+| Data                                        | In the dump                                                             |
+|---------------------------------------------|-------------------------------------------------------------------------|
+| `users_field_data`: `mail`, `init`          | `user+<uid>@localhost.localdomain`. User 0 is unchanged.                |
+| `users_field_data`: `pass`                  | Random text, so nobody can log in with a password.                      |
+| `comment_field_data`: `name`                | `User<uid>`, or `Anonymous` for user 0.                                 |
+| `comment_field_data`: `mail`                | `user+<uid>@localhost.localdomain`, or an empty value for user 0.       |
+| `comment_field_data`: `homepage`            | `http://example.com`                                                    |
+| `sessions`, `cache_*`, `flood`, `watchdog`  | The table without its rows.                                             |
+
+`NULL` values stay `NULL`. A rule for a table that the site doesn't have is ignored, so the preset works without the comment module. A database without a `users_field_data` table is an error. To export a Drupal 7 site or a site with a table prefix, write all the rules in `gdpr_dump` and leave `preset` out.
+
+The rules in `gdpr_dump` win over the preset, column by column. This example replaces the rule for `mail`, switches off the rule for `init` and keeps the rows of `watchdog`:
+
+```yaml
+gdpr_dump:
+  tables:
+    users_field_data:
+      converters:
+        mail:
+          converter: randomizeEmail
+        init:
+          disabled: true
+    watchdog:
+      truncate: false
+```
+
+To switch a rule off, use `disabled: true` or `truncate: false`. An empty key, such as `users_field_data:` with nothing under it, is an error.
+
+Write the table names exactly as the preset has them. The preset's rules come first when another pattern, such as `users_*`, matches the same table.
+
+#### Add rules for the rest of the personal data
+
+The preset leaves this data unchanged. Add a rule to `gdpr_dump` for each item that your site has:
+
+- Fields added to users, such as a phone number in `user__field_phone`
+- User names, in `users_field_data`
+- Webform submissions
+- Page text, comment text and every other field with personal data
+- IP addresses of comment authors, in the `hostname` column of `comment_field_data`
+- API keys and other secrets in the `config` table
 
 ## Build the PHAR
 

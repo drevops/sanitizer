@@ -17,6 +17,7 @@ use Smile\GdprDump\Database\DatabaseFactory;
 use Smile\GdprDump\Database\DatabaseInterface;
 use Smile\GdprDump\Dumper\DumperInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
+use Symfony\Component\Yaml\Yaml;
 
 /**
  * Writes a sanitized database dump with gdpr-dump, in the same process.
@@ -72,6 +73,11 @@ class DatabaseExporter {
     'varbinary',
   ];
 
+  /**
+   * The table that every database of a preset's kind has, keyed by preset.
+   */
+  protected const array PRESET_TABLES = ['drupal' => 'users_field_data'];
+
   public function __construct(protected DrushConnection $drushConnection = new DrushConnection()) {}
 
   /**
@@ -87,6 +93,8 @@ class DatabaseExporter {
    * @param string $output
    *   Path to the file to write, or "php://stdout". Replaces "dump.output" in
    *   the rules. A file is created or replaced only by a complete dump.
+   * @param string|null $preset
+   *   The name of the preset that the rules are merged into.
    *
    * @throws \DrevOps\Sanitizer\Config\ConfigException
    *   When gdpr-dump refuses the configuration, or nothing gives a connection.
@@ -95,7 +103,7 @@ class DatabaseExporter {
    *   When the connection or the export fails. Standard output can have an
    *   incomplete dump.
    */
-  public function export(array $rules, string $directory, array $connection, string $output): void {
+  public function export(array $rules, string $directory, array $connection, string $output, ?string $preset = NULL): void {
     $kernel = new AppKernel();
     // Sets an error handler that turns PHP warnings into exceptions, so a
     // failed write stops the export.
@@ -103,14 +111,14 @@ class DatabaseExporter {
 
     try {
       $container = $kernel->getContainer();
-      $config = $this->createConfig($container, $rules, $directory, $connection);
+      $config = $this->createConfig($container, $rules, $directory, $connection, $preset);
 
       // This sets the adapter for all instances. gdpr-dump creates its own one.
       (new Mysqldump('mysql:host=localhost;dbname=any'))->addTypeAdapter(TypeAdapter::class);
 
       /** @var \Smile\GdprDump\Dumper\DumperInterface $dumper */
       $dumper = $container->get('dumper');
-      $this->check($dumper, $config);
+      $this->check($dumper, $config, $preset);
       $this->dump($dumper, $config, new DumpTarget($output));
     }
     finally {
@@ -129,14 +137,19 @@ class DatabaseExporter {
    *   Absolute path to the directory where relative paths in "extends" start.
    * @param array<string, string> $connection
    *   Values that replace the ones in the "database" section of the rules.
+   * @param string|null $preset
+   *   The name of the preset that the rules are merged into.
    */
-  protected function createConfig(ContainerInterface $container, array $rules, string $directory, array $connection): Config {
-    $config = new Config();
+  protected function createConfig(ContainerInterface $container, array $rules, string $directory, array $connection, ?string $preset): Config {
+    $preset_rules = $preset === NULL ? [] : $this->loadPreset($preset);
+    $config = new Config($preset_rules);
 
     try {
       $this->loadParents($container, $config, $rules['extends'] ?? [], $directory);
       unset($rules['extends']);
       $config->merge($rules);
+
+      $this->checkPresetRules($preset_rules, $config->toArray());
 
       // The schema refuses an empty section with a message about its type. With
       // a driver in it, the check of the connection finds what is missing.
@@ -212,6 +225,50 @@ class DatabaseExporter {
   }
 
   /**
+   * Load the gdpr-dump configuration of a preset.
+   *
+   * @return array<string, mixed>
+   *   The configuration.
+   */
+  protected function loadPreset(string $name): array {
+    // The gdpr-dump loader cannot find a file inside a PHAR by its path.
+    /** @var array<string, mixed> $config */
+    $config = Yaml::parse(File::read(dirname(__DIR__, 2) . '/resources/presets/' . $name . '.yml'));
+
+    return $config;
+  }
+
+  /**
+   * Check that the merged configuration still has every rule of the preset.
+   *
+   * A merge with an empty key, such as "tables:" with all lines under it
+   * commented out, removes everything that the preset has under the key.
+   *
+   * @param array<mixed> $preset_rules
+   *   The gdpr-dump configuration of the preset.
+   * @param array<mixed> $rules
+   *   The merged configuration.
+   * @param string $path
+   *   Where the rules are in the configuration. Empty for the top level.
+   */
+  protected function checkPresetRules(array $preset_rules, array $rules, string $path = ''): void {
+    foreach ($preset_rules as $key => $preset_rule) {
+      $key_path = ltrim($path . '.' . $key, '.');
+
+      if (!array_key_exists($key, $rules)) {
+        throw new ConfigException(sprintf('An empty key in the gdpr-dump configuration removes "%s" of the preset. Delete the empty key. To switch a rule off, use "disabled: true" for a column or "truncate: false" for a table.', $key_path));
+      }
+
+      $rule = $rules[$key];
+
+      // Another converter ignores the parameters of the preset's one.
+      if (is_array($preset_rule) && is_array($rule) && ($preset_rule['converter'] ?? NULL) === ($rule['converter'] ?? NULL)) {
+        $this->checkPresetRules($preset_rule, $rule, $key_path);
+      }
+    }
+  }
+
+  /**
    * Load the configurations that the rules extend.
    */
   protected function loadParents(ContainerInterface $container, Config $config, mixed $parents, string $directory): void {
@@ -264,12 +321,13 @@ class DatabaseExporter {
   /**
    * Check the configuration against the database, without writing anything.
    */
-  protected function check(DumperInterface $dumper, Config $config): void {
+  protected function check(DumperInterface $dumper, Config $config, ?string $preset): void {
     // The dumper replaces the table patterns with the names of the tables.
     $resolved_config = clone $config;
 
     try {
       $dumper->dump($resolved_config, TRUE);
+      $this->checkPresetTable($resolved_config, $preset);
       $this->checkOverlappingPatterns($config, $resolved_config);
       $this->checkBinaryColumns($resolved_config);
     }
@@ -281,6 +339,24 @@ class DatabaseExporter {
     }
     catch (\Throwable $exception) {
       throw new ConfigException($exception->getMessage(), 0, $exception);
+    }
+  }
+
+  /**
+   * Check that the database is of the kind that the preset is for.
+   *
+   * Rules for missing tables are ignored, so with other table names the dump
+   * would have the real data.
+   */
+  protected function checkPresetTable(Config $resolved_config, ?string $preset): void {
+    if ($preset === NULL) {
+      return;
+    }
+
+    $table = static::PRESET_TABLES[$preset];
+
+    if (!array_key_exists($table, (array) $resolved_config->get('tables'))) {
+      throw new ConfigException(sprintf('The database has no "%s" table, so the preset "%s" does not match it. Remove the preset from the profile, and write the rules for the tables of this database.', $table, $preset));
     }
   }
 

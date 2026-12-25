@@ -1,0 +1,70 @@
+# A profile that replaces the converter of a column keeps every other key of the
+# rule. The exceptions for user 0 are therefore in "parameters", where another
+# converter ignores them, and not in "condition".
+tables:
+  users_field_data:
+    converters:
+      mail: &user_mail
+        converter: conditional
+        parameters:
+          condition: '{{uid}} != 0'
+          if_true_converter:
+            converter: chain
+            parameters:
+              converters:
+                - converter: fromContext
+                  parameters: {key: row_data.uid}
+                - converter: prependText
+                  parameters: {value: 'user+'}
+                - converter: appendText
+                  parameters: {value: '@localhost.localdomain'}
+      init: *user_mail
+      pass:
+        converter: randomizeText
+
+  comment_field_data:
+    converters:
+      name:
+        converter: conditional
+        parameters:
+          condition: '{{uid}} != 0'
+          if_true_converter:
+            converter: chain
+            parameters:
+              converters:
+                - converter: fromContext
+                  parameters: {key: row_data.uid}
+                - converter: prependText
+                  parameters: {value: User}
+          if_false_converter:
+            converter: setValue
+            parameters: {value: Anonymous}
+      mail:
+        converter: conditional
+        parameters:
+          condition: '{{uid}} != 0'
+          if_true_converter:
+            converter: chain
+            parameters:
+              converters:
+                - converter: fromContext
+                  parameters: {key: row_data.uid}
+                - converter: prependText
+                  parameters: {value: 'user+'}
+                - converter: appendText
+                  parameters: {value: '@localhost.localdomain'}
+          if_false_converter:
+            converter: setValue
+            parameters: {value: ''}
+      homepage:
+        converter: setValue
+        parameters: {value: 'http://example.com'}
+
+  sessions:
+    truncate: true
+  cache_*:
+    truncate: true
+  flood:
+    truncate: true
+  watchdog:
+    truncate: true
