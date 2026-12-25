@@ -8,6 +8,8 @@ use AlexSkrypnyk\File\File;
 use DrevOps\Sanitizer\Command\ExportDbCommand;
 use DrevOps\Sanitizer\Database\DatabaseExporter;
 use DrevOps\Sanitizer\Tests\Traits\DatabaseTrait;
+use DrevOps\Sanitizer\Tests\Traits\DrushTrait;
+use Pdo\Mysql;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -21,6 +23,7 @@ use PHPUnit\Framework\Attributes\Group;
 final class ExportDbCommandDatabaseTest extends FunctionalTestCase {
 
   use DatabaseTrait;
+  use DrushTrait;
 
   protected function setUp(): void {
     parent::setUp();
@@ -122,6 +125,39 @@ final class ExportDbCommandDatabaseTest extends FunctionalTestCase {
     yield 'variables win over a missing placeholder' => ['{password: "%env(SANITIZER_TEST_MISSING)%"}', [], $variables];
     yield 'options win over variables' => [$wrong_section, $options, $wrong_variables];
     yield 'password from the configuration' => ['{password: "{password}"}', $options, []];
+  }
+
+  #[DataProvider('dataProviderDrushConnection')]
+  public function testDrushConnection(array $pdo_options, string $rules, bool $is_tls): void {
+    // The server refuses this user without TLS.
+    if ($is_tls) {
+      $this->databaseAdmin->exec(sprintf("ALTER USER '%s'@'%%' REQUIRE SSL", $this->databaseUser));
+    }
+
+    $this->drushCreate(self::$sut, [
+      'driver' => 'mysql',
+      'database' => $this->databaseSource,
+      'username' => $this->databaseUser,
+      'password' => $this->databasePassword,
+      'host' => $this->databaseHost,
+      'port' => $this->databasePort,
+      'pdo' => $pdo_options,
+    ]);
+
+    $this->runExport($rules, [], array_fill_keys(array_keys($this->getVariables()), ''));
+
+    $this->assertProcessSuccessful();
+    $this->assertSame('', $this->processGet()->getErrorOutput());
+    $this->assertDump($this->processGet()->getOutput());
+    $this->assertStringNotContainsString($this->databasePassword, $this->processGet()->getOutput());
+  }
+
+  public static function dataProviderDrushConnection(): \Iterator {
+    $verify = Mysql::ATTR_SSL_VERIFY_SERVER_CERT;
+
+    yield 'without TLS' => [[], '{}', FALSE];
+    yield 'TLS' => [[Mysql::ATTR_SSL_CIPHER => 'DEFAULT', $verify => FALSE], '{}', TRUE];
+    yield 'configuration wins over an option of the site' => [[Mysql::ATTR_SSL_CIPHER => 'DEFAULT', $verify => TRUE], sprintf('database: {driver_options: {%d: false}}', $verify), TRUE];
   }
 
   public function testDumpSettings(): void {
