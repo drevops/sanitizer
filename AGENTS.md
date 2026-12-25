@@ -52,6 +52,10 @@ with code 1.
 - It calls the private method `ConfigLoader::loadParentFiles()` to load
   `extends`. Check that method when you move the gdpr-dump pin.
 
+`src/Database/TypeAdapter.php` corrects what the dump library writes incorrectly,
+such as wide `BIT` values. `ExportDbFaithfulTest` compares a copy with its
+original. To cover another column type, add it to `createTables()` there.
+
 Only the dump goes to standard output.
 
 `src/Database/DumpTarget.php` is where the dump goes. A file gets its name only
@@ -203,6 +207,8 @@ composer install
 - `database` - needs a MySQL or MariaDB server, through `DatabaseTrait`. A test is
   skipped if `SANITIZER_TEST_DB_HOST` isn't set. `CONTRIBUTING.md` describes how
   to run them.
+- `database-tls` - needs a server with TLS, on top of the `database` group. CI
+  leaves it out on MariaDB 10.6 and 10.11, which have no TLS by default.
 
 The `Dummy files without GD` CI job installs these programs, runs every test
 outside the `gd` and `database` groups without GD, and fails if a test is
@@ -234,7 +240,9 @@ GitHub Actions workflows test across:
 
 - PHP versions: 8.4
 - Separate jobs: lint, test, coverage upload (Codecov)
-- Database tests: MySQL 8.4 and MariaDB 11.4, in the `test-database` job
+- Database tests: every supported MySQL and MariaDB version, in the
+  `test-database` job. When you change its matrix, update the list in
+  `README.md`
 
 Key workflows:
 

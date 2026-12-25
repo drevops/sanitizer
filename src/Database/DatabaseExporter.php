@@ -28,6 +28,9 @@ class DatabaseExporter {
    * Values of the "dump" settings that the configuration doesn't set.
    */
   protected const array DUMP_SETTINGS = [
+    // An "INSERT" without column names doesn't load into a table that has an
+    // invisible column.
+    'complete_insert' => TRUE,
     'default_character_set' => 'utf8mb4',
     'hex_blob' => TRUE,
     'single_transaction' => TRUE,
@@ -71,6 +74,7 @@ class DatabaseExporter {
     'polygon',
     'tinyblob',
     'varbinary',
+    'vector',
   ];
 
   /**
