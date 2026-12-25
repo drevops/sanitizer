@@ -28,7 +28,10 @@ class Application extends ConsoleApplication {
     $input ??= new ArgvInput();
 
     if ($input instanceof ArgvInput) {
-      $input = new ArgvInput(['', ...$this->joinCommandName($input->getRawTokens())]);
+      $joined_input = new ArgvInput(['', ...$this->joinCommandName($input->getRawTokens())]);
+      $joined_input->setInteractive($input->isInteractive());
+      $joined_input->setStream($input->getStream());
+      $input = $joined_input;
     }
 
     return parent::run($input, $output);

@@ -71,7 +71,7 @@ final class ApplicationTest extends TestCase {
     $application->addCommand($command);
     $output = new BufferedOutput();
 
-    $this->assertSame(Command::SUCCESS, $application->run(new ArgvInput(['sanitizer', ...$arguments]), $output));
+    $this->assertSame(Command::SUCCESS, $application->run(new ArgvInput(['sanitizer', ...array_values($arguments)]), $output));
     $this->assertSame($expected_output, trim($output->fetch()));
   }
 
@@ -79,6 +79,25 @@ final class ApplicationTest extends TestCase {
     yield 'name in 2 tokens' => [['export', 'db', '--host', 'localhost', 'dump.sql'], '["dump.sql","localhost"]'];
     yield 'values that spell a command name' => [['export', 'db', '--host', 'check', 'files'], '["files","check"]'];
     yield 'name in 1 token, values that spell a command name' => [['export db', '--host', 'check', 'files'], '["files","check"]'];
+  }
+
+  public function testRunKeepsInputSettings(): void {
+    $input = new ArgvInput(['sanitizer', 'export', 'db']);
+    $input->setInteractive(FALSE);
+    $input->setStream(STDIN);
+
+    $application = $this->createApplication();
+    $command = new Command('export db');
+    $command->setCode(function (InputInterface $input): int {
+      $this->assertInstanceOf(ArgvInput::class, $input);
+      $this->assertFalse($input->isInteractive());
+      $this->assertSame(STDIN, $input->getStream());
+
+      return Command::SUCCESS;
+    });
+    $application->addCommand($command);
+
+    $this->assertSame(Command::SUCCESS, $application->run($input, new BufferedOutput()));
   }
 
   protected function createApplication(): Application {
