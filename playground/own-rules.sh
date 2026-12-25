@@ -1,27 +1,50 @@
 #!/usr/bin/env bash
 #
 # Sanitizes the tables of a web shop with the project's own rules.
-#
-# Usage: playground/own-rules/run.sh [--no-pause]
 
-set -euo pipefail
-cd "$(dirname "$0")/../.."
-
-sanitizer="${SANITIZER:-bin/sanitizer}"
-no_pause="${1:-}"
-
-step() {
-  if [ "${no_pause}" != "--no-pause" ]; then read -r -p "Press Enter to continue."; fi
-  printf '\n=== %s\n\n' "$1"
-}
-
-db() {
-  docker compose --file playground/compose.yml exec -T --env MYSQL_PWD=root database mysql --table "$@"
-}
+source "$(dirname "$0")/helper.sh"
 
 step "Start the database server"
-docker compose --file playground/compose.yml up --detach --wait
-address="$(docker compose --file playground/compose.yml port database 3306)"
+start_server
+
+step "Write the configuration"
+write_config <<'YAML'
+sanitizer:
+  profile: shop
+
+profiles:
+  shop:
+    db:
+      gdpr_dump:
+        tables:
+          customer:
+            converters:
+              # Every customer gets an address of their own, built from the ID.
+              email:
+                converter: chain
+                parameters:
+                  converters:
+                    - converter: fromContext
+                      parameters: {key: row_data.id}
+                    - converter: prependText
+                      parameters: {value: 'customer+'}
+                    - converter: appendText
+                      parameters: {value: '@localhost.localdomain'}
+              name:
+                converter: anonymizeText
+              phone:
+                converter: randomizeNumber
+              notes:
+                converter: setNull
+
+          payment:
+            # Failed payments are left out of the dump.
+            where: "status <> 'failed'"
+            converters:
+              card_holder:
+                converter: setValue
+                parameters: {value: Test Customer}
+YAML
 
 step "Fill the database 'shop' with invented data"
 db <<'SQL'
@@ -41,16 +64,11 @@ SELECT * FROM customer;
 SELECT * FROM payment;
 SQL
 
-step "Export it with the rules in sanitizer.yml"
-cat playground/own-rules/sanitizer.yml
-(
-  set -x
-  SANITIZER_DB_PASSWORD=root "${sanitizer}" export db --config=playground/own-rules/sanitizer.yml --host=127.0.0.1 --port="${address##*:}" --user=root --database=shop playground/own-rules/dump.sql
-)
+step "Export a sanitized dump"
+sanitizer export db shop "${output}/shop.sql"
 
 step "Load the dump into the database 'shop_sanitized'"
-db <<< "DROP DATABASE IF EXISTS shop_sanitized; CREATE DATABASE shop_sanitized"
-db shop_sanitized < playground/own-rules/dump.sql
+load shop_sanitized "${output}/shop.sql"
 
 step "Compare the rows. Payment 2 is gone, so it is NULL"
 db <<'SQL'

@@ -1,27 +1,23 @@
 #!/usr/bin/env bash
 #
 # Sanitizes the users, comments and sessions of a Drupal site with the preset.
-#
-# Usage: playground/drupal-preset/run.sh [--no-pause]
 
-set -euo pipefail
-cd "$(dirname "$0")/../.."
-
-sanitizer="${SANITIZER:-bin/sanitizer}"
-no_pause="${1:-}"
-
-step() {
-  if [ "${no_pause}" != "--no-pause" ]; then read -r -p "Press Enter to continue."; fi
-  printf '\n=== %s\n\n' "$1"
-}
-
-db() {
-  docker compose --file playground/compose.yml exec -T --env MYSQL_PWD=root database mysql --table "$@"
-}
+source "$(dirname "$0")/helper.sh"
 
 step "Start the database server"
-docker compose --file playground/compose.yml up --detach --wait
-address="$(docker compose --file playground/compose.yml port database 3306)"
+start_server
+
+step "Write the configuration"
+write_config <<'YAML'
+sanitizer:
+  profile: site
+
+profiles:
+  site:
+    preset: drupal
+    db:
+      gdpr_dump: {}
+YAML
 
 step "Fill the database 'drupal' with invented data"
 db <<'SQL'
@@ -48,16 +44,11 @@ SELECT * FROM comment_field_data;
 SELECT * FROM sessions;
 SQL
 
-step "Export it with the rules in sanitizer.yml"
-cat playground/drupal-preset/sanitizer.yml
-(
-  set -x
-  SANITIZER_DB_PASSWORD=root "${sanitizer}" export db --config=playground/drupal-preset/sanitizer.yml --host=127.0.0.1 --port="${address##*:}" --user=root --database=drupal playground/drupal-preset/dump.sql
-)
+step "Export a sanitized dump"
+sanitizer export db drupal "${output}/drupal.sql"
 
 step "Load the dump into the database 'drupal_sanitized'"
-db <<< "DROP DATABASE IF EXISTS drupal_sanitized; CREATE DATABASE drupal_sanitized"
-db drupal_sanitized < playground/drupal-preset/dump.sql
+load drupal_sanitized "${output}/drupal.sql"
 
 step "Compare the rows. The sessions are gone, so they are NULL"
 db <<'SQL'

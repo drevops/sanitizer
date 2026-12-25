@@ -60,7 +60,7 @@ These tests run the built PHAR on a real Drupal site and search the dump for per
 To see what a change does to real rows, run a scenario of the [playground](playground/README.md):
 
 ```bash
-playground/drupal-preset/run.sh
+playground/drupal-preset.sh
 ```
 
 The `Playground` CI job runs every scenario and fails if one of them ends with an error.

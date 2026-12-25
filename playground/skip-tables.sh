@@ -1,27 +1,27 @@
 #!/usr/bin/env bash
 #
 # Skips tables with the --structure-tables and --exclude-tables options.
-#
-# Usage: playground/skip-tables/run.sh [--no-pause]
 
-set -euo pipefail
-cd "$(dirname "$0")/../.."
-
-sanitizer="${SANITIZER:-bin/sanitizer}"
-no_pause="${1:-}"
-
-step() {
-  if [ "${no_pause}" != "--no-pause" ]; then read -r -p "Press Enter to continue."; fi
-  printf '\n=== %s\n\n' "$1"
-}
-
-db() {
-  docker compose --file playground/compose.yml exec -T --env MYSQL_PWD=root database mysql --table "$@"
-}
+source "$(dirname "$0")/helper.sh"
 
 step "Start the database server"
-docker compose --file playground/compose.yml up --detach --wait
-address="$(docker compose --file playground/compose.yml port database 3306)"
+start_server
+
+step "Write the configuration"
+write_config <<'YAML'
+sanitizer:
+  profile: members
+
+profiles:
+  members:
+    db:
+      gdpr_dump:
+        tables:
+          member:
+            converters:
+              email:
+                converter: randomizeEmail
+YAML
 
 step "Fill the database 'members' with invented data"
 db <<'SQL'
@@ -49,15 +49,10 @@ SELECT * FROM legacy_member;
 SQL
 
 step "Export it without the rows of the log and the cache, and without the legacy table"
-cat playground/skip-tables/sanitizer.yml
-(
-  set -x
-  SANITIZER_DB_PASSWORD=root "${sanitizer}" export db --config=playground/skip-tables/sanitizer.yml --host=127.0.0.1 --port="${address##*:}" --user=root --database=members --structure-tables='access_log,cache_*' --exclude-tables='legacy_*' playground/skip-tables/dump.sql
-)
+sanitizer export db members --structure-tables='access_log,cache_*' --exclude-tables='legacy_*' "${output}/members.sql"
 
 step "Load the dump into the database 'members_sanitized'"
-db <<< "DROP DATABASE IF EXISTS members_sanitized; CREATE DATABASE members_sanitized"
-db members_sanitized < playground/skip-tables/dump.sql
+load members_sanitized "${output}/members.sql"
 
 step "Compare the tables and the rows. What is gone is NULL"
 db <<'SQL'
