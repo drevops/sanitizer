@@ -191,18 +191,23 @@ class RuleChecker {
    * Check that every rule for a column is used.
    *
    * When several patterns match a table, gdpr-dump uses only the converters of
-   * the first one. The columns of the others would keep their real values.
+   * the first one. The columns of the others would keep their real values. A
+   * table without data has no values to keep.
    */
   protected function checkOverlappingPatterns(Config $config, Config $resolved_config): void {
     /** @var array<string, array{converters?: array<string, array<string, mixed>>}> $rules */
     $rules = (array) $config->get('tables');
-    /** @var array<string, array{converters?: array<string, array<string, mixed>>}> $tables */
+    /** @var array<string, array{converters?: array<string, array<string, mixed>>, truncate?: bool}> $tables */
     $tables = (array) $resolved_config->get('tables');
 
     foreach ($rules as $pattern => $rule) {
       $converters = $this->getEnabledConverters($rule);
 
       foreach ($tables as $table => $resolved_rule) {
+        if ($resolved_rule['truncate'] ?? FALSE) {
+          continue;
+        }
+
         $unused = array_diff_key($converters, $this->getEnabledConverters($resolved_rule));
 
         if ($unused !== [] && $this->matches($pattern, $table)) {

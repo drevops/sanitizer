@@ -36,6 +36,8 @@ final class CheckDbCommandTest extends FunctionalTestCase {
     'SANITIZER_DB_USER',
     'SANITIZER_DB_PASSWORD',
     'SANITIZER_DB_DATABASE',
+    'SANITIZER_DB_STRUCTURE_TABLES',
+    'SANITIZER_DB_EXCLUDE_TABLES',
   ];
 
   protected function setUp(): void {
@@ -73,6 +75,8 @@ final class CheckDbCommandTest extends FunctionalTestCase {
     yield 'unknown key' => ['{db: {gdpr_dump: {other: 1}}}', $connection, 2, 'The property other is not defined'];
     yield 'no database name' => ['{db: {gdpr_dump: {}}}', ['--host' => '127.0.0.1'], 2, 'The database connection has no database name.'];
     yield 'empty option' => ['{db: {gdpr_dump: {}}}', ['--host' => ''], 2, 'The "--host" option is empty.'];
+    yield 'empty structure tables' => ['{db: {gdpr_dump: {}}}', ['--structure-tables' => ''], 2, 'The "--structure-tables" option is empty.'];
+    yield 'empty name in excluded tables' => ['{db: {gdpr_dump: {}}}', ['--exclude-tables' => 'log,'], 2, 'The "--exclude-tables" option has an empty table name.'];
     yield 'preset with an empty key' => ['{preset: drupal, db: {gdpr_dump: {tables: null}}}', $connection, 2, 'An empty key in the gdpr-dump configuration removes "tables" of the preset.'];
   }
 

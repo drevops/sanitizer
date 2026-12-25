@@ -85,6 +85,7 @@ final class RuleCheckerTest extends UnitTestCase {
     yield 'same column in both patterns' => [['customer' => $email, 'cust*' => $email], ['customer' => $email], NULL];
     yield 'other column in an earlier pattern' => [['customer' => ['converters' => ['id' => self::SET_NULL]], 'cust*' => $email], ['customer' => ['converters' => ['id' => self::SET_NULL]]], $error];
     yield 'disabled rule in an earlier pattern' => [['customer' => $disabled, 'cust*' => $email], ['customer' => $disabled], $error];
+    yield 'table without data' => [['customer' => ['truncate' => TRUE] + $disabled, 'cust*' => $email], ['customer' => ['truncate' => TRUE] + $disabled], NULL];
     yield 'disabled rule in a later pattern' => [['customer' => $email, 'cust*' => $disabled], ['customer' => $email], NULL];
   }
 

@@ -100,6 +100,25 @@ final class CheckDbCommandDatabaseTest extends DatabaseTestCase {
     yield 'syntax of a skip condition' => ['tables: {customer: {skip_conversion_if: "({{id}}"}}', 'The condition "({{id}}" of the table "customer" is not valid: '];
   }
 
+  public function testTableOptions(): void {
+    $this->writeConfig('tables: {customer: {converters: {id: {converter: setNull}}}, "*customer": {converters: {email: {converter: setNull}}}}');
+
+    foreach (['check', 'export'] as $command) {
+      $this->runCommand($command);
+      $this->assertProcessErrorOutputContains('The rule for the column "customer.email" under "*customer" is not used');
+      $this->assertSame(2, $this->processGet()->getExitCode());
+
+      // Without the data of the table, the unused rule leaves no real value.
+      $this->runCommand($command, ['SANITIZER_DB_STRUCTURE_TABLES' => 'customer,cache_*', 'SANITIZER_DB_EXCLUDE_TABLES' => 'missing']);
+      $this->assertProcessSuccessful();
+      $this->assertProcessOutputNotContains('real-secret');
+
+      if ($command === 'check') {
+        $this->assertSame("The rules are valid.\nRules that match no table: 2\n  tables: cache_*\n  tables_blacklist: missing\n", $this->processGet()->getOutput());
+      }
+    }
+  }
+
   public function testPreset(): void {
     $this->preset = 'drupal';
     $this->writeConfig('{}');
