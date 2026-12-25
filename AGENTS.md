@@ -40,6 +40,12 @@ To build one of these commands:
    from the `UnbuiltCommand` cases in the existing tests.
 
 
+### File operations
+
+Use `AlexSkrypnyk\File\File` from `alexskrypnyk/file` for file operations in
+`src/` too. The package is in `require-dev`, which the PHAR leaves out. The first
+change that uses it in `src/` moves it to `require`.
+
 ### Namespace Structure
 
 - Source code: `DrevOps\Sanitizer\`
@@ -135,6 +141,16 @@ composer install
 - `tests/phpunit/Traits/` - Shared test utilities
 
 ### Writing Tests
+
+Every test uses these 2 packages in place of its own helpers:
+
+- `alexskrypnyk/phpunit-helpers`: extend `UnitTestCase` in unit tests. Its
+  `ProcessTrait` and `ApplicationTrait` run commands and check their output.
+- `alexskrypnyk/file`: create, read and list files with `File`, and check them
+  with `FileAssertionsTrait` and `DirectoryAssertionsTrait`.
+
+Extend `FunctionalTestCase` in functional tests. It includes the process and
+file traits, and `runSanitizer()` runs `bin/sanitizer`.
 
 Tests should use PHPUnit 12 features:
 

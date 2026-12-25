@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace DrevOps\Sanitizer\Tests\Unit;
 
+use AlexSkrypnyk\PhpunitHelpers\UnitTestCase;
 use DrevOps\Sanitizer\Application;
 use DrevOps\Sanitizer\Command\UnbuiltCommand;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
-use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Console\Input\ArrayInput;
@@ -24,7 +24,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 #[CoversClass(Application::class)]
 #[CoversClass(UnbuiltCommand::class)]
 #[Group('command')]
-final class ApplicationTest extends TestCase {
+final class ApplicationTest extends UnitTestCase {
 
   #[DataProvider('dataProviderRun')]
   public function testRun(InputInterface $input, int $expected_code, string $expected_output): void {
