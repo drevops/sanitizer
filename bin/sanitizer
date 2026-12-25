@@ -8,9 +8,7 @@
 
 declare(strict_types=1);
 
-use Symfony\Component\Console\Application;
-use DrevOps\App\Command\RollDiceCommand;
-use DrevOps\App\Command\SayHelloCommand;
+use DrevOps\Sanitizer\Application;
 
 foreach ([
   $GLOBALS['_composer_autoload_path'] ?? NULL,
@@ -25,14 +23,7 @@ foreach ([
 }
 
 // @codeCoverageIgnoreStart
-$application = new Application('Sanitizer', '@sanitizer-version@');
-
-$command = new RollDiceCommand();
-$application->add($command);
-$application->setDefaultCommand((string) $command->getName());
-
-$command = new SayHelloCommand();
-$application->add($command);
+$application = new Application('@sanitizer-version@');
 
 $application->run();
 // @codeCoverageIgnoreEnd

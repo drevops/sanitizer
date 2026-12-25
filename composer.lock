@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "c61242395c3b0a4fdb526601b652d0e1",
+    "content-hash": "2c18c99a522b44890b6fc437e4175840",
     "packages": [
         {
             "name": "doctrine/dbal",
@@ -5201,7 +5201,8 @@
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
-        "php": ">=8.4"
+        "php": ">=8.4",
+        "ext-pdo_mysql": "*"
     },
     "platform-dev": {
         "composer": ">=2.11.0"

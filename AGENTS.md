@@ -19,25 +19,31 @@ technical specification.
 
 Multi-command CLI application structure:
 
-- **Location:** `src/Command/` directory
 - **Entry point:** `bin/sanitizer`
-- **Use for:** Complex applications with multiple commands, shared logic, OOP
-  architecture
+- **Application:** `src/Application.php` registers the commands and joins the 2
+  words of a command name, such as `export db`, before Symfony Console reads it
+- **Commands:** `src/Command/` directory
 
-### Adding New Commands
+`UnbuiltCommand` stands in for each command that isn't built yet: `export db`,
+`export files`, `check db` and `check files`. It accepts any input, prints an
+error and exits with code 1.
 
-To add a Symfony Console command:
+### Build a command
 
-1. Create class in `src/Command/YourCommand.php` extending
-   `Symfony\Component\Console\Command\Command`
-2. Register in `bin/sanitizer`: `$application->add(new YourCommand());`
-3. Add functional test in `tests/phpunit/Functional/YourCommandTest.php`
+To build one of these commands:
+
+1. Create a class in `src/Command/`, such as `ExportDbCommand.php`, that extends
+   `Symfony\Component\Console\Command\Command`. Give it the same command name.
+2. In `Application::getDefaultCommands()`, replace the command's
+   `new UnbuiltCommand(...)` line with your class.
+3. Add a functional test in `tests/phpunit/Functional/`, and remove the command
+   from the `UnbuiltCommand` cases in the existing tests.
 
 
 ### Namespace Structure
 
-- Source code: `DrevOps\App\`
-- Tests: `DrevOps\App\Tests\`
+- Source code: `DrevOps\Sanitizer\`
+- Tests: `DrevOps\Sanitizer\Tests\`
 - Autoloading: PSR-4 via Composer
 
 ## Commands
@@ -69,7 +75,7 @@ composer test-coverage
 # Coverage reports: .logs/.coverage-html/index.html, .logs/cobertura.xml
 
 # Run specific test file
-./vendor/bin/phpunit tests/phpunit/Functional/RollDiceCommandTest.php
+./vendor/bin/phpunit tests/phpunit/Functional/ApplicationTest.php
 
 # Run specific test method
 ./vendor/bin/phpunit --filter testMethodName
