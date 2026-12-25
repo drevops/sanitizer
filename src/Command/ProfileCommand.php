@@ -26,8 +26,14 @@ abstract class ProfileCommand extends Command {
    */
   protected const string DEFAULT_CONFIG = 'sanitizer.yml';
 
+  /**
+   * Sets the configuration file.
+   */
   protected VariableOption $configOption;
 
+  /**
+   * Sets the profile.
+   */
   protected VariableOption $profileOption;
 
   /**

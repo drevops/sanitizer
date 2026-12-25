@@ -26,6 +26,9 @@ final class ProfileCommandTest extends FunctionalTestCase {
 
   use EnvTrait;
 
+  /**
+   * The current directory before the test.
+   */
   protected string $originalCwd;
 
   protected function setUp(): void {

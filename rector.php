@@ -10,6 +10,7 @@
 
 declare(strict_types=1);
 
+use Rector\CodeQuality\Rector\Catch_\ThrowWithPreviousExceptionRector;
 use Rector\CodeQuality\Rector\ClassMethod\InlineArrayReturnAssignRector;
 use Rector\CodeQuality\Rector\Empty_\SimplifyEmptyCheckOnEmptyArrayRector;
 use Rector\Config\RectorConfig;
@@ -37,6 +38,10 @@ return RectorConfig::configure()
     InlineArrayReturnAssignRector::class,
     RemoveAlwaysTrueIfConditionRector::class,
     SimplifyEmptyCheckOnEmptyArrayRector::class,
+    // The YAML parser's exception quotes the file, which can hold a password.
+    ThrowWithPreviousExceptionRector::class => [
+      __DIR__ . '/src/Config/ProfileLoader.php',
+    ],
     // Dependencies.
     '*/vendor/*',
     '*/node_modules/*',
