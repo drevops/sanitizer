@@ -73,6 +73,11 @@ class DatabaseExporter {
     'varbinary',
   ];
 
+  /**
+   * The table that every database of a preset's kind has, keyed by preset.
+   */
+  protected const array PRESET_TABLES = ['drupal' => 'users_field_data'];
+
   public function __construct(protected DrushConnection $drushConnection = new DrushConnection()) {}
 
   /**
@@ -113,7 +118,7 @@ class DatabaseExporter {
 
       /** @var \Smile\GdprDump\Dumper\DumperInterface $dumper */
       $dumper = $container->get('dumper');
-      $this->check($dumper, $config);
+      $this->check($dumper, $config, $preset);
       $this->dump($dumper, $config, new DumpTarget($output));
     }
     finally {
@@ -250,13 +255,15 @@ class DatabaseExporter {
     foreach ($preset_rules as $key => $preset_rule) {
       $key_path = ltrim($path . '.' . $key, '.');
 
-      if (!isset($rules[$key])) {
+      if (!array_key_exists($key, $rules)) {
         throw new ConfigException(sprintf('An empty key in the gdpr-dump configuration removes "%s" of the preset. Delete the empty key. To switch a rule off, use "disabled: true" for a column or "truncate: false" for a table.', $key_path));
       }
 
-      // The keys of a converter depend on its name, so they are not compared.
-      if (is_array($preset_rule) && !isset($preset_rule['converter']) && is_array($rules[$key])) {
-        $this->checkPresetRules($preset_rule, $rules[$key], $key_path);
+      $rule = $rules[$key];
+
+      // Another converter ignores the parameters of the preset's one.
+      if (is_array($preset_rule) && is_array($rule) && ($preset_rule['converter'] ?? NULL) === ($rule['converter'] ?? NULL)) {
+        $this->checkPresetRules($preset_rule, $rule, $key_path);
       }
     }
   }
@@ -314,12 +321,13 @@ class DatabaseExporter {
   /**
    * Check the configuration against the database, without writing anything.
    */
-  protected function check(DumperInterface $dumper, Config $config): void {
+  protected function check(DumperInterface $dumper, Config $config, ?string $preset): void {
     // The dumper replaces the table patterns with the names of the tables.
     $resolved_config = clone $config;
 
     try {
       $dumper->dump($resolved_config, TRUE);
+      $this->checkPresetTable($resolved_config, $preset);
       $this->checkOverlappingPatterns($config, $resolved_config);
       $this->checkBinaryColumns($resolved_config);
     }
@@ -331,6 +339,24 @@ class DatabaseExporter {
     }
     catch (\Throwable $exception) {
       throw new ConfigException($exception->getMessage(), 0, $exception);
+    }
+  }
+
+  /**
+   * Check that the database is of the kind that the preset is for.
+   *
+   * Rules for missing tables are ignored, so with other table names the dump
+   * would have the real data.
+   */
+  protected function checkPresetTable(Config $resolved_config, ?string $preset): void {
+    if ($preset === NULL) {
+      return;
+    }
+
+    $table = static::PRESET_TABLES[$preset];
+
+    if (!array_key_exists($table, (array) $resolved_config->get('tables'))) {
+      throw new ConfigException(sprintf('The database has no "%s" table, so the preset "%s" does not match it. Remove the preset from the profile, and write the rules for the tables of this database.', $table, $preset));
     }
   }
 

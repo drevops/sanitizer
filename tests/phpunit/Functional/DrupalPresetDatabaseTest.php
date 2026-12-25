@@ -124,11 +124,12 @@ final class DrupalPresetDatabaseTest extends DatabaseTestCase {
   }
 
   public static function dataProviderOverride(): \Iterator {
-    $users = static fn(string $converters): string => sprintf('tables: {users_field_data: {converters: {%s}}}', $converters);
+    $users = static fn(string $converters): string => sprintf("tables:\n  users_field_data: {converters: {%s}}", $converters);
     $set_value = '{converter: setValue, parameters: {value: new@example.com}}';
 
     yield 'column of the preset' => [$users('mail: ' . $set_value), 'new@example.com', self::USER_MAIL, 'editor'];
     yield 'chain, without steps of the preset' => [$users('mail: {converter: chain, parameters: {converters: [' . $set_value . ']}}'), 'new@example.com', self::USER_MAIL, 'editor'];
+    yield 'same converter with an empty parameter' => [$users('mail: ' . $set_value) . "\n  comment_field_data: {converters: {homepage: {parameters: {value: null}}}}", 'new@example.com', self::USER_MAIL, 'editor'];
     yield 'disabled rule' => [$users('mail: {disabled: true}'), 'secret-editor@example.com', self::USER_MAIL, 'editor'];
     yield 'new column' => [$users('name: {converter: setValue, parameters: {value: person}}'), self::USER_MAIL, self::USER_MAIL, 'person'];
     yield 'extended file' => ['extends: base.yml', 'base@example.com', self::USER_MAIL, 'editor'];
@@ -155,6 +156,16 @@ final class DrupalPresetDatabaseTest extends DatabaseTestCase {
 
     $this->assertStringNotContainsStringIgnoringCase('secret', $dump);
     $this->assertStringNotContainsString('comment_field_data', $dump);
+  }
+
+  public function testOtherTableNames(): void {
+    $this->databaseExecute($this->databaseSource, 'RENAME TABLE users_field_data TO site_users_field_data');
+
+    $this->runExport('{}');
+
+    $this->assertSame(2, $this->processGet()->getExitCode());
+    $this->assertSame('', $this->processGet()->getOutput());
+    $this->assertSame('The database has no "users_field_data" table, so the preset "drupal" does not match it. Remove the preset from the profile, and write the rules for the tables of this database.', trim($this->processGet()->getErrorOutput()));
   }
 
   /**

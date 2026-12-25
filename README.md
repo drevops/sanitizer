@@ -170,7 +170,7 @@ The preset has these rules:
 | `comment_field_data`: `homepage`            | `http://example.com`                                                    |
 | `sessions`, `cache_*`, `flood`, `watchdog`  | The table without its rows.                                             |
 
-`NULL` values stay `NULL`. A rule for a table that the site doesn't have is ignored, so the preset works without the comment module.
+`NULL` values stay `NULL`. A rule for a table that the site doesn't have is ignored, so the preset works without the comment module. A database without a `users_field_data` table is an error. To export a Drupal 7 site or a site with a table prefix, write all the rules in `gdpr_dump` and leave `preset` out.
 
 The rules in `gdpr_dump` win over the preset, column by column. This example replaces the rule for `mail`, switches off the rule for `init` and keeps the rows of `watchdog`:
 
@@ -201,7 +201,6 @@ The preset leaves this data unchanged. Add a rule to `gdpr_dump` for each item t
 - Page text, comment text and every other field with personal data
 - IP addresses of comment authors, in the `hostname` column of `comment_field_data`
 - API keys and other secrets in the `config` table
-- Every table of a site that uses a table prefix, because the preset has the names without a prefix
 
 ## Build the PHAR
 

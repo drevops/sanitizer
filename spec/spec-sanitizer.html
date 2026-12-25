@@ -646,7 +646,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
   <li><strong>Secrets in configuration aren't found.</strong> API keys in Drupal's <code>config</code> table stay, unless the project adds a rule.</li>
   <li><strong>Everything else needs a rule from the project</strong>: user names, webform submissions, page text, the IP addresses of comment authors, and every field with personal data, on users too.</li>
   <li><strong>An empty key that would remove a rule of the preset is refused</strong>, such as <code>tables:</code> with nothing under it. gdpr-dump's merge removes everything under such a key.</li>
-  <li><strong>Table names have no prefix.</strong> A site with a table prefix needs its own rules.</li>
+  <li><strong>A database without <code>users_field_data</code> is refused.</strong> The preset has the table names without a prefix, so a site with a table prefix needs its own rules.</li>
   <li><strong>A change to the preset that protects less is a breaking change</strong> of the app.</li>
 </ul>
 
