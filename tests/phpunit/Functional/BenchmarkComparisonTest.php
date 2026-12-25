@@ -38,6 +38,7 @@ final class BenchmarkComparisonTest extends FunctionalTestCase {
     yield 'slower' => [[[1000000, 10000000]], [[1500000, 10000000]], sprintf('| %s | 1.00 s | 1.50 s | ❌ +50.0%% | 10.0 MB | 10.0 MB | +0.0%% |', $name), [sprintf('%s: 50.0%% slower, and the limit is %d%%.', $name, $time_limit)]];
     yield 'more memory' => [[[1000000, 10000000]], [[1000000, 20000000]], sprintf('| %s | 1.00 s | 1.00 s | +0.0%% | 10.0 MB | 20.0 MB | ❌ +100.0%% |', $name), [sprintf('%s: 100.0%% more memory, and the limit is %d%%.', $name, $memory_limit)]];
     yield 'below the thresholds' => [[[1000000, 10000000]], [[1040000, 10400000]], sprintf('| %s | 1.00 s | 1.04 s | +4.0%% | 10.0 MB | 10.4 MB | +4.0%% |', $name), []];
+    yield 'exactly at the thresholds' => [[[1000000, 20000000]], [[1000000 * (1 + $time_limit / 100), 20000000 * (1 + $memory_limit / 100)]], sprintf('| %s | 1.00 s | %.2f s | %+.1f%% | 20.0 MB | %.1f MB | %+.1f%% |', $name, 1 + $time_limit / 100, $time_limit, 20 * (1 + $memory_limit / 100), $memory_limit), []];
     yield 'median of an odd number of rounds' => [[[1000000, 10000000], [9000000, 10000000], [1000000, 10000000]], [[1000000, 10000000], [1000000, 10000000], [7000000, 10000000]], sprintf('| %s | 1.00 s | 1.00 s | +0.0%% | 10.0 MB | 10.0 MB | +0.0%% |', $name), []];
     yield 'median of an even number of rounds' => [[[1000000, 10000000], [2000000, 10000000]], [[1000000, 10000000], [2000000, 10000000]], sprintf('| %s | 1.50 s | 1.50 s | +0.0%% | 10.0 MB | 10.0 MB | +0.0%% |', $name), []];
     yield 'failed on the base' => [[NULL], [[200000, 10000000]], sprintf('| %s | - | 200.0 ms | new | - | 10.0 MB | new |', $name), []];
@@ -62,7 +63,7 @@ final class BenchmarkComparisonTest extends FunctionalTestCase {
   /**
    * Create results from 1 PHPBench file for each round.
    *
-   * @param array<array{int, int}|null> $rounds
+   * @param array<array{int|float, int|float}|null> $rounds
    *   The time of 2 calls in microseconds and the memory in bytes. NULL for a
    *   failed round.
    */

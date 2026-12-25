@@ -95,10 +95,10 @@ class Comparison {
   }
 
   /**
-   * Get the change between 2 values in percent, or NULL without a base.
+   * Get the change in percent with 1 decimal, or NULL without a base.
    */
   protected function getChange(?float $before, ?float $after): ?float {
-    return $before === NULL || $after === NULL || $before <= 0.0 ? NULL : ($after / $before - 1) * 100;
+    return $before === NULL || $after === NULL || $before <= 0.0 ? NULL : round(($after / $before - 1) * 100, 1);
   }
 
   /**

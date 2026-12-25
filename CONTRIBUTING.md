@@ -89,7 +89,7 @@ When the numbers change, update them in `README.md` and in `spec/spec-sanitizer.
 
 The `Compare performance` workflow shows whether a pull request makes `export db` or `check db` faster or slower. It runs when a pull request changes the code, the presets, the dependencies or the benchmarks.
 
-The workflow measures the base and the pull request in turns, on the same machine and the same databases. It measures both with the PHPBench benchmarks of the pull request. The table is in the summary of the run and in a comment on the pull request.
+The workflow measures the base and the pull request in turns, on the same machine and the same databases. It measures both with the PHPBench benchmarks of the pull request. The table is in the summary of the run and in a comment on the pull request. A pull request from a fork gets only the summary.
 
 The job fails when a benchmark is more than 10% slower or uses more than 5% more memory. To read a row of the table:
 

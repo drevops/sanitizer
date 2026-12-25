@@ -60,7 +60,7 @@ class PrepareCommand extends Command {
    * It would otherwise do that during the first measurements.
    */
   protected function flush(\PDO $server): void {
-    $limit = $this->fetch($server, 'SELECT @@GLOBAL.innodb_max_dirty_pages_pct AS value')[0]['value'];
+    $limits = $this->fetch($server, 'SELECT @@GLOBAL.innodb_max_dirty_pages_pct AS high, @@GLOBAL.innodb_max_dirty_pages_pct_lwm AS low')[0];
     $server->exec('SET GLOBAL innodb_max_dirty_pages_pct = 0');
 
     try {
@@ -73,7 +73,9 @@ class PrepareCommand extends Command {
       }
     }
     finally {
-      $server->exec('SET GLOBAL innodb_max_dirty_pages_pct = ' . (float) $limit);
+      // The server lowers the second limit together with the first one.
+      $server->exec('SET GLOBAL innodb_max_dirty_pages_pct = ' . (float) $limits['high']);
+      $server->exec('SET GLOBAL innodb_max_dirty_pages_pct_lwm = ' . (float) $limits['low']);
     }
   }
 
