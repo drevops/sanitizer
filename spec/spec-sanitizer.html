@@ -640,12 +640,14 @@ sanitizer export db --profile=migration --database=old_site</pre>
     <tr><td><code>users_field_data</code>: <code>pass</code></td><td>1 random password for everyone, not for user 0</td><td>Random text, so nobody can log in with a password. An empty one stays empty</td></tr>
     <tr><td>Text, email and phone fields on users</td><td>Sample values</td><td>Nothing. The project adds a rule for each field</td></tr>
     <tr><td><code>comment_field_data</code>: <code>name</code>, <code>mail</code>, <code>homepage</code></td><td>Replaced</td><td>The same, with <code>user+&lt;uid&gt;@localhost.localdomain</code> as the email</td></tr>
+    <tr><td><code>comment_entity_statistics</code>: <code>last_comment_name</code></td><td>Kept</td><td><code>Anonymous</code></td></tr>
     <tr><td><code>sessions</code></td><td>Emptied</td><td>No data</td></tr>
     <tr><td><code>cache_*</code>, <code>flood</code>, <code>watchdog</code></td><td>Kept</td><td>No data</td></tr>
+    <tr><td><code>search_dataset</code>, <code>search_index</code>, <code>search_total</code></td><td>Kept</td><td>No data. Drupal fills the index again on cron</td></tr>
   </tbody>
 </table>
 <ul>
-  <li><strong>Secrets in configuration aren't found.</strong> API keys in Drupal's <code>config</code> table stay, unless the project adds a rule.</li>
+  <li><strong>Secrets in configuration aren't found.</strong> API keys in Drupal's <code>config</code> table stay, unless the project adds a rule. So does the address of the first user, which Drupal copies there for notifications about updates.</li>
   <li><strong>Everything else needs a rule from the project</strong>: user names, webform submissions, page text, the IP addresses of comment authors, and every field with personal data, on users too.</li>
   <li><strong>An empty key that would remove a rule of the preset is refused</strong>, such as <code>tables:</code> with nothing under it. gdpr-dump's merge removes everything under such a key.</li>
   <li><strong>A database without <code>users_field_data</code> is refused.</strong> The preset has the table names without a prefix, so a site with a table prefix needs its own rules.</li>

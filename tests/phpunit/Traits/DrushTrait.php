@@ -12,7 +12,7 @@ use AlexSkrypnyk\File\File;
 trait DrushTrait {
 
   /**
-   * Create a script that prints a connection, as "drush sql:conf" does.
+   * Create a script that prints a connection, as "drush sql:conf --all" does.
    *
    * It writes its arguments, directory and verbosity to "drush.json" in the
    * project. Like Drush, it prints nothing when it is quiet.
@@ -23,7 +23,7 @@ trait DrushTrait {
       if ((int) getenv('SHELL_VERBOSITY') >= 0) {
         echo json_encode(%s, JSON_PRETTY_PRINT);
       }
-      PHP, var_export($connection, TRUE)));
+      PHP, var_export(['default' => ['default' => $connection]], TRUE)));
   }
 
   /**

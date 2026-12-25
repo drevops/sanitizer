@@ -1,0 +1,441 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DrevOps\Sanitizer\Tests\Functional;
+
+use AlexSkrypnyk\File\File;
+use DrevOps\Sanitizer\Command\ExportDbCommand;
+use DrevOps\Sanitizer\Database\DatabaseExporter;
+use DrevOps\Sanitizer\Database\DrushConnection;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
+use Symfony\Component\Finder\Finder;
+use Symfony\Component\Process\Process;
+use Symfony\Component\Yaml\Yaml;
+
+/**
+ * Tests that a dump of a real Drupal site has no personal data or credentials.
+ *
+ * Every protected place of the site has its own mark, and the tests search for
+ * the marks. The site is installed once, because an export only reads it.
+ */
+#[CoversClass(ExportDbCommand::class)]
+#[CoversClass(DatabaseExporter::class)]
+#[CoversClass(DrushConnection::class)]
+#[Group('drupal')]
+final class DrupalSiteTest extends DatabaseTestCase {
+
+  /**
+   * The Composer project of the site.
+   */
+  protected const string SITE_DIR = 'tests/drupal';
+
+  /**
+   * The columns that a rule of the preset protects.
+   */
+  protected const array PRESET_COLUMNS = [
+    'comment_entity_statistics.last_comment_name',
+    'comment_field_data.homepage',
+    'comment_field_data.mail',
+    'comment_field_data.name',
+    'users_field_data.init',
+    'users_field_data.mail',
+    'users_field_data.pass',
+  ];
+
+  /**
+   * The tables that the preset exports without data.
+   */
+  protected const array PRESET_TABLES = ['cache_*', 'flood', 'search_dataset', 'search_index', 'search_total', 'sessions', 'watchdog'];
+
+  /**
+   * The columns with JSON and serialized data, which need a project's rules.
+   */
+  protected const array STRUCTURED_COLUMNS = ['config.data', 'user__field_profile.field_profile_value', 'users_data.value'];
+
+  /**
+   * The rules for the columns with JSON and serialized data.
+   */
+  protected const array STRUCTURED_RULES = [
+    'dump' => ['hex_blob' => FALSE],
+    'tables' => [
+      // The addresses that get notifications about updates of the site.
+      'config' => ['converters' => ['data' => ['converter' => 'serializedData', 'parameters' => ['converters' => ['notification.emails.0' => ['converter' => 'setValue', 'parameters' => ['value' => 'new@example.com']]]]]]],
+      'user__field_profile' => ['converters' => ['field_profile_value' => ['converter' => 'jsonData', 'parameters' => ['converters' => ['contact.phone' => ['converter' => 'setValue', 'parameters' => ['value' => 'new-phone']]]]]]],
+      'users_data' => ['converters' => ['value' => ['converter' => 'serializedData', 'parameters' => ['converters' => ['contact.address' => ['converter' => 'setValue', 'parameters' => ['value' => 'new-address']]]]]]],
+    ],
+  ];
+
+  /**
+   * The name of the site's database. Empty until the site is installed.
+   */
+  protected static string $siteDatabase = '';
+
+  /**
+   * The connection that removes the site's database.
+   */
+  protected static ?\PDO $siteAdmin = NULL;
+
+  /**
+   * {@inheritdoc}
+   */
+  protected string $preset = 'drupal';
+
+  protected function setUp(): void {
+    parent::setUp();
+
+    if (!File::exists(self::$root . '/' . self::SITE_DIR . '/vendor/bin/drush')) {
+      $this->markTestSkipped(sprintf('The Drupal site is not installed. Run "composer install --working-dir=%s".', self::SITE_DIR));
+    }
+
+    $this->processCwd = self::$root . '/' . self::SITE_DIR;
+
+    if (self::$siteDatabase === '') {
+      $this->installSite();
+    }
+
+    $this->databaseSource = self::$siteDatabase;
+    $this->databaseAdmin->exec(sprintf("GRANT SELECT, SHOW VIEW ON `%s`.* TO '%s'@'%%'", $this->databaseSource, $this->databaseUser));
+  }
+
+  public static function tearDownAfterClass(): void {
+    self::$siteAdmin?->exec(sprintf('DROP DATABASE IF EXISTS `%s`', self::$siteDatabase));
+    self::$siteAdmin = NULL;
+    self::$siteDatabase = '';
+
+    parent::tearDownAfterClass();
+  }
+
+  /**
+   * Test a complete dump.
+   *
+   * @param array<string, mixed> $rules
+   *   The gdpr-dump configuration.
+   * @param bool $has_file
+   *   Whether to write the dump to a file.
+   * @param list<string> $expected_leaks
+   *   The columns that the rules leave as they are.
+   */
+  #[DataProvider('dataProviderNothingLeaks')]
+  public function testNothingLeaks(array $rules, bool $has_file, array $expected_leaks): void {
+    $this->exportSite($rules, $has_file);
+
+    $this->assertProcessSuccessful();
+    $dump = $has_file ? File::read(self::$sut . '/dumps/dump.sql') : $this->processGet()->getOutput();
+    $this->assertDump($dump);
+    $this->assertSame($expected_leaks, $this->findLeaks($dump));
+    $this->assertSame([], $this->findLeaks($this->processGet()->getErrorOutput()));
+    $this->assertNoLeaksInFiles($has_file ? ['dump.sql'] : []);
+  }
+
+  public static function dataProviderNothingLeaks(): \Iterator {
+    yield 'all rules, file' => [self::STRUCTURED_RULES, TRUE, []];
+    yield 'all rules, standard output' => [self::STRUCTURED_RULES, FALSE, []];
+    // The marks that are left show that the search finds them.
+    yield 'preset only' => [[], FALSE, self::STRUCTURED_COLUMNS];
+  }
+
+  #[DataProvider('dataProviderNothingLeaksFromFailedRun')]
+  public function testNothingLeaksFromFailedRun(bool $has_file): void {
+    // The converter fails on a marked value, after other tables are written.
+    $this->exportSite(array_replace_recursive(self::STRUCTURED_RULES, ['tables' => ['users_field_data' => ['converters' => ['mail' => ['converter' => 'anonymizeDate']]]]]), $has_file);
+
+    $this->assertSame(1, $this->processGet()->getExitCode());
+    $this->assertProcessErrorOutputContains('[users_field_data.mail] Failed to convert the value "***" to a date.');
+    $this->assertSame([], $this->findLeaks($this->processGet()->getErrorOutput()));
+    $dump = $this->processGet()->getOutput();
+    $has_file ? $this->assertSame('', $dump) : $this->assertStringContainsString('INSERT INTO `comment_field_data`', $dump);
+    $this->assertStringNotContainsString('-- Dump completed', $dump);
+    $this->assertSame([], $this->findLeaks($dump));
+    $this->assertNoLeaksInFiles([]);
+  }
+
+  public static function dataProviderNothingLeaksFromFailedRun(): \Iterator {
+    yield 'file' => [TRUE];
+    yield 'standard output' => [FALSE];
+  }
+
+  /**
+   * Test that the search finds a leak when a rule is switched off.
+   */
+  #[DataProvider('dataProviderDisabledRuleLeaks')]
+  public function testDisabledRuleLeaks(string $rule, string $expected_leak): void {
+    [$table, $column] = explode('.', $rule) + [1 => ''];
+    $disabled = $column === '' ? ['truncate' => FALSE] : ['converters' => [$column => ['disabled' => TRUE]]];
+
+    $this->exportSite(array_replace_recursive(self::STRUCTURED_RULES, ['tables' => [$table => $disabled]]), FALSE);
+
+    $this->assertProcessSuccessful();
+    $this->assertContains($expected_leak, $this->findLeaks($this->processGet()->getOutput()));
+  }
+
+  public static function dataProviderDisabledRuleLeaks(): \Iterator {
+    foreach (self::getMarkedPlaces() as $place) {
+      // Drupal copies the name of the last commenter to the statistics.
+      yield $place => [$place, $place === 'comment_entity_statistics.last_comment_name' ? 'comment_field_data.name' : $place];
+    }
+  }
+
+  /**
+   * Test that a new rule of the preset can't be left out of the leak tests.
+   */
+  public function testEveryPresetRuleHasMark(): void {
+    /** @var array{tables: array<string, array{converters?: array<string, mixed>}>} $preset */
+    $preset = Yaml::parse(File::read(self::$root . '/resources/presets/drupal.yml'));
+    $places = [];
+
+    foreach ($preset['tables'] as $table => $rule) {
+      $places = [...$places, ...(isset($rule['converters']) ? array_map(static fn(string $column): string => $table . '.' . $column, array_keys($rule['converters'])) : [$table])];
+    }
+
+    $this->assertEqualsCanonicalizing(array_column(iterator_to_array(self::dataProviderDisabledRuleLeaks()), 0), [...$places, ...self::STRUCTURED_COLUMNS]);
+  }
+
+  /**
+   * Test that Drupal works with a sanitized copy.
+   *
+   * @param array<string, mixed> $rules
+   *   The gdpr-dump configuration.
+   */
+  #[DataProvider('dataProviderSiteWorks')]
+  public function testSiteWorks(array $rules): void {
+    $this->exportSite($rules, FALSE);
+    $this->assertProcessSuccessful();
+    $this->databaseExecute($this->databaseTarget, $this->processGet()->getOutput());
+    $this->assertSame([['name' => 'Anonymous']], $this->databaseFetch($this->databaseTarget, 'SELECT last_comment_name AS name FROM comment_entity_statistics'));
+
+    $this->runDrush($this->databaseTarget, ['updatedb:status', '--format=json']);
+    $this->assertProcessOutputContains('sanitizer_test_update_11001');
+
+    $this->runDrush($this->databaseTarget, ['updatedb', '--yes']);
+    $this->runDrush($this->databaseTarget, ['updatedb:status', '--format=json']);
+    $this->assertProcessOutputNotContains('sanitizer_test_update_11001');
+
+    $this->runDrush($this->databaseTarget, ['php:script', 'visit', '--script-path=' . $this->processCwd]);
+    $this->assertProcessOutputContains(['Status: 200', 'Test article', 'Test comment text', 'Anonymous']);
+  }
+
+  public static function dataProviderSiteWorks(): \Iterator {
+    yield 'all rules' => [self::STRUCTURED_RULES];
+    yield 'preset only' => [[]];
+  }
+
+  public function testPasswordStaysHidden(): void {
+    // Drush can run this client, which saves its arguments. A real one can be
+    // missing, or can end before the list of programs is read.
+    $calls = self::$sut . '/client/calls.log';
+    File::dump(self::$sut . '/client/mysql', "#!/bin/sh\necho \"\$@\" >> '" . $calls . "'\n");
+    chmod(self::$sut . '/client/mysql', 0755);
+    $variables = ['PATH' => self::$sut . '/client:' . getenv('PATH')] + $this->getExportVariables();
+
+    $this->processRun('./vendor/bin/drush', ['sql:conf', '--show-passwords'], [], $variables);
+    $this->assertProcessOutputContains($this->databasePassword);
+    $this->assertStringContainsString($this->databasePassword, File::read($calls));
+    File::remove($calls);
+
+    $this->writeConfig('{}');
+    $process = new Process($this->getExportCommand(TRUE), $this->processCwd, $variables);
+    $programs = '';
+    $process->start();
+
+    while ($process->isRunning()) {
+      $programs .= (new Process(['ps', '-axww', '-o', 'args']))->mustRun()->getOutput();
+      usleep(5000);
+    }
+
+    $this->assertSame(0, $process->getExitCode(), $process->getErrorOutput());
+
+    // These parts show that the list has the arguments of the app, Drush and
+    // the process that removes the temporary file.
+    foreach (['--config=' . self::$sut, '--show-passwords', 'rm -f -- "$1"'] as $argument) {
+      $this->assertStringContainsString($argument, $programs);
+    }
+
+    $this->assertStringNotContainsString($this->databasePassword, $programs);
+    $this->assertStringNotContainsString($this->databasePassword, $process->getOutput() . $process->getErrorOutput());
+    $this->assertNoLeaksInFiles(['dump.sql'], self::STRUCTURED_COLUMNS);
+  }
+
+  /**
+   * Get every place that has a rule: a column, or a table without data.
+   *
+   * @return list<string>
+   *   The places. A column has the name of its table before it.
+   */
+  protected static function getMarkedPlaces(): array {
+    return [...self::PRESET_COLUMNS, ...self::PRESET_TABLES, ...self::STRUCTURED_COLUMNS];
+  }
+
+  /**
+   * Get the mark of a place.
+   *
+   * It has only letters, so no kind of encoding or search index changes it.
+   * Drupal shortens names of more than 20 characters on a page.
+   */
+  protected static function getMark(string $place): string {
+    return 'mark' . strtr(substr(hash('sha256', $place), 0, 12), '0123456789', 'ghijklmnop');
+  }
+
+  /**
+   * Find the places whose marks are in a text, as they are or in hexadecimal.
+   *
+   * @return list<string>
+   *   The places.
+   */
+  protected function findLeaks(string $text): array {
+    return array_values(array_filter(self::getMarkedPlaces(), static fn(string $place): bool => stripos($text, self::getMark($place)) !== FALSE || stripos($text, bin2hex(self::getMark($place))) !== FALSE));
+  }
+
+  /**
+   * Assert that no file of the run or the site has the password or a mark.
+   *
+   * @param list<string> $dumps
+   *   The names of the only files in the directory of the dump.
+   * @param list<string> $expected_leaks
+   *   The places whose marks can be in the files.
+   */
+  protected function assertNoLeaksInFiles(array $dumps, array $expected_leaks = []): void {
+    $this->assertSame($dumps, array_values(array_diff(scandir(self::$sut . '/dumps') ?: [], ['.', '..'])));
+
+    $files = (new Finder())->files()->ignoreDotFiles(FALSE)->in([self::$sut, (string) $this->processCwd])->exclude(['vendor', 'web/core']);
+
+    foreach ($files as $file) {
+      $content = $file->getContents();
+      $this->assertStringNotContainsString($this->databasePassword, $content, $file->getPathname());
+      $this->assertSame([], array_diff($this->findLeaks($content), $expected_leaks), $file->getPathname());
+    }
+  }
+
+  /**
+   * Export the site as the user that can only read.
+   *
+   * Drush gives the connection, and the app writes its messages in full.
+   *
+   * @param array<string, mixed> $rules
+   *   The gdpr-dump configuration.
+   * @param bool $has_file
+   *   Whether to write the dump to a file.
+   */
+  protected function exportSite(array $rules, bool $has_file): void {
+    $this->writeConfig($rules === [] ? '{}' : Yaml::dump($rules, 1));
+    $command = $this->getExportCommand($has_file);
+    $this->processRun((string) array_shift($command), $command, [], $this->getExportVariables());
+  }
+
+  /**
+   * Get the command that exports the site.
+   *
+   * @return list<string>
+   *   The path to the app and its arguments.
+   */
+  protected function getExportCommand(bool $has_file): array {
+    File::mkdir(self::$sut . '/dumps');
+    $command = [self::$root . '/bin/sanitizer', 'export', 'db', '-vvv', '--no-interaction', '--config=' . self::$sut . '/sanitizer.yml'];
+
+    return $has_file ? [...$command, self::$sut . '/dumps/dump.sql'] : $command;
+  }
+
+  /**
+   * Get the variables of an export.
+   *
+   * The app gets no connection, and the site gets the user that can only read.
+   *
+   * @return array<string, string>
+   *   The variables.
+   */
+  protected function getExportVariables(): array {
+    File::mkdir(self::$sut . '/system');
+
+    return array_fill_keys(array_keys($this->getVariables()), '') + [
+      // Files that the run leaves in these directories are searched too.
+      'HOME' => self::$sut . '/system',
+      'TMPDIR' => self::$sut . '/system',
+    ] + $this->getSiteVariables($this->databaseSource, $this->databaseUser, $this->databasePassword);
+  }
+
+  /**
+   * Get the variables that connect the site to a database.
+   *
+   * @return array<string, string>
+   *   The variables, which "settings.php" of the site reads.
+   */
+  protected function getSiteVariables(string $database, string $user, string $password): array {
+    return [
+      'TEST_SITE_DB_HOST' => $this->databaseHost,
+      'TEST_SITE_DB_PORT' => $this->databasePort,
+      'TEST_SITE_DB_DATABASE' => $database,
+      'TEST_SITE_DB_USER' => $user,
+      'TEST_SITE_DB_PASSWORD' => $password,
+    ];
+  }
+
+  /**
+   * Run Drush of the site as the user that can change the database.
+   */
+  protected function runDrush(string $database, array $arguments): void {
+    $this->processRun('./vendor/bin/drush', $arguments, [], $this->getSiteVariables($database, getenv('SANITIZER_TEST_DB_USER') ?: 'root', getenv('SANITIZER_TEST_DB_PASSWORD') ?: ''), 300, 300);
+    $this->assertProcessSuccessful();
+  }
+
+  /**
+   * Install the site and mark every place that has a rule.
+   */
+  protected function installSite(): void {
+    $web = $this->processCwd . '/web';
+    File::remove($web . '/sites/default/files');
+    $this->copySettings();
+    File::copy($this->processCwd . '/modules', $web . '/modules');
+
+    $marks = array_combine(self::getMarkedPlaces(), array_map(self::getMark(...), self::getMarkedPlaces()));
+    $database = $this->databaseCreate();
+
+    // Drupal copies the address of the first user to its configuration.
+    $this->runDrush($database, ['site:install', 'minimal', '--yes', '--account-mail=' . $marks['config.data'] . '@example.com', '--site-mail=site@example.com']);
+    // The installer adds the values of the connection to the settings.
+    $this->copySettings();
+    $this->runDrush($database, ['recipe', 'core/recipes/article_comment']);
+    $this->runDrush($database, ['recipe', 'core/recipes/content_search']);
+    $this->runDrush($database, ['pm:install', '--yes', 'dblog,search_node,sanitizer_test']);
+    $this->runDrush($database, ['php:script', 'seed', '--script-path=' . $this->processCwd, '--', json_encode($marks, JSON_THROW_ON_ERROR)]);
+
+    foreach (self::PRESET_TABLES as $pattern) {
+      $this->markTables($database, $pattern, $marks[$pattern]);
+    }
+
+    // The site is removed after the last test, and not after this one.
+    $this->databaseNames = array_values(array_diff($this->databaseNames, [$database]));
+    self::$siteDatabase = $database;
+    self::$siteAdmin = $this->databaseAdmin;
+  }
+
+  /**
+   * Copy the settings, which read the connection from variables, to the site.
+   */
+  protected function copySettings(): void {
+    File::dump($this->processCwd . '/web/sites/default/settings.php', File::read($this->processCwd . '/settings.php'));
+  }
+
+  /**
+   * Add a row to each table, with the mark in every column that can have it.
+   */
+  protected function markTables(string $database, string $pattern, string $mark): void {
+    $columns = $this->databaseFetch($database, sprintf("SELECT TABLE_NAME AS name, COLUMN_NAME AS col FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE '%s' AND DATA_TYPE IN ('varchar', 'text', 'mediumtext', 'longtext', 'blob', 'mediumblob', 'longblob')", strtr($pattern, ['_' => '\\_', '*' => '%'])));
+    $this->assertNotSame([], $columns, $pattern);
+    $tables = [];
+
+    foreach ($columns as $column) {
+      $tables[$column['name']]['`' . $column['col'] . '`'] = "'" . $mark . "'";
+    }
+
+    $sql = "SET SESSION sql_mode = '';";
+
+    foreach ($tables as $table => $values) {
+      $sql .= sprintf('INSERT INTO `%s` (%s) VALUES (%s);', $table, implode(', ', array_keys($values)), implode(', ', $values));
+    }
+
+    $this->databaseExecute($database, $sql);
+  }
+
+}

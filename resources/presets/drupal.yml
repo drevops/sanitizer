@@ -60,6 +60,14 @@ tables:
         converter: setValue
         parameters: {value: 'http://example.com'}
 
+  # Drupal copies the name of the last commenter here. It is NULL when that is a
+  # registered user.
+  comment_entity_statistics:
+    converters:
+      last_comment_name:
+        converter: setValue
+        parameters: {value: Anonymous}
+
   sessions:
     truncate: true
   cache_*:
@@ -67,4 +75,13 @@ tables:
   flood:
     truncate: true
   watchdog:
+    truncate: true
+
+  # The search index has the names of commenters. Drupal fills it again on cron.
+  # A pattern would also match the tables of the Search API module.
+  search_dataset:
+    truncate: true
+  search_index:
+    truncate: true
+  search_total:
     truncate: true

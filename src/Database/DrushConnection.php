@@ -80,6 +80,9 @@ class DrushConnection {
       // The launcher is a PHP or a shell script, depending on the version.
       $directory . '/' . static::DRUSH,
       'sql:conf',
+      // Without this option, Drush runs the "mysql" client with the password as
+      // an argument, which every user of the machine can see.
+      '--all',
       '--show-passwords',
       '--format=json',
       '--no-interaction',
@@ -116,7 +119,9 @@ class DrushConnection {
   protected function parse(string $output, string $directory): array {
     // PHP can print warnings to standard output before the connection.
     $start = strrpos("\n" . $output, "\n{");
-    $values = $start === FALSE ? NULL : json_decode(substr($output, $start), TRUE);
+    $databases = $start === FALSE ? NULL : json_decode(substr($output, $start), TRUE);
+    $targets = is_array($databases) ? $databases['default'] ?? NULL : NULL;
+    $values = is_array($targets) ? $targets['default'] ?? NULL : NULL;
 
     if (!is_array($values)) {
       throw $this->createException($directory, 'did not return a connection');

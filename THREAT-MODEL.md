@@ -53,6 +53,7 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
   - I18 Values are quoted under the same SQL mode that the dump sets when it is loaded, because P5 controls them and they run as part of the SQL of the dump. A trigger is created under its own SQL mode, and no value is written before the mode of the dump is restored. Enforced: `src/Database/DatabaseExporter.php` `SQL_MODE_COMMAND`, `src/Database/TypeAdapter.php` `createTrigger`.
   - I19 Drush is run only from `vendor/bin` in the directory of the configuration file or in the current directory, never from a parent directory, and without a shell. Enforced: `src/Database/DrushConnection.php` `find`, `run`.
   - I20 No message has any of Drush's output, because the password is in it. Enforced: `src/Database/DrushConnection.php` `createException`.
+  - I29 Drush is run with `--all`, because without it Drush runs the `mysql` client with the password as an argument, which every user of the machine can see. Enforced: `src/Database/DrushConnection.php` `run`.
   - I21 A connection from Drush is never mixed with values from the options, the variables or the configuration, so the site's password does not go to another server. Enforced: `src/Database/DatabaseExporter.php` `completeConnection`.
   - I22 The TLS options of a connection from Drush are passed on, so the export is not less protected than the site. Enforced: `src/Database/DrushConnection.php` `parse`, and `src/Database/DatabaseExporter.php` `completeConnection`.
   - I23 A file gets its name only when its dump is complete. Until then, the dump is in a file with mode 0600 and a random name, created without following links. Every incomplete write ends the run with a non-zero code. Enforced: `src/Database/DumpTarget.php` `createTemporary`, `commit`, and `src/Database/DumpStream.php` `stream_write`.
@@ -76,12 +77,13 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
 
 ### S3 Dependencies
 
-- paths: `composer.json`, `composer.lock`, `renovate.json`
+- paths: `composer.json`, `composer.lock`, `renovate.json`, `tests/drupal/composer.json`, `tests/drupal/composer.lock`
 - reached by: P2
-- input: package versions and their code
+- input: package versions and their code. The packages of the Drupal test site run in CI, in a job with only `contents: read` and no secrets, and do not ship in the PHAR
 - invariants:
   - I7 `smile/gdpr-dump` is pinned to a full commit hash of the project's fork. Enforced: `composer.json` `require`.
   - I8 Updates of runtime dependencies in `composer.json` are not merged automatically. Lock file maintenance is, and it can update packages that ship in the PHAR. Enforced: `renovate.json` `packageRules`.
+  - I28 A new version of a package is used only 3 days after its release, in both Composer projects. Enforced: `composer.json` and `tests/drupal/composer.json` `config.policy.cooldown`.
 - sinks: code that ships in the PHAR
 
 ### S4 Dummy files

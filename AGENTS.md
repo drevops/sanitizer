@@ -37,8 +37,9 @@ and `check files`. It accepts any input, prints an error and exits with code 1.
   or a command's arguments.
 - It asks `DrushConnection` for the connection only when no part of one is set.
   It never mixes values of the 2 sources. `DrushConnection` runs the project's
-  `vendor/bin/drush sql:conf` as a separate process, and its messages never have
-  any of Drush's output, because the password is in it.
+  `vendor/bin/drush sql:conf --all` as a separate process. Keep `--all`: without
+  it, Drush runs the `mysql` client with the password as an argument. The
+  messages never have any of Drush's output, because the password is in it.
 - It merges a profile's rules into the preset, `resources/presets/<name>.yml`,
   with gdpr-dump's own merge. A merge keeps every key that the profile doesn't
   set, so put the exceptions of a preset rule in `parameters` and never use
@@ -227,10 +228,19 @@ composer install
   to run them.
 - `database-tls` - needs a server with TLS, on top of the `database` group. CI
   leaves it out on MariaDB 10.6 and 10.11, which have no TLS by default.
+- `drupal` - installs the Drupal site in `tests/drupal/`, and needs a server as
+  the `database` group does. A test is skipped if the site's packages aren't
+  installed.
 
 The `Dummy files without GD` CI job installs these programs, runs every test
-outside the `gd` and `database` groups without GD, and fails if a test is
-skipped. The `Database tests` jobs run the `database` group.
+outside the `gd`, `database` and `drupal` groups without GD, and fails if a test
+is skipped. The `Database tests` jobs run the `database` group, and the `Drupal
+site tests` jobs run the `drupal` group.
+
+`DrupalSiteTest` puts a mark in every place that has a rule and searches for the
+marks. When you add a rule to the preset, add its column or table to the
+constants there, or `testEveryPresetRuleHasMark()` fails. If Drupal doesn't save
+a value there on its own, add it to `tests/drupal/seed.php`.
 
 ### Writing Tests
 
