@@ -58,6 +58,10 @@ original. To cover another column type, add it to `createTables()` there.
 
 Only the dump goes to standard output.
 
+`export()` returns a `Report`, which `ErrorOutputTrait::writeReport()` prints to
+standard error. `src/Report/Report.php` holds names and counts for any command.
+Never add a value from the database, the files or the configuration to it.
+
 `src/Database/DumpTarget.php` is where the dump goes. A file gets its name only
 in `commit()`, after the whole dump is on the disk:
 

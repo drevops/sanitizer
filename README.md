@@ -97,6 +97,18 @@ To export a database:
 
 Sanitizer writes the dump to a temporary file in the same directory and renames it when the dump is complete. A failed or interrupted run removes the temporary file and leaves an existing `dump.sql` unchanged. If PHP can't start `sh`, an interrupted run leaves the temporary file, named `.sanitizer-*.tmp`.
 
+After a complete dump, `export db` prints a report to standard error. It lists the tables written without data, then the tables and columns that have rules:
+
+```text
+Tables without data: 2
+  sessions
+  watchdog
+Tables with rules: 1
+  customer: email, name
+```
+
+The report has only names and numbers. A column that isn't in it is exported as it is, unless its table is written without data or left out of the dump. To hide the report, use `--quiet`.
+
 Without a filename, the dump goes to standard output:
 
 ```bash

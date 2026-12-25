@@ -652,7 +652,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
 </ul>
 
 <h2 id="s-output">9. Messages and exit codes</h2>
-<p>Messages go to standard error, so they never mix with the dump. At the end it lists the tables without data, the tables and columns with rules, and how many files were kept, replaced and left out. It shows names and numbers, never values.</p>
+<p>Messages go to standard error, so they never mix with the dump. At the end it lists the tables without data, the tables and columns with rules, and how many files were kept, replaced and left out. It shows names and numbers, never values. A failed run shows only its error, and <code>--quiet</code> hides everything except errors.</p>
 <table>
   <thead>
     <tr><th>Exit code</th><th>Meaning</th></tr>

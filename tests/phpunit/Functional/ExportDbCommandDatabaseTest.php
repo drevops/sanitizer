@@ -7,6 +7,7 @@ namespace DrevOps\Sanitizer\Tests\Functional;
 use AlexSkrypnyk\File\File;
 use DrevOps\Sanitizer\Command\ExportDbCommand;
 use DrevOps\Sanitizer\Database\DatabaseExporter;
+use DrevOps\Sanitizer\Report\Report;
 use DrevOps\Sanitizer\Tests\Traits\DrushTrait;
 use Pdo\Mysql;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -19,6 +20,7 @@ use Symfony\Component\Process\Process;
  */
 #[CoversClass(ExportDbCommand::class)]
 #[CoversClass(DatabaseExporter::class)]
+#[CoversClass(Report::class)]
 #[Group('database')]
 final class ExportDbCommandDatabaseTest extends DatabaseTestCase {
 
@@ -50,7 +52,7 @@ final class ExportDbCommandDatabaseTest extends DatabaseTestCase {
 
     $this->assertProcessSuccessful();
     $this->assertSame('', $this->processGet()->getOutput());
-    $this->assertSame('', $this->processGet()->getErrorOutput());
+    $this->assertReport(['log'], ['customer: email']);
 
     $dump = File::read($file);
     $this->assertDump($dump);
@@ -70,11 +72,82 @@ final class ExportDbCommandDatabaseTest extends DatabaseTestCase {
     }
   }
 
+  /**
+   * Test the report of a complete dump.
+   *
+   * @param string $rules
+   *   The gdpr-dump configuration.
+   * @param list<string> $expected_without_data
+   *   The lines for the tables without data.
+   * @param list<string> $expected_with_rules
+   *   The lines for the tables with rules.
+   */
+  #[DataProvider('dataProviderReport')]
+  public function testReport(string $rules, array $expected_without_data, array $expected_with_rules): void {
+    $this->databaseExecute($this->databaseSource, 'CREATE TABLE log_old LIKE log; CREATE TABLE `<info>odd</info>` (id INT PRIMARY KEY, `<b>` VARCHAR(255))');
+
+    $this->runExport($rules);
+
+    $this->assertProcessSuccessful();
+    $this->assertReport($expected_without_data, $expected_with_rules);
+  }
+
+  public static function dataProviderReport(): \Iterator {
+    $converters = 'converters: {name: {converter: randomizeText}, email: {converter: randomizeEmail}}';
+
+    yield 'no rules' => ['{}', [], []];
+    yield 'pattern' => ['tables: {"log*": {truncate: true}, customer: {' . $converters . '}}', ['log', 'log_old'], ['customer: email, name']];
+    yield 'missing table' => ['tables: {missing: {truncate: true}, other: {' . $converters . '}}', [], []];
+    yield 'disabled rules' => ['tables: {log: {truncate: false}, log_old: {converters: {message: {converter: setNull, disabled: true}}}, customer: {converters: {name: {converter: setNull, disabled: true}, email: {converter: setNull}}}}', [], ['customer: email']];
+    yield 'table without data that has rules' => ['tables: {customer: {truncate: true, ' . $converters . '}}', ['customer'], []];
+    yield 'table with a part of its rows' => ['tables: {log: {limit: 1}}', [], []];
+    yield 'excluded tables' => ['{tables_blacklist: [customer, "log_*"], tables: {"log*": {truncate: true}, customer: {' . $converters . '}}}', ['log'], []];
+    yield 'included tables' => ['{tables_whitelist: [customer], tables: {"log*": {truncate: true}, customer: {' . $converters . '}}}', [], ['customer: email, name']];
+    yield 'names with formatting' => ['tables: {"<info>odd</info>": {converters: {"<b>": {converter: setNull}}}}', [], ['<info>odd</info>: <b>']];
+  }
+
+  #[DataProvider('dataProviderMessagesWithoutValues')]
+  public function testMessagesWithoutValues(array $arguments, bool $is_reported): void {
+    $rules = '{email: {converter: setValue, parameters: {value: configured-value}}, name: {converter: %s}, note: {converter: randomizeText}, details: {converter: jsonData, parameters: {converters: {phone: {converter: setNull}}}}}';
+    $rules = '{dump: {hex_blob: false}, tables: {log: {truncate: true}, customer: {converters: ' . $rules . '}}}';
+
+    $this->runExport(sprintf($rules, 'randomizeText'), [self::$sut . '/dump.sql', ...$arguments]);
+    $this->assertProcessSuccessful();
+    $this->assertSame('', $this->processGet()->getOutput());
+    $is_reported ? $this->assertReport(['log'], ['customer: details, email, name, note']) : $this->assertSame('', $this->processGet()->getErrorOutput());
+    $this->assertNoValues($this->processGet()->getErrorOutput());
+
+    // This converter fails on the first row, after the dump has started.
+    $this->runExport(sprintf($rules, 'anonymizeDate'), [self::$sut . '/dump.sql', ...$arguments]);
+    $this->assertSame(1, $this->processGet()->getExitCode());
+    $this->assertSame('', $this->processGet()->getOutput());
+    $this->assertProcessErrorOutputContains('[customer.name] Failed to convert the value');
+    $this->assertProcessErrorOutputNotContains('Tables with');
+    $this->assertNoValues($this->processGet()->getErrorOutput());
+  }
+
+  public static function dataProviderMessagesWithoutValues(): \Iterator {
+    yield 'quiet' => [['--quiet'], FALSE];
+    yield 'normal' => [[], TRUE];
+    yield 'verbose' => [['-v'], TRUE];
+    yield 'very verbose' => [['-vv'], TRUE];
+    yield 'debug' => [['-vvv'], TRUE];
+  }
+
+  /**
+   * Assert that a message has no value from the database or the configuration.
+   */
+  protected function assertNoValues(string $message): void {
+    foreach (['real-secret', 'Real Secret', 'Other Secret', 'Party', 'configured-value', $this->databasePassword] as $value) {
+      $this->assertStringNotContainsStringIgnoringCase($value, $message);
+    }
+  }
+
   public function testStandardOutput(): void {
     $this->runExport('tables: {customer: {converters: {email: {converter: setValue, parameters: {value: new@example.com}}}}}');
 
     $this->assertProcessSuccessful();
-    $this->assertSame('', $this->processGet()->getErrorOutput());
+    $this->assertReport([], ['customer: email']);
 
     $dump = $this->processGet()->getOutput();
     $this->assertDump($dump);
@@ -87,7 +160,7 @@ final class ExportDbCommandDatabaseTest extends DatabaseTestCase {
     $this->processRun('bash', ['-c', 'set -o pipefail; ./bin/sanitizer export db --config="$1" | gzip | gunzip', 'bash', self::$sut . '/sanitizer.yml'], [], $this->getVariables());
 
     $this->assertProcessSuccessful();
-    $this->assertSame('', $this->processGet()->getErrorOutput());
+    $this->assertReport([], []);
     $this->assertDump($this->processGet()->getOutput());
   }
 
@@ -166,7 +239,7 @@ final class ExportDbCommandDatabaseTest extends DatabaseTestCase {
     $this->runExport($rules, [], array_fill_keys(array_keys($this->getVariables()), ''));
 
     $this->assertProcessSuccessful();
-    $this->assertSame('', $this->processGet()->getErrorOutput());
+    $this->assertReport([], []);
     $this->assertDump($this->processGet()->getOutput());
     $this->assertStringNotContainsString($this->databasePassword, $this->processGet()->getOutput());
   }

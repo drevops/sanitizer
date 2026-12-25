@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace DrevOps\Sanitizer\Command;
 
+use DrevOps\Sanitizer\Report\Report;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
- * Prints errors to standard error.
+ * Prints errors and reports to standard error.
  */
 trait ErrorOutputTrait {
 
@@ -17,9 +18,21 @@ trait ErrorOutputTrait {
    * Print an error, even with the "--quiet" option.
    */
   protected function writeError(OutputInterface $output, string $message): void {
-    $error_output = $output instanceof ConsoleOutputInterface ? $output->getErrorOutput() : $output;
+    $this->getErrorOutput($output)->writeln(sprintf('<error>%s</error>', OutputFormatter::escape($message)), OutputInterface::VERBOSITY_QUIET);
+  }
 
-    $error_output->writeln(sprintf('<error>%s</error>', OutputFormatter::escape($message)), OutputInterface::VERBOSITY_QUIET);
+  /**
+   * Print the report of a complete run, except with the "--quiet" option.
+   */
+  protected function writeReport(OutputInterface $output, Report $report): void {
+    $this->getErrorOutput($output)->writeln(array_map(OutputFormatter::escape(...), $report->getLines()));
+  }
+
+  /**
+   * Get the output that never mixes with a result on standard output.
+   */
+  protected function getErrorOutput(OutputInterface $output): OutputInterface {
+    return $output instanceof ConsoleOutputInterface ? $output->getErrorOutput() : $output;
   }
 
 }

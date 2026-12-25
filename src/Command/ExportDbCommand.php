@@ -70,13 +70,15 @@ class ExportDbCommand extends ProfileCommand {
     }
 
     try {
-      (new DatabaseExporter())->export($profile->getGdprDump(), $profile->directory, $this->getConnection($input), $file, $profile->preset);
+      $report = (new DatabaseExporter())->export($profile->getGdprDump(), $profile->directory, $this->getConnection($input), $file, $profile->preset);
     }
     catch (ExportException $exception) {
       $this->writeError($output, $exception->getMessage());
 
       return Command::FAILURE;
     }
+
+    $this->writeReport($output, $report);
 
     return Command::SUCCESS;
   }

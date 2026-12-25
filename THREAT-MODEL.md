@@ -57,7 +57,8 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
   - I22 The TLS options of a connection from Drush are passed on, so the export is not less protected than the site. Enforced: `src/Database/DrushConnection.php` `parse`, and `src/Database/DatabaseExporter.php` `completeConnection`.
   - I23 A file gets its name only when its dump is complete. Until then, the dump is in a file with mode 0600 and a random name, created without following links. Every incomplete write ends the run with a non-zero code. Enforced: `src/Database/DumpTarget.php` `createTemporary`, `commit`, and `src/Database/DumpStream.php` `stream_write`.
   - I24 The rules of a preset apply to every column that the profile does not override, and an empty key that would remove one is refused, in the profile and in the files that it extends. A database without the main table of the preset is refused. Enforced: `src/Database/DatabaseExporter.php` `checkPresetRules`, `checkPresetTable`.
-- sinks: running the project's Drush, SQL on the source database, SQL in the database where the dump is loaded, the dump file or standard output, `eval()` of gdpr-dump conditions from the configuration, `unserialize()` of column values in the `serializedData` converter, and `sh`, which runs a fixed cleanup script with the path of the temporary file as an argument and only `PATH` in its environment
+  - I25 The report of a complete dump has only names of tables and columns, and their numbers. It never has a value from the database or a rule, or any part of the connection. Control characters in names are escaped, because names come from the database. Enforced: `src/Database/DatabaseExporter.php` `createReport`, and `src/Report/Report.php` `escapeControls`.
+- sinks: running the project's Drush, SQL on the source database, SQL in the database where the dump is loaded, the dump file or standard output, standard error for messages and the names in the report, `eval()` of gdpr-dump conditions from the configuration, `unserialize()` of column values in the `serializedData` converter, and `sh`, which runs a fixed cleanup script with the path of the temporary file as an argument and only `PATH` in its environment
 
 ### S2 Build and release pipeline
 
@@ -95,4 +96,4 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
 
 ## Global invariants
 
-- G1 Error messages of the app's own commands go to standard error, so they never mix with a dump on standard output. Enforced: `src/Command/ErrorOutputTrait.php` `writeError`.
+- G1 Error messages and reports of the app's own commands go to standard error, so they never mix with a dump on standard output. Enforced: `src/Command/ErrorOutputTrait.php` `writeError`, `writeReport`.
