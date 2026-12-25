@@ -101,6 +101,12 @@ class DatabaseExporter {
    *   the rules. A file is created or replaced only by a complete dump.
    * @param string|null $preset
    *   The name of the preset that the rules are merged into.
+   * @param list<string> $structure_tables
+   *   Names or patterns of tables to write without their data, in addition to
+   *   the ones in the rules.
+   * @param list<string> $excluded_tables
+   *   Names or patterns of tables to leave out, in addition to the ones in the
+   *   rules.
    *
    * @return \DrevOps\Sanitizer\Report\Report
    *   The tables without data, and the tables and columns with rules.
@@ -112,7 +118,7 @@ class DatabaseExporter {
    *   When the connection or the export fails. Standard output can have an
    *   incomplete dump.
    */
-  public function export(array $rules, string $directory, array $connection, string $output, ?string $preset = NULL): Report {
+  public function export(array $rules, string $directory, array $connection, string $output, ?string $preset = NULL, array $structure_tables = [], array $excluded_tables = []): Report {
     $kernel = new AppKernel();
     // Sets an error handler that turns PHP warnings into exceptions, so a
     // failed write stops the export.
@@ -120,7 +126,7 @@ class DatabaseExporter {
 
     try {
       $container = $kernel->getContainer();
-      $config = $this->createConfig($container, $rules, $directory, $connection, $preset);
+      $config = $this->createConfig($container, $rules, $directory, $connection, $preset, $structure_tables, $excluded_tables);
 
       // This sets the adapter for all instances. gdpr-dump creates its own one.
       (new Mysqldump('mysql:host=localhost;dbname=any'))->addTypeAdapter(TypeAdapter::class);
@@ -150,8 +156,12 @@ class DatabaseExporter {
    *   Values that replace the ones in the "database" section of the rules.
    * @param string|null $preset
    *   The name of the preset that the rules are merged into.
+   * @param list<string> $structure_tables
+   *   Names or patterns of tables to write without their data.
+   * @param list<string> $excluded_tables
+   *   Names or patterns of tables to leave out.
    */
-  protected function createConfig(ContainerInterface $container, array $rules, string $directory, array $connection, ?string $preset): Config {
+  protected function createConfig(ContainerInterface $container, array $rules, string $directory, array $connection, ?string $preset, array $structure_tables, array $excluded_tables): Config {
     $preset_rules = $preset === NULL ? [] : $this->loadPreset($preset);
     $config = new Config($preset_rules);
 
@@ -191,6 +201,10 @@ class DatabaseExporter {
         throw $exception;
       }
 
+      // The compiler merges the "if_version" rules, which could replace these.
+      $this->addStructureTables($config, $structure_tables);
+      $this->overrideSection($config, 'tables_blacklist', static fn(array $section): array => array_merge(array_values($section), $excluded_tables));
+
       $this->validate($config);
       $this->completeConnection($config, $directory);
     }
@@ -202,6 +216,30 @@ class DatabaseExporter {
     }
 
     return $config;
+  }
+
+  /**
+   * Add tables that are written without their data to the rules.
+   *
+   * @param \Smile\GdprDump\Config\Config $config
+   *   The configuration.
+   * @param list<string> $patterns
+   *   Names or patterns of the tables.
+   */
+  protected function addStructureTables(Config $config, array $patterns): void {
+    $this->overrideSection($config, 'tables', static function (array $section) use ($patterns): array {
+      $rules = [];
+
+      foreach ($patterns as $pattern) {
+        $rule = $section[$pattern] ?? [];
+        // A rule that isn't a map stays unchanged, for the schema to refuse.
+        $rules[$pattern] = is_array($rule) ? ['truncate' => TRUE] + $rule : $rule;
+      }
+
+      // For each setting of a table, gdpr-dump uses the first pattern that has
+      // it. After a pattern with "truncate: false", these would have no effect.
+      return $rules + $section;
+    });
   }
 
   /**
@@ -375,13 +413,14 @@ class DatabaseExporter {
    * Check that every rule for a column is used.
    *
    * When several patterns match a table, gdpr-dump uses only the converters of
-   * the first one. The columns of the others would keep their real values.
+   * the first one. The columns of the others would keep their real values. A
+   * table without data has no values to keep.
    */
   protected function checkOverlappingPatterns(Config $config, Config $resolved_config): void {
     /** @var array<string, array{converters?: array<string, array{disabled?: bool}>}> $rules */
     $rules = (array) $config->get('tables');
-    /** @var array<string, array{converters?: array<string, mixed>}> $tables */
-    $tables = (array) $resolved_config->get('tables');
+    /** @var array<string, array{converters?: array<string, mixed>, truncate?: bool}> $tables */
+    $tables = array_filter((array) $resolved_config->get('tables'), static fn(array $rule): bool => !($rule['truncate'] ?? FALSE));
 
     foreach ($rules as $pattern => $rule) {
       $converters = array_filter($rule['converters'] ?? [], static fn(array $converter): bool => !($converter['disabled'] ?? FALSE));

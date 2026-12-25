@@ -34,6 +34,8 @@ final class ExportDbCommandTest extends FunctionalTestCase {
     'SANITIZER_DB_USER',
     'SANITIZER_DB_PASSWORD',
     'SANITIZER_DB_DATABASE',
+    'SANITIZER_DB_STRUCTURE_TABLES',
+    'SANITIZER_DB_EXCLUDE_TABLES',
   ];
 
   protected function setUp(): void {
@@ -64,6 +66,12 @@ final class ExportDbCommandTest extends FunctionalTestCase {
     yield 'URL as the file' => ['{}', ['file' => 'php://stdout'], 'The dump file "php://stdout" is a URL, not a path.'];
     yield 'empty host' => ['{}', ['--host' => ''], 'The "--host" option is empty.'];
     yield 'empty database' => ['{}', ['--database' => ''], 'The "--database" option is empty.'];
+    yield 'empty structure tables' => ['{}', ['--structure-tables' => ''], 'The "--structure-tables" option is empty.'];
+    yield 'empty excluded tables' => ['{}', ['--exclude-tables' => ''], 'The "--exclude-tables" option is empty.'];
+    yield 'empty name in structure tables' => ['{}', ['--structure-tables' => 'log,,cache'], 'The "--structure-tables" option has an empty table name.'];
+    yield 'empty name in excluded tables' => ['{}', ['--exclude-tables' => 'log, '], 'The "--exclude-tables" option has an empty table name.'];
+    yield 'rule that is not a map with structure tables' => ['{tables: {log: text}}', ['--structure-tables' => 'log'], $schema_error . "[tables] Object value found, but an array is required\n  - [tables.log] String value found, but an object is required\n  - [tables] Failed to match exactly one schema"];
+    yield 'text as the excluded tables of the profile' => ['{tables_blacklist: text}', ['--exclude-tables' => 'log'], $schema_error . '[tables_blacklist] String value found, but an array is required'];
     yield 'text as a port' => ['{}', ['--port' => 'abc'], 'The database port "abc" is not a number from 1 to 65535.'];
     yield 'port out of range' => ['{}', ['--port' => '65536'], 'The database port "65536" is not a number from 1 to 65535.'];
     yield 'unknown key' => ['{other: 1}', [], $schema_error . 'The property other is not defined and the definition does not allow additional properties'];

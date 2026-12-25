@@ -269,6 +269,63 @@ final class ExportDbCommandDatabaseTest extends DatabaseTestCase {
     $this->assertProcessSuccessful();
   }
 
+  #[DataProvider('dataProviderTableOptions')]
+  public function testTableOptions(string $rules, array $arguments, array $variables, array $expected): void {
+    $this->databaseExecute($this->databaseSource, <<<'SQL'
+      DROP VIEW customer_name, customer_id;
+      CREATE TABLE log_archive (id INT PRIMARY KEY, message VARCHAR(255));
+      INSERT INTO log_archive VALUES (1, 'real-secret-archive');
+      CREATE TABLE cache (id INT PRIMARY KEY);
+      INSERT INTO cache VALUES (1);
+      SQL);
+
+    $this->runExport($rules, $arguments, $variables);
+
+    $this->assertProcessSuccessful();
+    $this->assertSame('', $this->processGet()->getErrorOutput());
+    $this->databaseExecute($this->databaseTarget, $this->processGet()->getOutput());
+
+    $counts = [];
+
+    foreach ($this->databaseFetch($this->databaseTarget, 'SHOW TABLES') as $row) {
+      $table = (string) current($row);
+      $counts[$table] = count($this->databaseFetch($this->databaseTarget, sprintf('SELECT * FROM `%s`', $table)));
+    }
+
+    ksort($counts);
+    ksort($expected);
+    $this->assertSame($expected, $counts);
+  }
+
+  public static function dataProviderTableOptions(): \Iterator {
+    $all = ['cache' => 1, 'customer' => 2, 'log' => 1, 'log_archive' => 1];
+    $no_log = ['cache' => 1, 'customer' => 2, 'log_archive' => 1];
+
+    yield 'neither' => ['{}', [], [], $all];
+
+    yield 'structure, exact name' => ['{}', ['--structure-tables=log'], [], ['log' => 0] + $all];
+    yield 'structure, wildcard' => ['{}', ['--structure-tables=log*'], [], ['log' => 0, 'log_archive' => 0] + $all];
+    yield 'structure, list with spaces' => ['{}', ['--structure-tables=cache, log_*'], [], ['cache' => 0, 'log_archive' => 0] + $all];
+    yield 'structure, variable' => ['{}', [], ['SANITIZER_DB_STRUCTURE_TABLES' => 'log'], ['log' => 0] + $all];
+    yield 'structure, option wins over the variable' => ['{}', ['--structure-tables=cache'], ['SANITIZER_DB_STRUCTURE_TABLES' => 'log'], ['cache' => 0] + $all];
+    yield 'structure, missing table' => ['{}', ['--structure-tables=missing'], [], $all];
+    yield 'structure, added to the profile' => ['tables: {cache: {truncate: true}}', ['--structure-tables=log'], [], ['cache' => 0, 'log' => 0] + $all];
+    yield 'structure, table with rules' => ['tables: {customer: {where: "id = 1", converters: {email: {converter: randomizeEmail}}}}', ['--structure-tables=customer'], [], ['customer' => 0] + $all];
+    yield 'structure, wildcard over a table with rules' => ['tables: {customer: {converters: {email: {converter: randomizeEmail}}}}', ['--structure-tables=cust*'], [], ['customer' => 0] + $all];
+    yield 'structure, wins over an earlier pattern' => ['tables: {"lo*": {truncate: false}, log: {limit: 1}}', ['--structure-tables=log'], [], ['log' => 0] + $all];
+    yield 'structure, wins over a version rule' => ["version: '2.0'\nif_version: {'>=1.0': {tables: {log: {truncate: false}}}}", ['--structure-tables=log'], [], ['log' => 0] + $all];
+    yield 'structure, pattern of the profile after another one' => ['tables: {customer: {converters: {email: {converter: setNull}, name: {converter: setNull}}}, "cust*": {converters: {email: {converter: setNull}}}}', ['--structure-tables=cust*'], [], ['customer' => 0] + $all];
+
+    yield 'excluded, exact name' => ['{}', ['--exclude-tables=log'], [], $no_log];
+    yield 'excluded, wildcard' => ['{}', ['--exclude-tables=log*'], [], ['cache' => 1, 'customer' => 2]];
+    yield 'excluded, variable' => ['{}', [], ['SANITIZER_DB_EXCLUDE_TABLES' => 'log'], $no_log];
+    yield 'excluded, missing table' => ['{}', ['--exclude-tables=missing'], [], $all];
+    yield 'excluded, added to the profile' => ['tables_blacklist: [cache]', ['--exclude-tables=log'], [], ['customer' => 2, 'log_archive' => 1]];
+    yield 'excluded, wins over the included tables of the profile' => ['tables_whitelist: [cache, log]', ['--exclude-tables=log'], [], ['cache' => 1]];
+
+    yield 'excluded wins over structure' => ['{}', ['--structure-tables=log*', '--exclude-tables=log'], [], ['log_archive' => 0] + $no_log];
+  }
+
   public function testSqlMode(): void {
     $note = "\\'); DROP TABLE log; -- ";
     $this->databaseExecute($this->databaseSource, 'UPDATE customer SET note = 0x' . bin2hex($note) . ' WHERE id = 1');
