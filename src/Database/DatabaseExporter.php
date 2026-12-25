@@ -222,6 +222,7 @@ class DatabaseExporter {
 
     try {
       $dumper->dump($resolved_config, TRUE);
+      $this->checkOverlappingPatterns($config, $resolved_config);
       $this->checkBinaryColumns($resolved_config);
     }
     catch (DatabaseException | \PDOException | \ErrorException $exception) {
@@ -232,6 +233,33 @@ class DatabaseExporter {
     }
     catch (\Throwable $exception) {
       throw new ConfigException($exception->getMessage(), 0, $exception);
+    }
+  }
+
+  /**
+   * Check that every rule for a column is used.
+   *
+   * When several patterns match a table, gdpr-dump uses only the converters of
+   * the first one. The columns of the others would keep their real values.
+   */
+  protected function checkOverlappingPatterns(Config $config, Config $resolved_config): void {
+    /** @var array<string, array{converters?: array<string, array{disabled?: bool}>}> $rules */
+    $rules = (array) $config->get('tables');
+    /** @var array<string, array{converters?: array<string, mixed>}> $tables */
+    $tables = (array) $resolved_config->get('tables');
+
+    foreach ($rules as $pattern => $rule) {
+      $converters = array_filter($rule['converters'] ?? [], static fn(array $converter): bool => !($converter['disabled'] ?? FALSE));
+
+      foreach ($tables as $table => $resolved_rule) {
+        $unused = array_diff_key($converters, $resolved_rule['converters'] ?? []);
+
+        // gdpr-dump matches the patterns with the same function.
+        // phpcs:ignore Drupal.Functions.DiscouragedFunctions.Discouraged
+        if ($unused !== [] && fnmatch((string) $pattern, (string) $table)) {
+          throw new ConfigException(sprintf('The rule for the column "%s.%s" under "%s" is not used, because an earlier table pattern matches the same table. Put all converters of the table under 1 name.', $table, array_key_first($unused), $pattern));
+        }
+      }
     }
   }
 

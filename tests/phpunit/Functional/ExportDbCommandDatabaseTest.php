@@ -135,6 +135,20 @@ final class ExportDbCommandDatabaseTest extends FunctionalTestCase {
     $this->assertFileDoesNotExist('ignored.sql');
   }
 
+  public function testOverlappingPatterns(): void {
+    $this->runExport('tables: {"custom*": {converters: {note: {converter: setNull}}}, customer: {converters: {email: {converter: randomizeEmail}}}}');
+
+    $this->assertSame(2, $this->processGet()->getExitCode());
+    $this->assertSame('', $this->processGet()->getOutput());
+    $this->assertSame('The rule for the column "customer.email" under "customer" is not used, because an earlier table pattern matches the same table. Put all converters of the table under 1 name.', trim($this->processGet()->getErrorOutput()));
+  }
+
+  public function testOverlappingPatternsWithSameColumn(): void {
+    $this->runExport('tables: {customer: {converters: {email: {converter: setNull}}}, "custom*": {converters: {email: {converter: randomizeEmail}}}}');
+
+    $this->assertProcessSuccessful();
+  }
+
   public function testSqlMode(): void {
     $note = "\\'); DROP TABLE log; -- ";
     $this->databaseExecute($this->databaseSource, 'UPDATE customer SET note = 0x' . bin2hex($note) . ' WHERE id = 1');
