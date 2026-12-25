@@ -40,7 +40,7 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
 
 - paths: `bin/**`, `src/**`, except `src/Dummy/**`
 - reached by: P3, P5
-- input: command-line arguments and options. `export db` reads the configuration file, the files that `extends` names, `%env()%` placeholders in the rules, the variables `SANITIZER_CONFIG`, `SANITIZER_PROFILE` and `SANITIZER_DB_*`, and the schema and content of the source database. The operator is responsible for the content of the configuration file (assumed)
+- input: command-line arguments and options. `export db` reads the configuration file, the files that `extends` names, `%env()%` placeholders in the rules, the variables `SANITIZER_CONFIG`, `SANITIZER_PROFILE` and `SANITIZER_DB_*`, the output of the project's own `vendor/bin/drush sql:conf` when no part of the connection is set, and the schema and content of the source database. The operator is responsible for the content of the configuration file (assumed)
 - invariants:
   - I1 Only 2 adjacent arguments that exactly spell a registered command name are joined, and the result goes only to Symfony Console's command lookup. Enforced: `src/Application.php` `joinCommandName`.
   - I2 A command that is not built reads no data, and exits with a non-zero code whenever it runs. Symfony Console answers `--help` and `--version` without running it. Enforced: `src/Command/UnbuiltCommand.php` `execute`.
@@ -50,7 +50,10 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
   - I16 A rule for a binary column is refused while `hex_blob` is on, except `setNull`. Enforced: `src/Database/DatabaseExporter.php` `checkBinaryColumns`.
   - I17 A profile with a preset is refused, because the preset rules are not built. Enforced: `src/Command/ExportDbCommand.php` `executeProfile`.
   - I18 Values are quoted under the same SQL mode that the dump sets when it is loaded, because P5 controls them and they run as part of the SQL of the dump. Enforced: `src/Database/DatabaseExporter.php` `SQL_MODE_COMMAND`.
-- sinks: SQL on the source database, SQL in the database where the dump is loaded, the dump file or standard output, `eval()` of gdpr-dump conditions from the configuration, and `unserialize()` of column values in the `serializedData` converter
+  - I19 Drush is run only from `vendor/bin` in the directory of the configuration file or in the current directory, never from a parent directory, and without a shell. Enforced: `src/Database/DrushConnection.php` `find`, `run`.
+  - I20 No message has any of Drush's output, because the password is in it. Enforced: `src/Database/DrushConnection.php` `createException`.
+  - I21 A connection from Drush is never mixed with values from the options, the variables or the configuration, so the site's password does not go to another server. Enforced: `src/Database/DatabaseExporter.php` `completeConnection`.
+- sinks: running the project's Drush, SQL on the source database, SQL in the database where the dump is loaded, the dump file or standard output, `eval()` of gdpr-dump conditions from the configuration, and `unserialize()` of column values in the `serializedData` converter
 
 ### S2 Build and release pipeline
 

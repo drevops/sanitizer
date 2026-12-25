@@ -35,6 +35,10 @@ with code 1.
 
 - It passes the configuration as an array. The credentials never go into a file
   or a command's arguments.
+- It asks `DrushConnection` for the connection only when no part of one is set.
+  It never mixes values of the 2 sources. `DrushConnection` runs the project's
+  `vendor/bin/drush sql:conf` as a separate process, and its messages never have
+  any of Drush's output, because the password is in it.
 - It runs gdpr-dump's dry run first. An error there is a `ConfigException` (exit
   code 2), unless the connection failed. An error after it is an
   `ExportException` (exit code 1).

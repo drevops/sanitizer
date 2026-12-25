@@ -591,7 +591,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
 <h2 id="s-database">6. Exporting a database</h2>
 <ol>
   <li>Read and check the configuration, and take the rules of the run's profile.</li>
-  <li>Find the connection: the options and variables, then <code>database</code> in <code>gdpr_dump</code>, or else Drupal's own, from <code>drush sql:conf</code>. That's right on Acquia, Lagoon and locally, where the credentials come from different places.</li>
+  <li>Find the connection: the options and variables, then <code>database</code> in <code>gdpr_dump</code>, or else Drupal's own, from <code>drush sql:conf</code>. That's right on Acquia, Lagoon and locally, where the credentials come from different places. Drush is asked only when no part of the connection is set, so the site's password never goes to another server.</li>
   <li>Give gdpr-dump the preset, the profile's <code>gdpr_dump</code> and the connection. They're passed in PHP, inside the same program, so the credentials are never on a command line or in a file.</li>
   <li>gdpr-dump checks them, reads the database and writes the dump to the file or to standard output. Its last line, <code>-- Dump completed</code>, shows that it's complete.</li>
 </ol>
@@ -656,7 +656,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
   </thead>
   <tbody>
     <tr><td><code>0</code></td><td>Complete</td></tr>
-    <tr><td><code>1</code></td><td>Failed: the connection, the disk, or gdpr-dump</td></tr>
+    <tr><td><code>1</code></td><td>Failed: Drush, the connection, the disk, or gdpr-dump</td></tr>
     <tr><td><code>2</code></td><td>An option is wrong, or gdpr-dump refused the configuration. Nothing was written</td></tr>
   </tbody>
 </table>

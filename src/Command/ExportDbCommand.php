@@ -42,7 +42,7 @@ class ExportDbCommand extends ProfileCommand {
 
     $this->setName('export db');
     $this->setDescription('Write a sanitized database dump');
-    $this->setHelp(sprintf('The connection comes from the options, then the variables, then "database" in the gdpr-dump configuration. The password has no option: set the "%s" variable.', static::PASSWORD_VARIABLE));
+    $this->setHelp(sprintf('The connection comes from the options, then the variables, then "database" in the gdpr-dump configuration. When none of them sets any part of it, it comes from the Drush of the project. The password has no option: set the "%s" variable.', static::PASSWORD_VARIABLE));
     $this->addArgument('file', InputArgument::OPTIONAL, 'The file to write. Default: standard output');
 
     $this->connectionOptions = [

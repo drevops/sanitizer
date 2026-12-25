@@ -111,6 +111,14 @@ Each connection value comes from the option, then the variable, then `database` 
 | `--database` | `SANITIZER_DB_DATABASE` | `name`            |
 | None         | `SANITIZER_DB_PASSWORD` | `password`        |
 
+For a Drupal site, you can leave out the whole connection. When no option, variable or key in the table is set, `export db` runs `drush sql:conf` to get the connection that Drupal uses, by host or by socket. It looks for `vendor/bin/drush` in the directory of `sanitizer.yml`, then in the current directory:
+
+```bash
+./sanitizer.phar export db dump.sql
+```
+
+If you set only a part of the connection, Drush isn't used, so the site's password never goes to another server. On a multisite, set `DRUSH_OPTIONS_URI` to choose the site.
+
 Sanitizer sets these values in the gdpr-dump `dump` settings. A value in `gdpr_dump` wins over them:
 
 | Setting                 | Value     |
@@ -131,7 +139,7 @@ The exit code shows the result:
 | Exit code | Meaning                                                                    |
 |-----------|----------------------------------------------------------------------------|
 | 0         | The dump is complete.                                                      |
-| 1         | The connection, the disk or the export failed.                             |
+| 1         | Drush, the connection, the disk or the export failed.                      |
 | 2         | The configuration or the value of an option is wrong. Nothing was written. |
 
 ## Build the PHAR

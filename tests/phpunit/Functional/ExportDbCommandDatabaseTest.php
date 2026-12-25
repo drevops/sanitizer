@@ -8,6 +8,7 @@ use AlexSkrypnyk\File\File;
 use DrevOps\Sanitizer\Command\ExportDbCommand;
 use DrevOps\Sanitizer\Database\DatabaseExporter;
 use DrevOps\Sanitizer\Tests\Traits\DatabaseTrait;
+use DrevOps\Sanitizer\Tests\Traits\DrushTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -21,6 +22,7 @@ use PHPUnit\Framework\Attributes\Group;
 final class ExportDbCommandDatabaseTest extends FunctionalTestCase {
 
   use DatabaseTrait;
+  use DrushTrait;
 
   protected function setUp(): void {
     parent::setUp();
@@ -122,6 +124,24 @@ final class ExportDbCommandDatabaseTest extends FunctionalTestCase {
     yield 'variables win over a missing placeholder' => ['{password: "%env(SANITIZER_TEST_MISSING)%"}', [], $variables];
     yield 'options win over variables' => [$wrong_section, $options, $wrong_variables];
     yield 'password from the configuration' => ['{password: "{password}"}', $options, []];
+  }
+
+  public function testDrushConnection(): void {
+    $this->drushCreate(self::$sut, [
+      'driver' => 'mysql',
+      'database' => $this->databaseSource,
+      'username' => $this->databaseUser,
+      'password' => $this->databasePassword,
+      'host' => $this->databaseHost,
+      'port' => $this->databasePort,
+    ]);
+
+    $this->runExport('{}', [], array_fill_keys(array_keys($this->getVariables()), ''));
+
+    $this->assertProcessSuccessful();
+    $this->assertSame('', $this->processGet()->getErrorOutput());
+    $this->assertDump($this->processGet()->getOutput());
+    $this->assertStringNotContainsString($this->databasePassword, $this->processGet()->getOutput());
   }
 
   public function testDumpSettings(): void {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DrevOps\Sanitizer\Database;
 
+use AlexSkrypnyk\File\File;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Exception as DatabaseException;
 use DrevOps\Sanitizer\Config\ConfigException;
@@ -41,6 +42,16 @@ class DatabaseExporter {
   protected const string SQL_MODE_COMMAND = "SET SESSION sql_mode='NO_AUTO_VALUE_ON_ZERO'";
 
   /**
+   * Tells how to set the connection.
+   */
+  protected const string CONNECTION_HELP = 'Set it with the "--host", "--port", "--user" and "--database" options, or the "SANITIZER_DB_HOST", "SANITIZER_DB_PORT", "SANITIZER_DB_USER" and "SANITIZER_DB_DATABASE" variables. Set the password with the "SANITIZER_DB_PASSWORD" variable.';
+
+  /**
+   * Keys of the "database" section that say where and how to connect.
+   */
+  protected const array CONNECTION_KEYS = ['host', 'name', 'password', 'port', 'unix_socket', 'user'];
+
+  /**
    * Column types that the "hex_blob" setting applies to.
    */
   protected const array BINARY_TYPES = [
@@ -61,6 +72,8 @@ class DatabaseExporter {
     'varbinary',
   ];
 
+  public function __construct(protected DrushConnection $drushConnection = new DrushConnection()) {}
+
   /**
    * Write a dump.
    *
@@ -68,13 +81,15 @@ class DatabaseExporter {
    *   The gdpr-dump configuration.
    * @param string $directory
    *   Absolute path to the directory where relative paths in "extends" start.
+   *   Drush is looked for in it, and then in the current directory.
    * @param array<string, string> $connection
    *   Values that replace the ones in the "database" section of the rules.
    * @param string $output
    *   The file or stream to write to. Replaces "dump.output" in the rules.
    *
    * @throws \DrevOps\Sanitizer\Config\ConfigException
-   *   When gdpr-dump refuses the configuration. Nothing is written.
+   *   When gdpr-dump refuses the configuration, or nothing gives a connection.
+   *   Nothing is written.
    * @throws \DrevOps\Sanitizer\Database\ExportException
    *   When the connection or the export fails. The output can be incomplete.
    */
@@ -123,7 +138,7 @@ class DatabaseExporter {
       $config->merge($rules);
 
       // The schema refuses an empty section with a message about its type. With
-      // a driver in it, the message is about the missing database name.
+      // a driver in it, the check of the connection finds what is missing.
       $this->overrideSection($config, 'database', static fn(array $section): array => $connection + $section ?: ['driver' => DatabaseInterface::DRIVER_MYSQL]);
       $this->overrideSection($config, 'dump', static function (array $section): array {
         unset($section['output']);
@@ -152,8 +167,9 @@ class DatabaseExporter {
       }
 
       $this->validate($config);
+      $this->completeConnection($config, $directory);
     }
-    catch (ConfigException $exception) {
+    catch (ConfigException | ExportException $exception) {
       throw $exception;
     }
     catch (\Throwable $exception) {
@@ -161,6 +177,32 @@ class DatabaseExporter {
     }
 
     return $config;
+  }
+
+  /**
+   * Get the connection from Drush when nothing else sets a part of it.
+   *
+   * Values from different sources are never mixed: the password of the site
+   * could go to another server.
+   */
+  protected function completeConnection(Config $config, string $directory): void {
+    /** @var array<string, mixed> $section */
+    $section = $config->get('database');
+    $is_set = array_intersect_key($section, array_flip(static::CONNECTION_KEYS)) !== [];
+
+    if (!$is_set) {
+      $connection = $this->drushConnection->find([$directory, File::cwd()]);
+
+      if ($connection === NULL) {
+        throw new ConfigException(sprintf('No database connection is set, and Drush is not in "%s/vendor/bin" or in the same place in the current directory. %s', $directory, static::CONNECTION_HELP));
+      }
+
+      // The compiler has already run, so "%env()%" in a password stays as text.
+      $config->set('database', $connection + $section);
+    }
+    elseif (!isset($section['name'])) {
+      throw new ConfigException('The database connection has no database name. ' . static::CONNECTION_HELP);
+    }
   }
 
   /**

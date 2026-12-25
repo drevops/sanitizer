@@ -9,6 +9,7 @@ use AlexSkrypnyk\PhpunitHelpers\Traits\EnvTrait;
 use DrevOps\Sanitizer\Application;
 use DrevOps\Sanitizer\Command\ExportDbCommand;
 use DrevOps\Sanitizer\Database\DatabaseExporter;
+use DrevOps\Sanitizer\Tests\Traits\DrushTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -22,6 +23,7 @@ use Symfony\Component\Console\Tester\ApplicationTester;
 #[Group('command')]
 final class ExportDbCommandTest extends FunctionalTestCase {
 
+  use DrushTrait;
   use EnvTrait;
 
   protected const array VARIABLES = [
@@ -63,7 +65,6 @@ final class ExportDbCommandTest extends FunctionalTestCase {
     yield 'empty database' => ['{}', ['--database' => ''], 'The "--database" option is empty.'];
     yield 'text as a port' => ['{}', ['--port' => 'abc'], 'The database port "abc" is not a number from 1 to 65535.'];
     yield 'port out of range' => ['{}', ['--port' => '65536'], 'The database port "65536" is not a number from 1 to 65535.'];
-    yield 'no database name' => ['{}', [], 'Missing database name.'];
     yield 'unknown key' => ['{other: 1}', [], $schema_error . 'The property other is not defined and the definition does not allow additional properties'];
     yield 'text as the dump section' => ['{dump: text}', [], $schema_error . '[dump] String value found, but an object is required'];
     yield 'empty database section' => ['{database: null}', [], $schema_error . '[database] NULL value found, but an object is required'];
@@ -71,6 +72,91 @@ final class ExportDbCommandTest extends FunctionalTestCase {
     yield 'invalid URL' => ['{database: {url: "mysql//user:secret@localhost/name"}}', [], 'The value "***" is not a valid database URL.'];
     yield 'number in extends' => ['{extends: [1]}', [], '"extends" in the gdpr-dump configuration must be a path or a list of paths.'];
     yield 'empty extends' => ['{extends: ""}', [], '"extends" in the gdpr-dump configuration must be a path or a list of paths.'];
+  }
+
+  #[DataProvider('dataProviderDrushPrecedence')]
+  public function testDrushPrecedence(string $rules, array $arguments, array $variables, bool $is_drush_used, string $expected_error, int $expected_code = 1): void {
+    $this->drushCreate(self::$sut, ['driver' => 'mysql', 'database' => 'site', 'username' => 'drush', 'password' => 'drush-secret', 'unix_socket' => self::$sut . '/drush.sock']);
+    self::envSetMultiple($variables);
+
+    $tester = $this->runExport($rules, $arguments);
+
+    $this->assertStringContainsString($expected_error, $tester->getErrorOutput());
+    $this->assertStringNotContainsString('drush-secret', $tester->getErrorOutput());
+    $this->assertSame('', $tester->getDisplay());
+    $this->assertSame($expected_code, $tester->getStatusCode());
+    $this->assertSame($is_drush_used, File::exists(self::$sut . '/drush.json'));
+  }
+
+  public static function dataProviderDrushPrecedence(): \Iterator {
+    // Only a connection to the socket gives this error, because the file of the
+    // socket doesn't exist.
+    $socket_error = 'No such file or directory';
+    $host_error = 'Connection refused';
+    $name_error = 'The database connection has no database name. Set it with the "--host",';
+
+    yield 'nothing is set' => ['{}', [], [], TRUE, $socket_error];
+    yield 'quiet' => ['{}', ['--quiet' => TRUE], [], TRUE, $socket_error];
+    yield 'empty variables' => ['{}', [], ['SANITIZER_DB_HOST' => '', 'SANITIZER_DB_DATABASE' => '', 'SANITIZER_DB_PASSWORD' => ''], TRUE, $socket_error];
+    yield 'only other settings in the configuration' => ['{database: {charset: utf8mb4, driver: pdo_mysql}}', [], [], TRUE, $socket_error];
+    yield 'options' => ['{}', ['--host' => '127.0.0.1', '--port' => '1', '--database' => 'site'], [], FALSE, $host_error];
+    yield 'variables' => ['{}', [], ['SANITIZER_DB_HOST' => '127.0.0.1', 'SANITIZER_DB_PORT' => '1', 'SANITIZER_DB_DATABASE' => 'site'], FALSE, $host_error];
+    yield 'configuration' => ['{database: {host: 127.0.0.1, port: 1, name: site}}', [], [], FALSE, $host_error];
+    yield 'URL in the configuration' => ['{database: {url: "mysql://user:secret@127.0.0.1:1/site"}}', [], [], FALSE, $host_error];
+    yield 'only a host option' => ['{}', ['--host' => '127.0.0.1'], [], FALSE, $name_error, 2];
+    yield 'only a password variable' => ['{}', [], ['SANITIZER_DB_PASSWORD' => 'secret'], FALSE, $name_error, 2];
+    yield 'only a user in the configuration' => ['{database: {user: reader}}', [], [], FALSE, $name_error, 2];
+    yield 'only a socket in the configuration' => ['{database: {unix_socket: /missing.sock}}', [], [], FALSE, $name_error, 2];
+    yield 'refused rules' => ['{other: 1}', [], [], FALSE, 'The property other is not defined', 2];
+  }
+
+  public function testDrushInExtendedConfiguration(): void {
+    $this->drushCreate(self::$sut, ['driver' => 'mysql', 'database' => 'site']);
+    File::dump(self::$sut . '/base.yml', 'database: {host: 127.0.0.1, port: 1, name: site}');
+
+    $tester = $this->runExport('{extends: base.yml}');
+
+    $this->assertStringContainsString('Connection refused', $tester->getErrorOutput());
+    $this->assertFileDoesNotExist(self::$sut . '/drush.json');
+  }
+
+  public function testDrushInCurrentDirectory(): void {
+    $this->drushCreate(self::$sut . '/project', ['driver' => 'mysql', 'database' => 'site', 'unix_socket' => '/missing.sock']);
+    $cwd = File::cwd();
+    chdir(self::$sut . '/project');
+
+    try {
+      $tester = $this->runExport('{}');
+    }
+    finally {
+      chdir($cwd);
+    }
+
+    $this->assertStringContainsString('No such file or directory', $tester->getErrorOutput());
+    $this->assertFileExists(self::$sut . '/project/drush.json');
+  }
+
+  public function testDrushFailure(): void {
+    $this->drushCreateScript(self::$sut, 'echo "drush-secret"; fwrite(STDERR, "drush-secret"); exit(1);');
+
+    $tester = $this->runExport('{}', ['-vvv' => TRUE]);
+
+    $this->assertStringContainsString('Drush failed with the exit code 1, so the database connection is unknown.', $tester->getErrorOutput());
+    $this->assertStringNotContainsString('drush-secret', $tester->getErrorOutput() . $tester->getDisplay());
+    $this->assertSame(1, $tester->getStatusCode());
+  }
+
+  public function testNoConnection(): void {
+    $tester = $this->runExport('{}');
+
+    $this->assertStringStartsWith('No database connection is set, and Drush is not in', $tester->getErrorOutput());
+
+    foreach (['--host', '--port', '--user', '--database', 'SANITIZER_DB_HOST', 'SANITIZER_DB_PORT', 'SANITIZER_DB_USER', 'SANITIZER_DB_DATABASE', 'SANITIZER_DB_PASSWORD'] as $name) {
+      $this->assertStringContainsString('"' . $name . '"', $tester->getErrorOutput());
+    }
+
+    $this->assertSame('', $tester->getDisplay());
+    $this->assertSame(2, $tester->getStatusCode());
   }
 
   #[DataProvider('dataProviderExtends')]
