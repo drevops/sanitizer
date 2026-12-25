@@ -40,7 +40,7 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
 - input: command-line arguments and options
 - invariants:
   - I1 Only 2 adjacent arguments that exactly spell a registered command name are joined, and the result goes only to Symfony Console's command lookup. Enforced: `src/Application.php` `joinCommandName`.
-  - I2 A command that is not built reads no data and always exits with a non-zero code. Enforced: `src/Command/UnbuiltCommand.php` `execute`.
+  - I2 A command that is not built reads no data, and exits with a non-zero code whenever it runs. Symfony Console answers `--help` and `--version` without running it. Enforced: `src/Command/UnbuiltCommand.php` `execute`.
 - sinks: none until the commands are built
 
 ### S2 Build and release pipeline
@@ -62,7 +62,7 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
 - input: package versions and their code
 - invariants:
   - I7 `smile/gdpr-dump` is pinned to a full commit hash of the project's fork. Enforced: `composer.json` `require`.
-  - I8 Updates of runtime dependencies in `composer.json` are not merged automatically. Enforced: `renovate.json` `packageRules`.
+  - I8 Updates of runtime dependencies in `composer.json` are not merged automatically. Lock file maintenance is, and it can update packages that ship in the PHAR. Enforced: `renovate.json` `packageRules`.
 - sinks: code that ships in the PHAR
 
 ## Global invariants
