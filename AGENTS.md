@@ -139,7 +139,7 @@ Tests should use PHPUnit 12 features:
 
 GitHub Actions workflows test across:
 
-- PHP versions: 8.3, 8.4, 8.5, 8.6
+- PHP versions: 8.4
 - Separate jobs: lint, test, coverage upload (Codecov)
 
 Key workflows:

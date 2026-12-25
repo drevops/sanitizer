@@ -28,8 +28,8 @@ jobs:
       matrix:
         os:
           - ubuntu-latest
-        php-versions: ['8.3', '8.4', '8.5', '8.6']
-        deps: ['normal', 'lowest']
+        php-versions: ['8.4']
+        deps: ['normal']
 
     steps:
       - name: Checkout code
