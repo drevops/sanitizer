@@ -120,6 +120,8 @@ Sanitizer sets these values in the gdpr-dump `dump` settings. A value in `gdpr_d
 | `single_transaction`    | `true`    |
 | `skip_definer`          | `true`    |
 
+`export db` refuses a profile that has a `preset`, because the preset rules aren't built yet.
+
 A rule for a binary column, such as a `BLOB`, works only with `hex_blob: false`. The `setNull` converter works with both values.
 
 The exit code shows the result:

@@ -117,11 +117,19 @@ final class ExportDbCommandTest extends FunctionalTestCase {
     restore_error_handler();
   }
 
+  public function testPreset(): void {
+    $tester = $this->runExport('{}', ['file' => self::$sut . '/dump.sql'], 'preset: drupal');
+
+    $this->assertSame('The preset "drupal" of the profile "site" is not built yet, so "export db" cannot use it.', trim($tester->getErrorOutput()));
+    $this->assertSame(2, $tester->getStatusCode());
+    $this->assertFileDoesNotExist(self::$sut . '/dump.sql');
+  }
+
   /**
    * Run the command with a configuration file that has 1 profile.
    */
-  protected function runExport(string $rules, array $arguments = []): ApplicationTester {
-    File::dump(self::$sut . '/sanitizer.yml', sprintf('{sanitizer: {profile: site}, profiles: {site: {db: {gdpr_dump: %s}}}}', $rules));
+  protected function runExport(string $rules, array $arguments = [], string $preset = ''): ApplicationTester {
+    File::dump(self::$sut . '/sanitizer.yml', sprintf('{sanitizer: {profile: site}, profiles: {site: {%s db: {gdpr_dump: %s}}}}', $preset === '' ? '' : $preset . ',', $rules));
 
     $application = new Application('1.2.3');
     $application->setAutoExit(FALSE);
