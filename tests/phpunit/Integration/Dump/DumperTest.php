@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace DrevOps\Sanitizer\Tests\Functional\Dump;
+namespace DrevOps\Sanitizer\Tests\Integration\Dump;
 
 use AlexSkrypnyk\File\File;
 use DrevOps\Sanitizer\Database\Dump\Column;
@@ -18,17 +18,17 @@ use DrevOps\Sanitizer\Database\Dump\Trigger;
 use DrevOps\Sanitizer\Database\Dump\View;
 use DrevOps\Sanitizer\Database\DumpTarget;
 use DrevOps\Sanitizer\Database\ExportException;
-use DrevOps\Sanitizer\Tests\Functional\FunctionalTestCase;
+use DrevOps\Sanitizer\Tests\Integration\IntegrationTestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
- * Functional test for writing a dump to a file, without a server.
+ * Integration test for writing a dump to a file, without a server.
  */
 #[CoversClass(Dumper::class)]
 #[CoversClass(RowReader::class)]
 #[CoversClass(Connection::class)]
-final class DumperTest extends FunctionalTestCase {
+final class DumperTest extends IntegrationTestCase {
 
   public function testOrder(): void {
     $file = self::$sut . '/dump.sql';
