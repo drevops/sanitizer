@@ -93,13 +93,17 @@ To export a database:
    ./sanitizer.phar export db --host=127.0.0.1 --user=reader --database=site dump.sql
    ```
 
-4. Confirm that the exit code is 0 and that the last line of `dump.sql` starts with `-- Dump completed`. Delete the file after a failed run, because it can be incomplete.
+4. Confirm that the exit code is 0. `dump.sql` then has a complete dump that only its owner can read.
+
+Sanitizer writes the dump to a temporary file in the same directory and renames it when the dump is complete. A failed or interrupted run removes the temporary file and leaves an existing `dump.sql` unchanged. If PHP can't start `sh`, an interrupted run leaves the temporary file, named `.sanitizer-*.tmp`.
 
 Without a filename, the dump goes to standard output:
 
 ```bash
 ./sanitizer.phar export db | gzip > dump.sql.gz
 ```
+
+A failed run can leave an incomplete dump there. Before you use it, check the exit code of `export db`. In Bash, run `set -o pipefail` first, so the pipeline returns that code.
 
 Each connection value comes from the option, then the variable, then `database` in `gdpr_dump`:
 
@@ -141,6 +145,7 @@ The exit code shows the result:
 | 0         | The dump is complete.                                                      |
 | 1         | Drush, the connection, the disk or the export failed.                      |
 | 2         | The configuration or the value of an option is wrong. Nothing was written. |
+| Over 128  | A signal stopped the run, such as 130 for <kbd>Ctrl-C</kbd>.               |
 
 ## Build the PHAR
 

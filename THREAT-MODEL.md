@@ -55,7 +55,8 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
   - I20 No message has any of Drush's output, because the password is in it. Enforced: `src/Database/DrushConnection.php` `createException`.
   - I21 A connection from Drush is never mixed with values from the options, the variables or the configuration, so the site's password does not go to another server. Enforced: `src/Database/DatabaseExporter.php` `completeConnection`.
   - I22 The TLS options of a connection from Drush are passed on, so the export is not less protected than the site. Enforced: `src/Database/DrushConnection.php` `parse`, and `src/Database/DatabaseExporter.php` `completeConnection`.
-- sinks: running the project's Drush, SQL on the source database, SQL in the database where the dump is loaded, the dump file or standard output, `eval()` of gdpr-dump conditions from the configuration, and `unserialize()` of column values in the `serializedData` converter
+  - I23 A file gets its name only when its dump is complete. Until then, the dump is in a file with mode 0600 and a random name, created without following links. Every incomplete write ends the run with a non-zero code. Enforced: `src/Database/DumpTarget.php` `createTemporary`, `commit`, and `src/Database/DumpStream.php` `stream_write`.
+- sinks: running the project's Drush, SQL on the source database, SQL in the database where the dump is loaded, the dump file or standard output, `eval()` of gdpr-dump conditions from the configuration, `unserialize()` of column values in the `serializedData` converter, and `sh`, which runs a fixed cleanup script with the path of the temporary file as an argument and only `PATH` in its environment
 
 ### S2 Build and release pipeline
 

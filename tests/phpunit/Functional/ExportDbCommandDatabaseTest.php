@@ -13,6 +13,7 @@ use Pdo\Mysql;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use Symfony\Component\Process\Process;
 
 /**
  * Functional test for the "export db" command with a real database.
@@ -24,6 +25,11 @@ final class ExportDbCommandDatabaseTest extends FunctionalTestCase {
 
   use DatabaseTrait;
   use DrushTrait;
+
+  /**
+   * The process group of an export that was started in the background.
+   */
+  protected string $exportGroup = '';
 
   protected function setUp(): void {
     parent::setUp();
@@ -218,12 +224,13 @@ final class ExportDbCommandDatabaseTest extends FunctionalTestCase {
 
   #[DataProvider('dataProviderRefusedConfiguration')]
   public function testRefusedConfiguration(string $rules, string $expected_error): void {
-    $this->runExport($rules, [self::$sut . '/dump.sql']);
+    $file = $this->createExistingDump();
+    $this->runExport($rules, [$file]);
 
     $this->assertSame(2, $this->processGet()->getExitCode());
     $this->assertSame('', $this->processGet()->getOutput());
     $this->assertSame($expected_error, trim($this->processGet()->getErrorOutput()));
-    $this->assertFileDoesNotExist(self::$sut . '/dump.sql');
+    $this->assertExistingDump($file);
   }
 
   public static function dataProviderRefusedConfiguration(): \Iterator {
@@ -249,19 +256,232 @@ final class ExportDbCommandDatabaseTest extends FunctionalTestCase {
   public static function dataProviderFailure(): \Iterator {
     yield 'wrong password' => ['{}', [], ['SANITIZER_DB_PASSWORD' => 'wrong-password'], 'Access denied for user'];
     yield 'unknown database' => ['{}', ['--database=sanitizer_missing'], [], 'sanitizer_missing'];
-    yield 'missing directory' => ['{}', ['missing-directory/dump.sql'], [], 'missing-directory/dump.sql'];
+    yield 'missing directory' => ['{}', ['missing-directory/dump.sql'], [], 'Cannot write "missing-directory/dump.sql": No such file or directory.'];
     yield 'value that a converter cannot read' => ['tables: {customer: {converters: {name: {converter: anonymizeDate}}}}', [], [], '[customer.name] Failed to convert the value "***" to a date.'];
   }
 
-  public function testFullDisk(): void {
+  #[DataProvider('dataProviderFullDisk')]
+  public function testFullDisk(string $compression): void {
     if (!file_exists('/dev/full')) {
       $this->markTestSkipped('The system has no /dev/full device.');
     }
 
-    $this->runExport('{}', ['/dev/full']);
+    $this->runExport('dump: {compress: ' . $compression . '}', ['/dev/full']);
 
     $this->assertSame(1, $this->processGet()->getExitCode());
     $this->assertProcessErrorOutputContains('No space left on device');
+  }
+
+  #[DataProvider('dataProviderFullDiskWithFile')]
+  public function testFullDiskWithFile(string $compression): void {
+    $this->databaseExecute($this->databaseSource, "INSERT INTO log VALUES (2, '" . bin2hex(random_bytes(100)) . "')");
+    $this->databaseExecute($this->databaseSource, 'INSERT INTO log SELECT id + 2, SHA2(RAND(), 512) FROM log');
+    $this->databaseExecute($this->databaseSource, 'CREATE TABLE noise AS SELECT a.id, SHA2(RAND(), 512) AS value FROM log a, log b, log c, log d');
+    $file = $this->createExistingDump();
+    $this->writeConfig('dump: {compress: ' . $compression . '}');
+
+    // A limit on the size of a file fails a write the same way as a full disk.
+    $this->processRun('bash', ['-c', 'trap "" XFSZ; ulimit -f 4; exec "$@"', 'bash', './bin/sanitizer', 'export', 'db', '--config=' . self::$sut . '/sanitizer.yml', $file], [], $this->getVariables());
+
+    $this->assertSame(1, $this->processGet()->getExitCode());
+    $this->assertProcessErrorOutputContains('File too large');
+    $this->assertExistingDump($file);
+  }
+
+  public static function dataProviderFullDisk(): \Iterator {
+    yield 'no compression' => ['none'];
+    yield 'gzip' => ['gzip'];
+    yield 'bzip2' => ['bzip2'];
+  }
+
+  public static function dataProviderFullDiskWithFile(): \Iterator {
+    yield from self::dataProviderFullDisk();
+  }
+
+  #[DataProvider('dataProviderCompressedDump')]
+  public function testCompressedDump(string $compression, string $reader): void {
+    $this->runExport('dump: {compress: ' . $compression . '}', [self::$sut . '/dump']);
+    $this->assertProcessSuccessful();
+    $this->assertDump((string) file_get_contents($reader . self::$sut . '/dump'));
+  }
+
+  public static function dataProviderCompressedDump(): \Iterator {
+    yield 'gzip' => ['gzip', 'compress.zlib://'];
+    yield 'bzip2' => ['bzip2', 'compress.bzip2://'];
+  }
+
+  #[DataProvider('dataProviderLostConnection')]
+  public function testLostConnection(bool $has_file): void {
+    $file = $this->createExistingDump();
+    $process = $this->startBlockedExport($has_file ? [$file] : []);
+
+    try {
+      $this->killExportConnection();
+      $process->wait();
+    }
+    finally {
+      $process->stop(0);
+      $this->databaseAdmin->exec('UNLOCK TABLES');
+    }
+
+    $this->assertSame(1, $process->getExitCode());
+    $this->assertNotSame('', $process->getErrorOutput());
+    $this->assertStringNotContainsString($this->databasePassword, $process->getErrorOutput());
+    $this->assertStringNotContainsString('-- Dump completed', $process->getOutput());
+    $this->assertExistingDump($file);
+  }
+
+  public static function dataProviderLostConnection(): \Iterator {
+    yield 'file' => [TRUE];
+    yield 'standard output' => [FALSE];
+  }
+
+  public function testLostConnectionBetweenRows(): void {
+    $this->databaseExecute($this->databaseSource, "CREATE TABLE large (id INT PRIMARY KEY AUTO_INCREMENT, value LONGTEXT); INSERT INTO large (value) VALUES (REPEAT('a', 1000000))");
+
+    for ($i = 0; $i < 5; $i++) {
+      $this->databaseExecute($this->databaseSource, 'INSERT INTO large (value) SELECT value FROM large');
+    }
+
+    $this->writeConfig('{}');
+    $process = new Process(['./bin/sanitizer', 'export', 'db', '--config=' . self::$sut . '/sanitizer.yml'], self::$root, $this->getVariables());
+
+    try {
+      // Nobody reads the output yet, so the server waits in the middle of the
+      // rows of the large table.
+      $process->start();
+      $this->waitFor(fn(): bool => $this->findExportConnections("INFO LIKE '%FROM `large`%'") !== []);
+      $this->killExportConnection();
+      $process->wait();
+    }
+    finally {
+      $process->stop(0);
+    }
+
+    $this->assertSame(1, $process->getExitCode());
+    $this->assertStringNotContainsString('-- Dump completed', $process->getOutput());
+  }
+
+  #[DataProvider('dataProviderInterruption')]
+  public function testInterruption(int $signal, bool $has_file): void {
+    $file = $this->createExistingDump();
+    $process = $this->startBlockedExport($has_file ? [$file] : []);
+
+    try {
+      if ($has_file) {
+        $files = array_values(array_diff(scandir(dirname($file)) ?: [], ['.', '..', 'dump.sql']));
+        $this->assertCount(1, $files);
+        $this->assertSame(0600, fileperms(dirname($file) . '/' . $files[0]) & 0777);
+      }
+
+      // A terminal sends the signal to the whole process group.
+      $this->assertTrue(posix_kill(-(int) $this->exportGroup, $signal));
+      $process->wait();
+    }
+    finally {
+      $process->stop(0);
+      $this->databaseAdmin->exec('UNLOCK TABLES');
+    }
+
+    $this->assertSame(128 + $signal, $process->getExitCode());
+    $this->assertStringNotContainsString('-- Dump completed', $process->getOutput());
+    // The cleanup runs after the app has ended.
+    $this->waitFor(static fn(): bool => count(scandir(dirname($file)) ?: []) === 3);
+    $this->assertExistingDump($file);
+  }
+
+  public static function dataProviderInterruption(): \Iterator {
+    // The numbers are the same on Linux and macOS.
+    foreach (['SIGHUP' => 1, 'SIGINT' => 2, 'SIGTERM' => 15] as $name => $signal) {
+      yield $name . ', file' => [$signal, TRUE];
+      yield $name . ', standard output' => [$signal, FALSE];
+    }
+  }
+
+  public function testKilledApp(): void {
+    $file = $this->createExistingDump();
+    $process = $this->startBlockedExport([$file]);
+
+    try {
+      // The app leads the group, so this leaves the cleanup process running.
+      $this->assertTrue(posix_kill((int) $this->exportGroup, 9));
+      $process->wait();
+    }
+    finally {
+      $process->stop(0);
+      $this->databaseAdmin->exec('UNLOCK TABLES');
+    }
+
+    $this->assertSame(137, $process->getExitCode());
+    $this->waitFor(static fn(): bool => count(scandir(dirname($file)) ?: []) === 3);
+    $this->assertExistingDump($file);
+  }
+
+  /**
+   * Start an export that waits for a locked table, after it wrote another one.
+   */
+  protected function startBlockedExport(array $arguments): Process {
+    $this->writeConfig('{}');
+    $this->databaseAdmin->exec(sprintf('LOCK TABLES `%s`.log WRITE', $this->databaseSource));
+
+    // With job control, bash starts the app in its own process group.
+    $script = 'set -m; "$@" & echo "$!" >&2; wait "$!"';
+    $process = new Process(['bash', '-c', $script, 'bash', './bin/sanitizer', 'export', 'db', '--config=' . self::$sut . '/sanitizer.yml', ...$arguments], self::$root, $this->getVariables());
+    $process->start();
+    $this->waitFor(fn(): bool => $this->findExportConnections("STATE LIKE 'Waiting for table%'") !== []);
+    $this->exportGroup = trim($process->getErrorOutput());
+    $this->assertMatchesRegularExpression('/^\d+$/', $this->exportGroup);
+
+    return $process;
+  }
+
+  /**
+   * Get the server's IDs of the connections of the export.
+   */
+  protected function findExportConnections(string $condition): array {
+    $statement = $this->databaseAdmin->query(sprintf("SELECT ID AS id FROM INFORMATION_SCHEMA.PROCESSLIST WHERE USER = '%s' AND %s", $this->databaseUser, $condition));
+    $this->assertInstanceOf(\PDOStatement::class, $statement);
+
+    return array_column($statement->fetchAll(), 'id');
+  }
+
+  /**
+   * Close the connection of the export on the server.
+   */
+  protected function killExportConnection(): void {
+    foreach ($this->findExportConnections('1 = 1') as $id) {
+      $this->databaseAdmin->exec('KILL ' . $id);
+    }
+  }
+
+  /**
+   * Wait until a condition is met.
+   */
+  protected function waitFor(\Closure $condition): void {
+    $end = microtime(TRUE) + 20;
+
+    while (!$condition()) {
+      $this->assertLessThan($end, microtime(TRUE), 'The condition was not met in 20 seconds.');
+      usleep(20000);
+    }
+  }
+
+  /**
+   * Create a dump that a failed run must not change.
+   */
+  protected function createExistingDump(): string {
+    $file = self::$sut . '/dumps/dump.sql';
+    File::dump($file, 'existing');
+
+    return $file;
+  }
+
+  /**
+   * Assert that the existing dump is unchanged and alone in its directory.
+   */
+  protected function assertExistingDump(string $file): void {
+    $this->assertSame(['.', '..', 'dump.sql'], scandir(dirname($file)));
+    $this->assertSame('existing', File::read($file));
   }
 
   /**

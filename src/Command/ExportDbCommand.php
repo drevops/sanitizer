@@ -65,6 +65,10 @@ class ExportDbCommand extends ProfileCommand {
       throw new ConfigException('The path to the dump file is empty.');
     }
 
+    if ($input->getArgument('file') !== NULL && str_contains($file, '://')) {
+      throw new ConfigException(sprintf('The dump file "%s" is a URL, not a path.', $file));
+    }
+
     $rules = $profile->getGdprDump();
 
     // Without the rules of the preset, the dump would have real data.

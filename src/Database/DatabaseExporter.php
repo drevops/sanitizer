@@ -85,13 +85,15 @@ class DatabaseExporter {
    * @param array<string, string> $connection
    *   Values that replace the ones in the "database" section of the rules.
    * @param string $output
-   *   The file or stream to write to. Replaces "dump.output" in the rules.
+   *   Path to the file to write, or "php://stdout". Replaces "dump.output" in
+   *   the rules. A file is created or replaced only by a complete dump.
    *
    * @throws \DrevOps\Sanitizer\Config\ConfigException
    *   When gdpr-dump refuses the configuration, or nothing gives a connection.
    *   Nothing is written.
    * @throws \DrevOps\Sanitizer\Database\ExportException
-   *   When the connection or the export fails. The output can be incomplete.
+   *   When the connection or the export fails. Standard output can have an
+   *   incomplete dump.
    */
   public function export(array $rules, string $directory, array $connection, string $output): void {
     $kernel = new AppKernel();
@@ -102,7 +104,6 @@ class DatabaseExporter {
     try {
       $container = $kernel->getContainer();
       $config = $this->createConfig($container, $rules, $directory, $connection);
-      $config->set('dump', ['output' => $output] + (array) $config->get('dump'));
 
       // This sets the adapter for all instances. gdpr-dump creates its own one.
       (new Mysqldump('mysql:host=localhost;dbname=any'))->addTypeAdapter(TypeAdapter::class);
@@ -110,7 +111,7 @@ class DatabaseExporter {
       /** @var \Smile\GdprDump\Dumper\DumperInterface $dumper */
       $dumper = $container->get('dumper');
       $this->check($dumper, $config);
-      $this->dump($dumper, $config);
+      $this->dump($dumper, $config, new DumpTarget($output));
     }
     finally {
       restore_error_handler();
@@ -347,15 +348,25 @@ class DatabaseExporter {
   /**
    * Write the dump.
    */
-  protected function dump(DumperInterface $dumper, Config $config): void {
+  protected function dump(DumperInterface $dumper, Config $config, DumpTarget $target): void {
+    /** @var array{compress?: string} $settings */
+    $settings = (array) $config->get('dump');
+
     try {
+      // The library ignores failed writes when it compresses, so the target
+      // compresses the dump.
+      $config->set('dump', ['output' => $target->open($settings['compress'] ?? 'none'), 'compress' => 'none'] + $settings);
       $dumper->dump($config);
+      $target->commit();
     }
     catch (\Throwable $exception) {
       // The date converters quote the value that they can't read.
       $message = preg_replace('/(Failed to convert the value) ".*" (to a date\.)$/s', '$1 "***" $2', $exception->getMessage());
 
       throw new ExportException((string) $message, 0, $exception);
+    }
+    finally {
+      $target->close();
     }
   }
 
