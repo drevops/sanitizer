@@ -1,0 +1,32 @@
+{
+    "output": "dist/sanitizer.phar",
+    "compression": "GZ",
+    "finder": [
+        {
+            "in": "./",
+            "exclude": [
+                "dist",
+                "spec",
+                "tests",
+                "vendor/bin",
+                "vendor-bin"
+            ]
+        }
+    ],
+    "blacklist": [
+        ".editorconfig",
+        ".gitattributes",
+        ".github",
+        ".gitignore",
+        "CLAUDE.md",
+        "box.json",
+        "phpcs.xml",
+        "phpstan.neon",
+        "phpunit.xml",
+        "rector.php",
+        "renovate.json"
+    ],
+    "replacements": {
+        "sanitizer-version": "development"
+    }
+}
