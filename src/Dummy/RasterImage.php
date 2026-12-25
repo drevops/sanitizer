@@ -1,0 +1,138 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DrevOps\Sanitizer\Dummy;
+
+/**
+ * Creates a plain image with the width and height of an original image.
+ */
+class RasterImage {
+
+  /**
+   * Largest width or height to create in each format.
+   */
+  protected const array MAX_SIDES = [
+    'gif' => 65535,
+    'jpg' => 65500,
+    'png' => 65535,
+    'webp' => 16383,
+  ];
+
+  /**
+   * Most memory to use for an image, in bytes.
+   */
+  protected const int MAX_MEMORY = 128 * 1024 * 1024;
+
+  /**
+   * Memory to leave free for the encoder and its output, in bytes.
+   */
+  protected const int RESERVED_MEMORY = 8 * 1024 * 1024;
+
+  /**
+   * Most pixels to draw. A larger size makes even a tiny original slow.
+   */
+  protected const int MAX_PIXELS = 50000000;
+
+  /**
+   * Size of a memory page, in bytes.
+   */
+  protected const int PAGE_SIZE = 4096;
+
+  /**
+   * Memory used for each image row in addition to its pixels, in bytes.
+   */
+  protected const int ROW_OVERHEAD = 32;
+
+  /**
+   * Create a plain image.
+   *
+   * @param string $path
+   *   Path to the original image. Its real format can differ from $format.
+   * @param string $format
+   *   Format to create: "gif", "jpg", "png" or "webp".
+   *
+   * @return string|null
+   *   The image content, or NULL if PHP cannot create an image of this format,
+   *   or the original has no readable size or is too large.
+   */
+  public function create(string $path, string $format): ?string {
+    // Only the WebP encoder needs a true color image.
+    $is_true_color = $format === 'webp';
+
+    if (!function_exists($is_true_color ? 'imagecreatetruecolor' : 'imagecreate') || !function_exists($format === 'jpg' ? 'imagejpeg' : 'image' . $format)) {
+      return NULL;
+    }
+
+    [$width, $height] = $this->readSize($path);
+
+    if ($width < 1 || $height < 1 || max($width, $height) > self::MAX_SIDES[$format] || $width * $height > self::MAX_PIXELS) {
+      return NULL;
+    }
+
+    // A true color pixel takes 4 bytes, and the encoder makes its own copy.
+    $row_size = $width * ($is_true_color ? 8 : 1);
+    // PHP allocates each row separately, and can round it up by almost a page
+    // or, if it is smaller than a page, by less than its own size.
+    $required_memory = $height * ($row_size + min($row_size, self::PAGE_SIZE) + self::ROW_OVERHEAD);
+
+    if ($required_memory > $this->getAvailableMemory()) {
+      return NULL;
+    }
+
+    $image = $is_true_color ? imagecreatetruecolor($width, $height) : imagecreate($width, $height);
+
+    if ($image === FALSE) {
+      return NULL;
+    }
+
+    // The first allocated color fills a palette image.
+    $color = (int) imagecolorallocate($image, 204, 204, 204);
+
+    if ($is_true_color) {
+      imagefilledrectangle($image, 0, 0, $width - 1, $height - 1, $color);
+    }
+
+    ob_start();
+    $is_created = match ($format) {
+      'gif' => imagegif($image),
+      'jpg' => imagejpeg($image),
+      'png' => imagepng($image),
+      default => imagewebp($image),
+    };
+    $content = (string) ob_get_clean();
+
+    return $is_created && $content !== '' ? $content : NULL;
+  }
+
+  /**
+   * Read the width and height from the header of an image.
+   *
+   * @return array{int, int}
+   *   The width and height, or zeros if they cannot be read.
+   */
+  protected function readSize(string $path): array {
+    // Opening a named pipe blocks until something writes to it.
+    $header = is_file($path) ? (string) @file_get_contents($path, FALSE, NULL, 0, 12) : '';
+
+    // For content it does not recognize, getimagesize() falls back to formats
+    // that it can only read by loading the whole file into memory.
+    if (!preg_match('/^(?:\xFF\xD8\xFF|\x89PNG\r\n\x1A\n|GIF8|RIFF.{4}WEBP)/s', $header)) {
+      return [0, 0];
+    }
+
+    $size = @getimagesize($path);
+
+    return $size === FALSE ? [0, 0] : [$size[0], $size[1]];
+  }
+
+  /**
+   * Get the memory that an image can use, in bytes.
+   */
+  protected function getAvailableMemory(): int {
+    $limit = ini_parse_quantity(ini_get('memory_limit'));
+
+    return $limit > 0 ? min(self::MAX_MEMORY, $limit - memory_get_usage(TRUE) - self::RESERVED_MEMORY) : self::MAX_MEMORY;
+  }
+
+}

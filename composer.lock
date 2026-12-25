@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "79a93722edd652c1bc511f4b790b5b11",
+    "content-hash": "60c493d013eefe64068170758cd06e01",
     "packages": [
         {
             "name": "alexskrypnyk/file",
@@ -5269,7 +5269,8 @@
     "prefer-lowest": false,
     "platform": {
         "php": ">=8.4",
-        "ext-pdo_mysql": "*"
+        "ext-pdo_mysql": "*",
+        "ext-zlib": "*"
     },
     "platform-dev": {
         "composer": ">=2.11.0"

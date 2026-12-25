@@ -11,6 +11,7 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
 - P2 Dependency publisher: the maintainers of the Composer packages, GitHub Actions and container images that the project uses. Controls: the content of new versions. Trusted for: the pinned versions only.
 - P3 Operator: the person or job that runs the app. Controls: the command line and the environment. Trusted for: everything that their own system account can do (assumed).
 - P4 Maintainer: a person with write access to the repository. Controls: `main`, version tags and the release approval. Trusted for: releases.
+- P5 Site user: anyone who can upload a file to the operator's site. Controls: the name and content of the files that the app reads. Trusted for: nothing.
 
 ## Assets
 
@@ -35,7 +36,7 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
 
 ### S1 Command line
 
-- paths: `bin/**`, `src/**`
+- paths: `bin/**`, `src/**`, except `src/Dummy/**`
 - reached by: P3
 - input: command-line arguments and options. `src/Command/ProfileCommand.php` adds the configuration file and the variables `SANITIZER_CONFIG` and `SANITIZER_PROFILE`, but no registered command extends it yet. The operator is responsible for the content of the configuration file (assumed)
 - invariants:
@@ -66,6 +67,18 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
   - I7 `smile/gdpr-dump` is pinned to a full commit hash of the project's fork. Enforced: `composer.json` `require`.
   - I8 Updates of runtime dependencies in `composer.json` are not merged automatically. Lock file maintenance is, and it can update packages that ship in the PHAR. Enforced: `renovate.json` `packageRules`.
 - sinks: code that ships in the PHAR
+
+### S4 Dummy files
+
+- paths: `src/Dummy/**`, `resources/dummies/**`
+- reached by: P5
+- input: the path of an original file, and the header of an original image. No command calls the generator yet.
+- invariants:
+  - I11 A dummy holds nothing from the original except the width and height of an image. Enforced: `src/Dummy/SvgImage.php` `parseSize`, `src/Dummy/RasterImage.php` `create`.
+  - I12 The declared size of an image is checked against a pixel limit and the available memory before the image is created. Enforced: `src/Dummy/RasterImage.php` `create`.
+  - I13 `getimagesize()` reads only a file with the signature of a PNG, JPEG, GIF or WebP image, and only the first 64 KB of an SVG drawing are read. Enforced: `src/Dummy/RasterImage.php` `readSize`, `src/Dummy/SvgImage.php` `readSize`.
+  - I14 A file extension selects a template only inside `resources/dummies`. Enforced: `src/Dummy/DummyGenerator.php` `getExtension`.
+- sinks: GD, `getimagesize()`, the zlib stream, the content of the sanitized copy
 
 ## Global invariants
 
