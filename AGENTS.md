@@ -321,11 +321,21 @@ Key workflows:
 - `.github/workflows/release-php.yml` - Runs on a pushed version tag: checks it, then attaches the asset, its checksum and its provenance attestation to the draft release before the release is published
   - Builds the PHAR to attach
 
-The `main` branch ruleset requires the `PHP 8.4, Deps normal, ubuntu-latest`,
-`Build PHAR` and `Security` checks by name. A renamed check never reports, so it
-blocks every merge. Keep those job names and the `test-php.yml` matrix values as
-they are. Put tests that need a service or several versions of one, such as
-MySQL and MariaDB, in a new job.
+The `main` branch ruleset requires these checks by name:
+
+- `PHP 8.4, Deps normal, ubuntu-latest`
+- `Build PHAR`
+- `Security`
+- `Dummy files without GD`
+- `Database tests, MySQL 9.7`
+- `Database tests, MariaDB 12.3`
+- `Drupal site tests, MySQL 8.4`
+- `Drupal site tests, MariaDB 11.8`
+
+A renamed or removed check never reports, so it blocks every merge. Before you
+change one of these job names or its `test-php.yml` matrix values, update the
+ruleset. Put tests that need a service or several versions of one, such as MySQL
+and MariaDB, in a new job.
 
 ## Dogfood
 

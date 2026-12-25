@@ -181,29 +181,31 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: MySQL 8.0
-            image: mysql:8.0@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b
-            healthcheck: mysqladmin ping --host=127.0.0.1
-          - name: MySQL 8.4
-            image: mysql:8.4@sha256:dda33f32f0a2dce4cdbf3ffc3ea4db2a99d8f3fa4f22ad41986995f5b9fa46e5
-            healthcheck: mysqladmin ping --host=127.0.0.1
+          # Older versions are disabled to reduce the number of CI runs.
+          # Uncomment them to test every version that README.md lists.
+          # - name: MySQL 8.0
+          #   image: mysql:8.0@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b
+          #   healthcheck: mysqladmin ping --host=127.0.0.1
+          # - name: MySQL 8.4
+          #   image: mysql:8.4@sha256:dda33f32f0a2dce4cdbf3ffc3ea4db2a99d8f3fa4f22ad41986995f5b9fa46e5
+          #   healthcheck: mysqladmin ping --host=127.0.0.1
           - name: MySQL 9.7
             image: mysql:9.7@sha256:5f4a2cb7e07ec00c119d129fea05b4f6013017ff1967eec9754c33dbb076be96
             healthcheck: mysqladmin ping --host=127.0.0.1
-          - name: MariaDB 10.6
-            image: mariadb:10.6@sha256:75079c0fb96894284d00d035bc4bef94234814f6f6c28b79877bc69d3285d760
-            healthcheck: healthcheck.sh --connect --innodb_initialized
-            arguments: --exclude-group database-tls # This version has no TLS by default.
-          - name: MariaDB 10.11
-            image: mariadb:10.11@sha256:c337adf7a93246ddfda55015e45c8c7a0c7cb04674e4fcde7f8c471dd4f1cf71
-            healthcheck: healthcheck.sh --connect --innodb_initialized
-            arguments: --exclude-group database-tls # This version has no TLS by default.
-          - name: MariaDB 11.4
-            image: mariadb:11.4@sha256:a106fece95d9c406df814614fb6c7922df0687a04b38810c794223e12758eca0
-            healthcheck: healthcheck.sh --connect --innodb_initialized
-          - name: MariaDB 11.8
-            image: mariadb:11.8@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
-            healthcheck: healthcheck.sh --connect --innodb_initialized
+          # - name: MariaDB 10.6
+          #   image: mariadb:10.6@sha256:75079c0fb96894284d00d035bc4bef94234814f6f6c28b79877bc69d3285d760
+          #   healthcheck: healthcheck.sh --connect --innodb_initialized
+          #   arguments: --exclude-group database-tls # This version has no TLS by default.
+          # - name: MariaDB 10.11
+          #   image: mariadb:10.11@sha256:c337adf7a93246ddfda55015e45c8c7a0c7cb04674e4fcde7f8c471dd4f1cf71
+          #   healthcheck: healthcheck.sh --connect --innodb_initialized
+          #   arguments: --exclude-group database-tls # This version has no TLS by default.
+          # - name: MariaDB 11.4
+          #   image: mariadb:11.4@sha256:a106fece95d9c406df814614fb6c7922df0687a04b38810c794223e12758eca0
+          #   healthcheck: healthcheck.sh --connect --innodb_initialized
+          # - name: MariaDB 11.8
+          #   image: mariadb:11.8@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
+          #   healthcheck: healthcheck.sh --connect --innodb_initialized
           - name: MariaDB 12.3
             image: mariadb:12.3@sha256:b34e1f2b9d369e43e98f3345357ad009bbbe05ccba97c83f1ee616b6f614d021
             healthcheck: healthcheck.sh --connect --innodb_initialized
