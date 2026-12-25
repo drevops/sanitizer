@@ -246,7 +246,8 @@ class DumpTarget {
     $null = ['file', '/dev/null', 'w'];
 
     try {
-      $process = proc_open(['sh', '-c', static::CLEANUP_SCRIPT, 'sh', $temporary], [['pipe', 'r'], $null, $null], $pipes);
+      // The environment of the app can have the database password.
+      $process = proc_open(['sh', '-c', static::CLEANUP_SCRIPT, 'sh', $temporary], [['pipe', 'r'], $null, $null], $pipes, NULL, ['PATH' => (string) getenv('PATH')]);
     }
     catch (\Throwable) {
       return;
