@@ -8,6 +8,7 @@ use AlexSkrypnyk\File\File;
 use DrevOps\Sanitizer\Database\DrushConnection;
 use DrevOps\Sanitizer\Database\ExportException;
 use DrevOps\Sanitizer\Tests\Traits\DrushTrait;
+use Pdo\Mysql;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -43,6 +44,11 @@ final class DrushConnectionTest extends FunctionalTestCase {
     yield 'empty values' => [$required + ['username' => '', 'password' => NULL, 'host' => 'db', 'port' => ''], ['name' => 'site', 'host' => 'db']];
     yield 'password "0"' => [$required + ['password' => '0'], ['name' => 'site', 'password' => '0']];
     yield 'special characters in the password' => [$required + ['password' => " %env(A)% 'é\"\\/;\n"], ['name' => 'site', 'password' => " %env(A)% 'é\"\\/;\n"]];
+    yield 'TLS options' => [
+      $required + ['pdo' => [Mysql::ATTR_FOUND_ROWS => TRUE, Mysql::ATTR_SSL_CA => '/ca.pem', Mysql::ATTR_SSL_VERIFY_SERVER_CERT => FALSE]],
+      ['name' => 'site', 'driver_options' => [Mysql::ATTR_SSL_CA => '/ca.pem', Mysql::ATTR_SSL_VERIFY_SERVER_CERT => FALSE]],
+    ];
+    yield 'empty PDO options' => [$required + ['pdo' => []], ['name' => 'site']];
     yield 'MariaDB driver' => [['driver' => 'mariadb'] + $required, ['name' => 'site']];
     yield 'MySQLi driver' => [['driver' => 'mysqli'] + $required, ['name' => 'site']];
   }
@@ -122,7 +128,7 @@ final class DrushConnectionTest extends FunctionalTestCase {
     };
 
     $this->expectException(ExportException::class);
-    $this->expectExceptionMessage('Drush did not finish');
+    $this->expectExceptionMessage('Drush did not start or did not finish');
     $drush->find([self::$sut]);
   }
 

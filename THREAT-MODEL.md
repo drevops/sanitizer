@@ -13,6 +13,7 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
 - P4 Maintainer: a person with write access to the repository. Controls: `main`, version tags and the release approval. Trusted for: releases.
 - P5 Site user: a person or site component that can upload a file to the operator's site or write data into its database. Controls: the name and content of the files that the app reads, and the content of columns. Trusted for: nothing.
 - P6 Dump recipient: a person who gets a finished dump. Controls: nothing. Trusted for: everything that the rules leave in the dump, but not the real values that a rule replaces (assumed).
+- P7 Network attacker: a party between the app and a remote database server. Controls: the traffic between them. Trusted for: nothing.
 
 ## Assets
 
@@ -39,7 +40,7 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
 ### S1 Command line
 
 - paths: `bin/**`, `src/**`, except `src/Dummy/**`
-- reached by: P3, P5
+- reached by: P3, P5, P7
 - input: command-line arguments and options. `export db` reads the configuration file, the files that `extends` names, `%env()%` placeholders in the rules, the variables `SANITIZER_CONFIG`, `SANITIZER_PROFILE` and `SANITIZER_DB_*`, the output of the project's own `vendor/bin/drush sql:conf` when no part of the connection is set, and the schema and content of the source database. The operator is responsible for the content of the configuration file (assumed)
 - invariants:
   - I1 Only 2 adjacent arguments that exactly spell a registered command name are joined, and the result goes only to Symfony Console's command lookup. Enforced: `src/Application.php` `joinCommandName`.
@@ -53,6 +54,7 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
   - I19 Drush is run only from `vendor/bin` in the directory of the configuration file or in the current directory, never from a parent directory, and without a shell. Enforced: `src/Database/DrushConnection.php` `find`, `run`.
   - I20 No message has any of Drush's output, because the password is in it. Enforced: `src/Database/DrushConnection.php` `createException`.
   - I21 A connection from Drush is never mixed with values from the options, the variables or the configuration, so the site's password does not go to another server. Enforced: `src/Database/DatabaseExporter.php` `completeConnection`.
+  - I22 The TLS options of a connection from Drush are passed on, so the export is not less protected than the site. Enforced: `src/Database/DrushConnection.php` `parse`, and `src/Database/DatabaseExporter.php` `completeConnection`.
 - sinks: running the project's Drush, SQL on the source database, SQL in the database where the dump is loaded, the dump file or standard output, `eval()` of gdpr-dump conditions from the configuration, and `unserialize()` of column values in the `serializedData` converter
 
 ### S2 Build and release pipeline

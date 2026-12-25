@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DrevOps\Sanitizer\Database;
 
 use AlexSkrypnyk\File\File;
+use Pdo\Mysql;
 use Symfony\Component\Process\Exception\ExceptionInterface as ProcessException;
 use Symfony\Component\Process\Process;
 
@@ -27,6 +28,18 @@ class DrushConnection {
   protected const array DRIVERS = ['mysql', 'mysqli', 'mariadb'];
 
   /**
+   * PDO options that encrypt the connection and verify the server.
+   */
+  protected const array TLS_OPTIONS = [
+    Mysql::ATTR_SSL_KEY,
+    Mysql::ATTR_SSL_CERT,
+    Mysql::ATTR_SSL_CA,
+    Mysql::ATTR_SSL_CAPATH,
+    Mysql::ATTR_SSL_CIPHER,
+    Mysql::ATTR_SSL_VERIFY_SERVER_CERT,
+  ];
+
+  /**
    * The number of seconds that Drush can run.
    */
   protected const int TIMEOUT = 60;
@@ -39,7 +52,7 @@ class DrushConnection {
    *   has Drush is used. Parent directories are not searched, because other
    *   users of the machine can have write access to them.
    *
-   * @return array<string, string>|null
+   * @return array<string, string|array<int, bool|int|string>>|null
    *   The connection, keyed by gdpr-dump names, or NULL when no directory has
    *   Drush.
    *
@@ -78,13 +91,13 @@ class DrushConnection {
       // Drush reads its current directory from this variable first.
       'PWD' => $directory,
     ];
-    $process = new Process($command, $directory, $variables, NULL, static::TIMEOUT);
 
     try {
+      $process = new Process($command, $directory, $variables, NULL, static::TIMEOUT);
       $process->run();
     }
     catch (ProcessException) {
-      throw $this->createException($directory, 'did not finish');
+      throw $this->createException($directory, 'did not start or did not finish');
     }
 
     if (!$process->isSuccessful()) {
@@ -97,7 +110,7 @@ class DrushConnection {
   /**
    * Convert the output of Drush to a connection.
    *
-   * @return array<string, string>
+   * @return array<string, string|array<int, bool|int|string>>
    *   The connection, keyed by gdpr-dump names.
    */
   protected function parse(string $output, string $directory): array {
@@ -108,6 +121,9 @@ class DrushConnection {
     if (!is_array($values)) {
       throw $this->createException($directory, 'did not return a connection');
     }
+
+    $pdo_options = is_array($values['pdo'] ?? NULL) ? $values['pdo'] : [];
+    $tls_options = array_filter(array_intersect_key($pdo_options, array_flip(static::TLS_OPTIONS)), static fn(mixed $value): bool => is_bool($value) || is_int($value) || is_string($value));
 
     // An empty value is the same as a missing one.
     $values = array_map(strval(...), array_filter($values, static fn(mixed $value): bool => is_int($value) || (is_string($value) && $value !== '')));
@@ -130,6 +146,10 @@ class DrushConnection {
       if (isset($values[$key])) {
         $connection[$name] = $values[$key];
       }
+    }
+
+    if ($tls_options !== []) {
+      $connection['driver_options'] = $tls_options;
     }
 
     return $connection;

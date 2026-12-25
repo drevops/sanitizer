@@ -197,6 +197,11 @@ class DatabaseExporter {
         throw new ConfigException(sprintf('No database connection is set, and Drush is not in "%s/vendor/bin" or in the same place in the current directory. %s', $directory, static::CONNECTION_HELP));
       }
 
+      // Each driver option in the configuration wins over the one of the site.
+      if (isset($connection['driver_options'])) {
+        $connection['driver_options'] = (array) ($section['driver_options'] ?? []) + (array) $connection['driver_options'];
+      }
+
       // The compiler has already run, so "%env()%" in a password stays as text.
       $config->set('database', $connection + $section);
     }

@@ -111,7 +111,7 @@ Each connection value comes from the option, then the variable, then `database` 
 | `--database` | `SANITIZER_DB_DATABASE` | `name`            |
 | None         | `SANITIZER_DB_PASSWORD` | `password`        |
 
-For a Drupal site, you can leave out the whole connection. When no option, variable or key in the table is set, `export db` runs `drush sql:conf` to get the connection that Drupal uses, by host or by socket. It looks for `vendor/bin/drush` in the directory of `sanitizer.yml`, then in the current directory:
+For a Drupal site, you can leave out the whole connection. When no option, variable or key in the table is set, `export db` runs `drush sql:conf` to get the connection that Drupal uses, by host or by socket, with its TLS options. It looks for `vendor/bin/drush` in the directory of `sanitizer.yml`, then in the current directory:
 
 ```bash
 ./sanitizer.phar export db dump.sql

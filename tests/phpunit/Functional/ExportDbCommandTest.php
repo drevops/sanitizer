@@ -146,6 +146,16 @@ final class ExportDbCommandTest extends FunctionalTestCase {
     $this->assertSame(1, $tester->getStatusCode());
   }
 
+  public function testDrushWithoutProcessFunctions(): void {
+    $this->drushCreate(self::$sut, ['driver' => 'mysql', 'database' => 'site']);
+    File::dump(self::$sut . '/sanitizer.yml', '{sanitizer: {profile: site}, profiles: {site: {db: {gdpr_dump: {}}}}}');
+
+    $this->processRun('php', ['-d', 'disable_functions=proc_open', 'bin/sanitizer', 'export', 'db', '--config=' . self::$sut . '/sanitizer.yml']);
+
+    $this->assertSame(1, $this->processGet()->getExitCode());
+    $this->assertProcessErrorOutputContains('Drush did not start or did not finish, so the database connection is unknown.');
+  }
+
   public function testNoConnection(): void {
     $tester = $this->runExport('{}');
 
