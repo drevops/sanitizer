@@ -199,7 +199,9 @@ The preset has these rules:
 | `comment_field_data`: `name`                | `User<uid>`, or `Anonymous` for user 0.                                 |
 | `comment_field_data`: `mail`                | `user+<uid>@localhost.localdomain`, or an empty value for user 0.       |
 | `comment_field_data`: `homepage`            | `http://example.com`                                                    |
+| `comment_entity_statistics`: `last_comment_name` | `Anonymous`                                                        |
 | `sessions`, `cache_*`, `flood`, `watchdog`  | The table without its rows.                                             |
+| `search_dataset`, `search_index`, `search_total` | The table without its rows. Drupal fills the index again on cron.  |
 
 `NULL` values stay `NULL`. A rule for a table that the site doesn't have is ignored, so the preset works without the comment module. A database without a `users_field_data` table is an error. To export a Drupal 7 site or a site with a table prefix, write all the rules in `gdpr_dump` and leave `preset` out.
 
@@ -232,6 +234,8 @@ The preset leaves this data unchanged. Add a rule to `gdpr_dump` for each item t
 - Page text, comment text and every other field with personal data
 - IP addresses of comment authors, in the `hostname` column of `comment_field_data`
 - API keys and other secrets in the `config` table
+- Email addresses in the `config` table, such as the ones that get notifications about updates. Drupal copies the address of the first user there
+- Search indexes of other modules, such as the `search_api_db_*` tables
 
 ### Check the rules
 
