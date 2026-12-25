@@ -3,7 +3,7 @@
 
 ## System
 
-Sanitizer is a PHP command-line app that makes a sanitized copy of a site's database and files. It ships as a PHAR attached to each GitHub release and runs inside a hosting environment, next to the real data. The person or job that runs it is its operator. The 4 commands `export db`, `export files`, `check db` and `check files` are registered but not built: they ignore their input and fail. `spec/spec-sanitizer.html` describes how they will work. The files in `tests/`, `spec/` and `.github/` do not ship in the PHAR.
+Sanitizer is a PHP command-line app that makes a sanitized copy of a site's database and files. It ships as a PHAR attached to each GitHub release and runs inside a hosting environment, next to the real data. The person or job that runs it is its operator. `export db` writes a sanitized database dump by running gdpr-dump in the same process. `export files`, `check db` and `check files` are registered but not built: they ignore their input and fail. `spec/spec-sanitizer.html` describes how they will work. The files in `tests/`, `spec/` and `.github/` do not ship in the PHAR.
 
 ## Principals
 
@@ -11,19 +11,21 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
 - P2 Dependency publisher: the maintainers of the Composer packages, GitHub Actions and container images that the project uses. Controls: the content of new versions. Trusted for: the pinned versions only.
 - P3 Operator: the person or job that runs the app. Controls: the command line and the environment. Trusted for: everything that their own system account can do (assumed).
 - P4 Maintainer: a person with write access to the repository. Controls: `main`, version tags and the release approval. Trusted for: releases.
-- P5 Site user: anyone who can upload a file to the operator's site. Controls: the name and content of the files that the app reads. Trusted for: nothing.
+- P5 Site user: a person or site component that can upload a file to the operator's site or write data into its database. Controls: the name and content of the files that the app reads, and the content of columns. Trusted for: nothing.
+- P6 Dump recipient: a person who gets a finished dump. Controls: nothing. Trusted for: everything that the rules leave in the dump, but not the real values that a rule replaces (assumed).
 
 ## Assets
 
 - A1 Release assets: a changed PHAR runs inside hosting environments that hold real personal data.
 - A2 Release signing key and the `release` environment: they let an attacker publish an asset that passes verification.
-- A3 Personal data and credentials of the operator's site: the built commands will read them.
+- A3 Personal data and credentials of the operator's site: `export db` reads them.
 
 ## Wanted
 
 - W1 A way for P1 or P2 to change what a release publishes, or to read the signing key. Where: S2. Why: a release runs next to real data (assumed).
 - W2 A dependency that can change without a change to `composer.json` or `composer.lock`. Where: S3. Why: the PHAR contains every dependency (assumed).
 - W3 An unbuilt command that reports success. Where: S1. Why: a caller could treat a missing copy as a sanitized one (assumed).
+- W4 A dump that has real values although the profile has a rule for them, from a run that exits with code 0. Where: S1. Why: P6 gets data that the operator believes is replaced (assumed).
 
 ## Not wanted
 
@@ -37,14 +39,18 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
 ### S1 Command line
 
 - paths: `bin/**`, `src/**`, except `src/Dummy/**`
-- reached by: P3
-- input: command-line arguments and options. `src/Command/ProfileCommand.php` adds the configuration file and the variables `SANITIZER_CONFIG` and `SANITIZER_PROFILE`, but no registered command extends it yet. The operator is responsible for the content of the configuration file (assumed)
+- reached by: P3, P5
+- input: command-line arguments and options. `export db` reads the configuration file, the files that `extends` names, `%env()%` placeholders in the rules, the variables `SANITIZER_CONFIG`, `SANITIZER_PROFILE` and `SANITIZER_DB_*`, and the schema and content of the source database. The operator is responsible for the content of the configuration file (assumed)
 - invariants:
   - I1 Only 2 adjacent arguments that exactly spell a registered command name are joined, and the result goes only to Symfony Console's command lookup. Enforced: `src/Application.php` `joinCommandName`.
   - I2 A command that is not built reads no data, and exits with a non-zero code whenever it runs. Symfony Console answers `--help` and `--version` without running it. Enforced: `src/Command/UnbuiltCommand.php` `execute`.
-  - I9 An error about the configuration never contains values from inside `gdpr_dump` and `map`, or the YAML parser's own message, because the file can hold a password. Enforced: `src/Config/ProfileLoader.php` `read`, `getMap`.
-  - I10 The content of `gdpr_dump` and `map` is not checked when a profile is loaded. The command that uses it checks it, including paths that start from the directory of the configuration file. Enforced: nowhere until the commands are built.
-- sinks: none until the commands are built
+  - I9 An error from loading a profile never contains values from inside `gdpr_dump` and `map`, or the YAML parser's own message, because the file can hold a password. gdpr-dump's own messages can quote a value from the rules, such as a query, but never the password or the database URL. Enforced: `src/Config/ProfileLoader.php` `read`, `getMap`, and `src/Database/DatabaseExporter.php` `hideDatabaseUrl`.
+  - I10 The content of `gdpr_dump` and `map` is not checked when a profile is loaded. The command that uses it checks it, including paths that start from the directory of the configuration file. A rule for a table that does not exist is ignored, so 1 profile works for sites with different modules. Enforced: `src/Database/DatabaseExporter.php` `validate`, `check`, `checkOverlappingPatterns`, `checkBinaryColumns` for `gdpr_dump`; nowhere for `map` until its commands are built.
+  - I15 A message from `export db` never contains a value from the database. Enforced: `src/Database/DatabaseExporter.php` `dump`, which hides the value that the date converters quote.
+  - I16 A rule for a binary column is refused while `hex_blob` is on, except `setNull`. Enforced: `src/Database/DatabaseExporter.php` `checkBinaryColumns`.
+  - I17 A profile with a preset is refused, because the preset rules are not built. Enforced: `src/Command/ExportDbCommand.php` `executeProfile`.
+  - I18 Values are quoted under the same SQL mode that the dump sets when it is loaded, because P5 controls them and they run as part of the SQL of the dump. Enforced: `src/Database/DatabaseExporter.php` `SQL_MODE_COMMAND`.
+- sinks: SQL on the source database, SQL in the database where the dump is loaded, the dump file or standard output, `eval()` of gdpr-dump conditions from the configuration, and `unserialize()` of column values in the `serializedData` converter
 
 ### S2 Build and release pipeline
 

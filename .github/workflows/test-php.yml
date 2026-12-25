@@ -165,7 +165,59 @@ jobs:
         run: php -r 'exit((int) extension_loaded("gd"));'
 
       - name: Run tests
-        run: ./vendor/bin/phpunit --no-coverage --exclude-group gd --fail-on-skipped --display-skipped
+        run: ./vendor/bin/phpunit --no-coverage --exclude-group gd --exclude-group database --fail-on-skipped --display-skipped
+
+  test-database:
+    name: Database tests, ${{ matrix.name }}
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: MySQL 8.4
+            image: mysql:8.4@sha256:dda33f32f0a2dce4cdbf3ffc3ea4db2a99d8f3fa4f22ad41986995f5b9fa46e5
+            healthcheck: mysqladmin ping --host=127.0.0.1
+          - name: MariaDB 11.4
+            image: mariadb:11.4@sha256:a106fece95d9c406df814614fb6c7922df0687a04b38810c794223e12758eca0
+            healthcheck: healthcheck.sh --connect --innodb_initialized
+
+    services:
+      database:
+        image: ${{ matrix.image }}
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306
+        options: >-
+          --health-cmd="${{ matrix.healthcheck }}"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: 8.4
+
+      - name: Install dependencies
+        run: composer install --no-scripts
+
+      - name: Run database tests
+        run: ./vendor/bin/phpunit --no-coverage --group database --fail-on-skipped
+        env:
+          SANITIZER_TEST_DB_HOST: 127.0.0.1
+          SANITIZER_TEST_DB_PORT: ${{ job.services.database.ports[3306] }}
+          SANITIZER_TEST_DB_PASSWORD: root
 
   build-php:
     name: Build PHAR

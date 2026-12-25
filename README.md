@@ -26,7 +26,7 @@
 
 ---
 
-Sanitizer is a command-line app that makes a sanitized copy of a site's database and files. Its commands aren't built yet. The [specification](spec/spec-sanitizer.html) describes how they'll work.
+Sanitizer is a command-line app that makes a sanitized copy of a site's database and files. `export db` is the first command that works. The [specification](spec/spec-sanitizer.html) describes the others.
 
 ## Installation
 
@@ -63,6 +63,76 @@ Sanitizer has 4 commands of its own. Until a command is built, it prints an erro
 | `export files` | Writes a sanitized copy of a files directory.   |
 | `check db`     | Checks the rules against the database.          |
 | `check files`  | Shows which files would be kept or replaced.    |
+
+### Export a database
+
+`export db` runs [gdpr-dump](https://github.com/Smile-SA/gdpr-dump) with the rules in `sanitizer.yml`. The database user needs only the `SELECT` and `SHOW VIEW` privileges.
+
+To export a database:
+
+1. Create `sanitizer.yml` in the current directory. Under `gdpr_dump`, write an ordinary gdpr-dump configuration:
+
+   ```yaml
+   sanitizer:
+     profile: site
+   profiles:
+     site:
+       db:
+         gdpr_dump:
+           tables:
+             customer:
+               converters:
+                 email:
+                   converter: randomizeEmail
+   ```
+
+2. Set the password in the `SANITIZER_DB_PASSWORD` variable. It has no option, because other users of the machine can see the options of a running command.
+3. Write the dump to a file:
+
+   ```bash
+   ./sanitizer.phar export db --host=127.0.0.1 --user=reader --database=site dump.sql
+   ```
+
+4. Confirm that the exit code is 0 and that the last line of `dump.sql` starts with `-- Dump completed`. Delete the file after a failed run, because it can be incomplete.
+
+Without a filename, the dump goes to standard output:
+
+```bash
+./sanitizer.phar export db | gzip > dump.sql.gz
+```
+
+Each connection value comes from the option, then the variable, then `database` in `gdpr_dump`:
+
+| Option       | Variable                | Key in `database` |
+|--------------|-------------------------|-------------------|
+| `--host`     | `SANITIZER_DB_HOST`     | `host`            |
+| `--port`     | `SANITIZER_DB_PORT`     | `port`            |
+| `--user`     | `SANITIZER_DB_USER`     | `user`            |
+| `--database` | `SANITIZER_DB_DATABASE` | `name`            |
+| None         | `SANITIZER_DB_PASSWORD` | `password`        |
+
+Sanitizer sets these values in the gdpr-dump `dump` settings. A value in `gdpr_dump` wins over them:
+
+| Setting                 | Value     |
+|-------------------------|-----------|
+| `default_character_set` | `utf8mb4` |
+| `hex_blob`              | `true`    |
+| `single_transaction`    | `true`    |
+| `skip_definer`          | `true`    |
+
+`export db` refuses a profile that has a `preset`, because the preset rules aren't built yet.
+
+When 2 table patterns match the same table, put all its converters under 1 of them. `export db` refuses a rule that gdpr-dump would ignore.
+
+A rule for a binary column, such as a `BLOB`, works only with `hex_blob: false`. The `setNull` converter works with both values.
+
+The exit code shows the result:
+
+| Exit code | Meaning                                                                    |
+|-----------|----------------------------------------------------------------------------|
+| 0         | The dump is complete.                                                      |
+| 1         | The connection, the disk or the export failed.                             |
+| 2         | The configuration or the value of an option is wrong. Nothing was written. |
 
 ## Build the PHAR
 

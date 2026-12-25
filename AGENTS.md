@@ -24,9 +24,26 @@ Multi-command CLI application structure:
   words of a command name, such as `export db`, before Symfony Console reads it
 - **Commands:** `src/Command/` directory
 
-`UnbuiltCommand` stands in for each command that isn't built yet: `export db`,
-`export files`, `check db` and `check files`. It accepts any input, prints an
-error and exits with code 1.
+`UnbuiltCommand` stands in for each command that isn't built yet: `export files`,
+`check db` and `check files`. It accepts any input, prints an error and exits
+with code 1.
+
+### Database export
+
+`ExportDbCommand` reads the connection and the filename.
+`src/Database/DatabaseExporter.php` runs gdpr-dump in the same process:
+
+- It passes the configuration as an array. The credentials never go into a file
+  or a command's arguments.
+- It runs gdpr-dump's dry run first. An error there is a `ConfigException` (exit
+  code 2), unless the connection failed. An error after it is an
+  `ExportException` (exit code 1).
+- It refuses a rule for a binary column while `hex_blob` is on, because the
+  converter would get hexadecimal text and could leave the real value.
+- It calls the private method `ConfigLoader::loadParentFiles()` to load
+  `extends`. Check that method when you move the gdpr-dump pin.
+
+Only the dump goes to standard output.
 
 ### Build a command
 
@@ -165,9 +182,13 @@ composer install
 - `gd` - needs the GD extension.
 - `parser` - opens the dummy files with FFmpeg, LibreOffice, Poppler and bsdtar.
   A test is skipped if its program isn't installed.
+- `database` - needs a MySQL or MariaDB server, through `DatabaseTrait`. A test is
+  skipped if `SANITIZER_TEST_DB_HOST` isn't set. `CONTRIBUTING.md` describes how
+  to run them.
 
 The `Dummy files without GD` CI job installs these programs, runs every test
-outside the `gd` group without GD, and fails if a test is skipped.
+outside the `gd` and `database` groups without GD, and fails if a test is
+skipped. The `Database tests` jobs run the `database` group.
 
 ### Writing Tests
 
@@ -194,6 +215,7 @@ GitHub Actions workflows test across:
 
 - PHP versions: 8.4
 - Separate jobs: lint, test, coverage upload (Codecov)
+- Database tests: MySQL 8.4 and MariaDB 11.4, in the `test-database` job
 
 Key workflows:
 
