@@ -178,7 +178,7 @@ final class ExportDbFaithfulTest extends DatabaseTestCase {
       SET SESSION sql_mode = 'STRICT_ALL_TABLES,ANSI_QUOTES';
       SQL);
 
-    // In a query of several statements, MySQL adds the separator to the trigger.
+    // In a query of many statements, MySQL adds the separator to the trigger.
     $this->databaseExecute($this->databaseSource, <<<'SQL'
       CREATE TRIGGER parent_insert AFTER INSERT ON parent FOR EACH ROW BEGIN
         -- A comment; with a semicolon.
