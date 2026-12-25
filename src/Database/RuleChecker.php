@@ -164,7 +164,7 @@ class RuleChecker {
    * The dumper reports only the first missing column.
    */
   protected function checkColumns(Config $config, MetadataInterface $metadata): void {
-    /** @var array<string, array{converters?: array<string, array{disabled?: bool}>}> $rules */
+    /** @var array<string, array{converters?: array<string, array<string, mixed>>}> $rules */
     $rules = (array) $config->get('tables');
     $errors = [];
 
@@ -194,7 +194,7 @@ class RuleChecker {
    * the first one. The columns of the others would keep their real values.
    */
   protected function checkOverlappingPatterns(Config $config, Config $resolved_config): void {
-    /** @var array<string, array{converters?: array<string, array{disabled?: bool}>}> $rules */
+    /** @var array<string, array{converters?: array<string, array<string, mixed>>}> $rules */
     $rules = (array) $config->get('tables');
     /** @var array<string, array{converters?: array<string, mixed>}> $tables */
     $tables = (array) $resolved_config->get('tables');
@@ -250,7 +250,7 @@ class RuleChecker {
    * The dumper parses a condition only when it gets the first row.
    */
   protected function checkConditions(Config $config): void {
-    /** @var array<string, array{converters?: array<string, array{disabled?: bool}>, skip_conversion_if?: string}> $tables */
+    /** @var array<string, array{converters?: array<string, array<string, mixed>>, skip_conversion_if?: string}> $tables */
     $tables = (array) $config->get('tables');
 
     foreach ($tables as $table => $rule) {
@@ -355,10 +355,10 @@ class RuleChecker {
   /**
    * Get the converters of a table that aren't disabled.
    *
-   * @param array{converters?: array<string, array{disabled?: bool}>} $rule
+   * @param array{converters?: array<string, array<string, mixed>>} $rule
    *   The rule for the table.
    *
-   * @return array<string, array{disabled?: bool}>
+   * @return array<string, array<string, mixed>>
    *   The converters, keyed by column.
    */
   protected function getEnabledConverters(array $rule): array {
