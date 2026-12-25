@@ -150,7 +150,7 @@ Each one takes a comma-separated list of table names. In a name, `*` stands for 
 
 Check the spelling of each name, because a name that matches no table is ignored. The options have 2 effects on other parts of the dump:
 
-- `--structure-tables` also leaves out the rows of other tables that point to the skipped rows with a foreign key.
+- `--structure-tables` also leaves out the rows of other tables that point to the skipped rows with a foreign key. To keep those rows, set `enabled: false` under `filter_propagation` in `gdpr_dump`.
 - `--exclude-tables` keeps the views and triggers that use an excluded table, so the dump fails to load if there are any. Use `--structure-tables` for such a table.
 
 Sanitizer sets these values in the gdpr-dump `dump` settings. A value in `gdpr_dump` wins over them:
