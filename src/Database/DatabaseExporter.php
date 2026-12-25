@@ -8,6 +8,7 @@ use AlexSkrypnyk\File\File;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Exception as DatabaseException;
 use DrevOps\Sanitizer\Config\ConfigException;
+use DrevOps\Sanitizer\Report\Report;
 use Druidfi\Mysqldump\Mysqldump;
 use Smile\GdprDump\AppKernel;
 use Smile\GdprDump\Config\Config;
@@ -15,6 +16,7 @@ use Smile\GdprDump\Config\Loader\ConfigLoader;
 use Smile\GdprDump\Config\Validator\JsonSchemaValidator;
 use Smile\GdprDump\Database\DatabaseFactory;
 use Smile\GdprDump\Database\DatabaseInterface;
+use Smile\GdprDump\Dumper\Config\DumperConfig;
 use Smile\GdprDump\Dumper\DumperInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\Yaml\Yaml;
@@ -96,6 +98,9 @@ class DatabaseExporter {
    * @param string|null $preset
    *   The name of the preset that the rules are merged into.
    *
+   * @return \DrevOps\Sanitizer\Report\Report
+   *   The tables without data, and the tables and columns with rules.
+   *
    * @throws \DrevOps\Sanitizer\Config\ConfigException
    *   When gdpr-dump refuses the configuration, or nothing gives a connection.
    *   Nothing is written.
@@ -103,7 +108,7 @@ class DatabaseExporter {
    *   When the connection or the export fails. Standard output can have an
    *   incomplete dump.
    */
-  public function export(array $rules, string $directory, array $connection, string $output, ?string $preset = NULL): void {
+  public function export(array $rules, string $directory, array $connection, string $output, ?string $preset = NULL): Report {
     $kernel = new AppKernel();
     // Sets an error handler that turns PHP warnings into exceptions, so a
     // failed write stops the export.
@@ -120,6 +125,8 @@ class DatabaseExporter {
       $dumper = $container->get('dumper');
       $this->check($dumper, $config, $preset);
       $this->dump($dumper, $config, new DumpTarget($output));
+
+      return $this->createReport($config);
     }
     finally {
       restore_error_handler();
@@ -444,6 +451,39 @@ class DatabaseExporter {
     finally {
       $target->close();
     }
+  }
+
+  /**
+   * Create the report of a complete dump.
+   *
+   * @param \Smile\GdprDump\Config\Config $config
+   *   The configuration after the dump. The dumper has replaced the table
+   *   patterns in it with the names of the tables.
+   */
+  protected function createReport(Config $config): Report {
+    $dumper_config = new DumperConfig($config);
+    $included = $dumper_config->getIncludedTables();
+    $excluded = $dumper_config->getExcludedTables();
+    $without_data = [];
+    $with_rules = [];
+
+    foreach ($dumper_config->getTablesConfig()->all() as $table) {
+      $name = $table->getName();
+
+      // A table that is not in the dump has no place in the report.
+      if (in_array($name, $excluded, TRUE) || ($included !== [] && !in_array($name, $included, TRUE))) {
+        continue;
+      }
+
+      if ($table->getLimit() === 0) {
+        $without_data[$name] = [];
+      }
+      elseif ($table->getConverters() !== []) {
+        $with_rules[$name] = array_map(strval(...), array_keys($table->getConverters()));
+      }
+    }
+
+    return (new Report())->addNames('Tables without data', $without_data)->addNames('Tables with rules', $with_rules);
   }
 
   /**

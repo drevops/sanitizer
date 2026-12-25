@@ -80,6 +80,7 @@ final class DrupalPresetDatabaseTest extends DatabaseTestCase {
     $dump = $this->exportAndLoad('{}');
 
     $this->assertStringNotContainsStringIgnoringCase('secret', $dump);
+    $this->assertReport(['cache_default', 'cache_page', 'flood', 'sessions', 'watchdog'], ['comment_field_data: homepage, mail, name', 'users_field_data: init, mail, pass']);
     $this->assertSame([
       ['uid' => 0, 'langcode' => 'en', 'name' => '', 'mail' => NULL, 'init' => ''],
       ['uid' => 1, 'langcode' => 'en', 'name' => 'admin', 'mail' => 'user+1@localhost.localdomain', 'init' => 'user+1@localhost.localdomain'],
@@ -174,7 +175,6 @@ final class DrupalPresetDatabaseTest extends DatabaseTestCase {
   protected function exportAndLoad(string $rules): string {
     $this->runExport($rules);
     $this->assertProcessSuccessful();
-    $this->assertSame('', $this->processGet()->getErrorOutput());
 
     $dump = $this->processGet()->getOutput();
     $this->assertDump($dump);

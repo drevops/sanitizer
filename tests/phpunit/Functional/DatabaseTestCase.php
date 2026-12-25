@@ -40,6 +40,21 @@ abstract class DatabaseTestCase extends FunctionalTestCase {
   }
 
   /**
+   * Assert that the report of the last run is its only message.
+   *
+   * @param list<string> $without_data
+   *   The lines for the tables without data, without their indentation.
+   * @param list<string> $with_rules
+   *   The lines for the tables with rules, without their indentation.
+   */
+  protected function assertReport(array $without_data, array $with_rules): void {
+    $indent = static fn(string $line): string => '  ' . $line;
+    $lines = ['Tables without data: ' . count($without_data), ...array_map($indent, $without_data), 'Tables with rules: ' . count($with_rules), ...array_map($indent, $with_rules)];
+
+    $this->assertSame(implode("\n", $lines) . "\n", $this->processGet()->getErrorOutput());
+  }
+
+  /**
    * Write a configuration file with 1 profile.
    */
   protected function writeConfig(string $rules): void {
