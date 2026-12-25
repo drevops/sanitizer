@@ -61,7 +61,10 @@ class Application extends ConsoleApplication {
    */
   protected function joinCommandName(array $tokens): array {
     foreach ($tokens as $index => $token) {
-      if ($token === '--' || !isset($tokens[$index + 1])) {
+      // The "help" command takes another command's name as its argument.
+      $is_complete = $token !== 'help' && $this->has($token);
+
+      if ($token === '--' || $is_complete || !isset($tokens[$index + 1])) {
         break;
       }
 

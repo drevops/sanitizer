@@ -57,7 +57,8 @@ final class ApplicationTest extends TestCase {
     $this->assertStringContainsString('The "check db" command is not built yet.', $output->fetch());
   }
 
-  public function testRunPassesArgumentsToCommand(): void {
+  #[DataProvider('dataProviderRunPassesArgumentsToCommand')]
+  public function testRunPassesArgumentsToCommand(array $arguments, string $expected_output): void {
     $application = $this->createApplication();
     $command = new Command('export db');
     $command->addArgument('file');
@@ -70,8 +71,14 @@ final class ApplicationTest extends TestCase {
     $application->addCommand($command);
     $output = new BufferedOutput();
 
-    $this->assertSame(Command::SUCCESS, $application->run(new ArgvInput(['sanitizer', 'export', 'db', '--host', 'localhost', 'dump.sql']), $output));
-    $this->assertSame('["dump.sql","localhost"]', trim($output->fetch()));
+    $this->assertSame(Command::SUCCESS, $application->run(new ArgvInput(['sanitizer', ...$arguments]), $output));
+    $this->assertSame($expected_output, trim($output->fetch()));
+  }
+
+  public static function dataProviderRunPassesArgumentsToCommand(): \Iterator {
+    yield 'name in 2 tokens' => [['export', 'db', '--host', 'localhost', 'dump.sql'], '["dump.sql","localhost"]'];
+    yield 'values that spell a command name' => [['export', 'db', '--host', 'check', 'files'], '["files","check"]'];
+    yield 'name in 1 token, values that spell a command name' => [['export db', '--host', 'check', 'files'], '["files","check"]'];
   }
 
   protected function createApplication(): Application {
