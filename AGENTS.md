@@ -242,6 +242,14 @@ marks. When you add a rule to the preset, add its column or table to the
 constants there, or `testEveryPresetRuleHasMark()` fails. If Drupal doesn't save
 a value there on its own, add it to `tests/drupal/seed.php`.
 
+### Benchmark
+
+`tests/benchmark/` measures `export db` and `mysqldump` on a 10 GB database.
+`CONTRIBUTING.md` describes how to run it. `BenchmarkDatabaseTest` fills a very
+small database and exports it with every profile of the benchmark. To measure
+another rule, add a profile to `tests/benchmark/sanitizer.yml` and its name to
+`MeasureCommand::DUMPS`.
+
 ### Writing Tests
 
 Every test uses these 2 packages in place of its own helpers:

@@ -55,6 +55,36 @@ These tests install a real Drupal site, export it and search the dump for person
    SANITIZER_TEST_DB_HOST=127.0.0.1 SANITIZER_TEST_DB_PORT=33060 SANITIZER_TEST_DB_PASSWORD=root ./vendor/bin/phpunit --no-coverage --group drupal
    ```
 
+### Run the benchmark
+
+The benchmark compares the time and the peak memory of `export db` and `mysqldump` on a 10 GB database. It runs in Docker and needs about 25 GB of free disk space and 4 GB of free memory. Stop other programs first, because they change the times.
+
+To run the benchmark:
+
+1. Fill the database with made-up data. The data is the same every time:
+
+   ```bash
+   docker compose --file tests/benchmark/compose.yml run --rm benchmark fill
+   ```
+
+   For a quick trial, add `--size=0.5` to create about 0.5 GB.
+
+2. Make each dump 3 times and print the median results as a table:
+
+   ```bash
+   docker compose --file tests/benchmark/compose.yml run --rm benchmark measure
+   ```
+
+3. Remove the database:
+
+   ```bash
+   docker compose --file tests/benchmark/compose.yml down --volumes
+   ```
+
+The `Benchmark` workflow runs `fill` and `measure` on a GitHub-hosted runner in about 15 minutes. It runs on every pull request that changes the benchmark. To start it yourself, open **Actions > Benchmark** and click **Run workflow**. The table is in the summary of the run.
+
+When the numbers change, update them in `README.md` and in `spec/spec-sanitizer.html`.
+
 ## Submit a change
 
 Follow these rules for every pull request:

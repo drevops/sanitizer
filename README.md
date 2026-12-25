@@ -286,6 +286,32 @@ A copy differs from the original in these ways:
 - A `FLOAT` value keeps the 6 digits that the server prints, the same as with `mysqldump`. A `DOUBLE` or `DECIMAL` value is exact.
 - Views and triggers have no `DEFINER`, so they belong to the user that loads the dump.
 
+### Time and memory
+
+The following table shows the median of 3 runs on a 10 GB database with made-up Drupal data:
+
+| Dump                                 | Time | Peak memory | Dump size |
+|--------------------------------------|------|-------------|-----------|
+| `mysqldump`                          | 47 s | 14 MB       | 7.8 GB    |
+| `export db` without rules            | 52 s | 41 MB       | 7.8 GB    |
+| `export db` with the `drupal` preset | 49 s | 39 MB       | 5.4 GB    |
+
+The server was MySQL 8.4. It ran with both programs on 1 GitHub-hosted runner that has 4 CPUs and 16 GB of memory. To measure on your own machine, follow [Run the benchmark](CONTRIBUTING.md#run-the-benchmark).
+
+The `unique` parameter of a converter keeps every value in memory. These are the results for 1 table with 5 million rows and 1 replaced column:
+
+| Rule for the column                       | Time | Peak memory |
+|-------------------------------------------|------|-------------|
+| `randomizeEmail`                          | 11 s | 38 MB       |
+| `randomizeEmail` with `unique: true`      | 13 s | 660 MB      |
+| `chain` that puts the row ID in the value | 9 s  | 38 MB       |
+
+For a large table, build the value from the row ID, as the `drupal` preset does for `mail`. Each row then gets its own value without `unique`. If you need `unique`, set the PHP `memory_limit` higher than the memory it uses:
+
+```bash
+php -d memory_limit=2G sanitizer.phar export db dump.sql
+```
+
 ## Build the PHAR
 
 To build `dist/sanitizer.phar` from the source code, run the following commands in the project root:
