@@ -6,7 +6,6 @@
             "in": "./",
             "exclude": [
                 "dist",
-                "docs",
                 "tests",
                 "vendor-bin"
             ]
