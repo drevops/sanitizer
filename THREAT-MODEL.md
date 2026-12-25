@@ -3,7 +3,7 @@
 
 ## System
 
-Sanitizer is a PHP command-line app that makes a sanitized copy of a site's database and files. It ships as a PHAR attached to each GitHub release and runs inside a hosting environment, next to the real data. The person or job that runs it is its operator. `export db` writes a sanitized database dump by running gdpr-dump in the same process. `check db` checks the rules in the same way and writes no dump. `export files` and `check files` are registered but not built: they ignore their input and fail. `spec/spec-sanitizer.html` describes how they will work. The files in `tests/`, `spec/` and `.github/` do not ship in the PHAR.
+Sanitizer is a PHP command-line app that makes a sanitized copy of a site's database and files. It ships as a PHAR attached to each GitHub release and runs inside a hosting environment, next to the real data. The person or job that runs it is its operator. `export db` writes a sanitized database dump by running gdpr-dump in the same process. `check db` checks the rules in the same way and writes no dump. `export files` and `check files` are registered but not built: they ignore their input and fail. `spec/spec-sanitizer.html` describes how they will work. The files in `tests/`, `spec/`, `playground/` and `.github/` do not ship in the PHAR. The scripts in `playground/` run only in development and CI, on invented data in a MySQL server that listens on 127.0.0.1.
 
 ## Principals
 
