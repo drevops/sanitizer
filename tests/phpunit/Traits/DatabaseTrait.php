@@ -38,6 +38,13 @@ trait DatabaseTrait {
   protected string $databaseTarget;
 
   /**
+   * The names of the databases to remove after the test.
+   *
+   * @var list<string>
+   */
+  protected array $databaseNames = [];
+
+  /**
    * The name of the user that can only read the source database.
    */
   protected string $databaseUser;
@@ -61,18 +68,33 @@ trait DatabaseTrait {
     $this->databasePort = getenv('SANITIZER_TEST_DB_PORT') ?: '3306';
     $this->databaseAdmin = new \PDO(sprintf('mysql:host=%s;port=%s;charset=utf8mb4', $this->databaseHost, $this->databasePort), getenv('SANITIZER_TEST_DB_USER') ?: 'root', getenv('SANITIZER_TEST_DB_PASSWORD') ?: '', [\PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC]);
 
-    $suffix = bin2hex(random_bytes(4));
-    $this->databaseSource = 'sanitizer_source_' . $suffix;
-    $this->databaseTarget = 'sanitizer_target_' . $suffix;
-    $this->databaseUser = 'reader_' . $suffix;
+    $this->databaseUser = 'reader_' . bin2hex(random_bytes(4));
     $this->databasePassword = 'Pass-' . bin2hex(random_bytes(8));
-
-    foreach ([$this->databaseSource, $this->databaseTarget] as $name) {
-      $this->databaseAdmin->exec(sprintf('CREATE DATABASE `%s` CHARACTER SET utf8mb4', $name));
-    }
-
     $this->databaseAdmin->exec(sprintf("CREATE USER '%s'@'%%' IDENTIFIED BY '%s'", $this->databaseUser, $this->databasePassword));
-    $this->databaseAdmin->exec(sprintf("GRANT SELECT, SHOW VIEW ON `%s`.* TO '%s'@'%%'", $this->databaseSource, $this->databaseUser));
+
+    $this->databaseSource = $this->databaseCreateReadable();
+    $this->databaseTarget = $this->databaseCreate();
+  }
+
+  /**
+   * Create an empty database, which is removed after the test.
+   */
+  protected function databaseCreate(): string {
+    $name = 'sanitizer_test_' . bin2hex(random_bytes(4));
+    $this->databaseNames[] = $name;
+    $this->databaseAdmin->exec(sprintf('CREATE DATABASE `%s` CHARACTER SET utf8mb4', $name));
+
+    return $name;
+  }
+
+  /**
+   * Create an empty database that the user can only read.
+   */
+  protected function databaseCreateReadable(): string {
+    $name = $this->databaseCreate();
+    $this->databaseAdmin->exec(sprintf("GRANT SELECT, SHOW VIEW ON `%s`.* TO '%s'@'%%'", $name, $this->databaseUser));
+
+    return $name;
   }
 
   /**
@@ -83,7 +105,7 @@ trait DatabaseTrait {
       return;
     }
 
-    foreach ([$this->databaseSource, $this->databaseTarget] as $name) {
+    foreach ($this->databaseNames as $name) {
       $this->databaseAdmin->exec(sprintf('DROP DATABASE IF EXISTS `%s`', $name));
     }
 
@@ -102,6 +124,15 @@ trait DatabaseTrait {
     do {
       $has_result = $statement->nextRowset();
     } while ($has_result);
+  }
+
+  /**
+   * Load a dump into a database.
+   *
+   * "DELIMITER" is a command of the "mysql" client, and the server refuses it.
+   */
+  protected function databaseLoad(string $database, string $dump): void {
+    $this->databaseExecute($database, (string) preg_replace('/^DELIMITER ;;\n(.*?);;\nDELIMITER ;$/ms', '$1;', $dump));
   }
 
   /**

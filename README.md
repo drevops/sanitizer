@@ -66,7 +66,7 @@ Sanitizer has 4 commands of its own. Until a command is built, it prints an erro
 
 ### Export a database
 
-`export db` runs [gdpr-dump](https://github.com/Smile-SA/gdpr-dump) with the rules in `sanitizer.yml`. The database user needs only the `SELECT` and `SHOW VIEW` privileges.
+`export db` runs [gdpr-dump](https://github.com/Smile-SA/gdpr-dump) with the rules in `sanitizer.yml`. The database user needs only the `SELECT` and `SHOW VIEW` privileges. To copy triggers too, grant it `TRIGGER`. Without that privilege, the server hides the triggers, and the dump leaves them out without an error.
 
 To export a database:
 
@@ -127,6 +127,7 @@ Sanitizer sets these values in the gdpr-dump `dump` settings. A value in `gdpr_d
 
 | Setting                 | Value     |
 |-------------------------|-----------|
+| `complete_insert`       | `true`    |
 | `default_character_set` | `utf8mb4` |
 | `hex_blob`              | `true`    |
 | `single_transaction`    | `true`    |
@@ -201,6 +202,22 @@ The preset leaves this data unchanged. Add a rule to `gdpr_dump` for each item t
 - Page text, comment text and every other field with personal data
 - IP addresses of comment authors, in the `hostname` column of `comment_field_data`
 - API keys and other secrets in the `config` table
+
+### Supported database servers
+
+CI exports a database without rules from each of these servers, loads the dump into the same version and compares the copy with the original:
+
+| Server  | Versions                      |
+|---------|-------------------------------|
+| MySQL   | 8.0, 8.4, 9.7                 |
+| MariaDB | 10.6, 10.11, 11.4, 11.8, 12.3 |
+
+A copy differs from the original in these ways:
+
+- Procedures, functions and events are left out.
+- MariaDB sequences and system-versioned tables are left out.
+- A `FLOAT` value keeps the 6 digits that the server prints, the same as with `mysqldump`. A `DOUBLE` or `DECIMAL` value is exact.
+- Views and triggers have no `DEFINER`, so they belong to the user that loads the dump.
 
 ## Build the PHAR
 
