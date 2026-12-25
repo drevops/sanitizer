@@ -660,7 +660,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
 
 <h2 id="s-delivery">10. Delivery</h2>
 <ul>
-  <li><strong>A Composer package from its own repository.</strong> There, <code>smile/gdpr-dump</code> is an ordinary dependency.</li>
+  <li><strong>The Composer package <code>drevops/sanitizer</code></strong>, from <a href="https://github.com/drevops/sanitizer">the repository of the same name</a>. There, <code>smile/gdpr-dump</code> is an ordinary dependency.</li>
   <li><strong>A release contains its own <code>vendor</code> directory</strong>, and asks nothing of the project's. So it installs next to any Drupal version, and an ordinary deployment puts it on the server. It needs no container and no upload.</li>
   <li><strong>It ships as plain files</strong>, so it also runs on a host where PHP can't open PHAR files.</li>
   <li><strong>PHP 8.2 or newer</strong>, with <code>pdo_mysql</code>.</li>
@@ -688,14 +688,13 @@ sanitizer export db --profile=migration --database=old_site</pre>
 <p>The database and files are tested separately.</p>
 
 <h2 id="s-questions">12. Open questions</h2>
-<p class="lead">The rest of this document follows the suggestions below. None of them is decided.</p>
+<p class="lead">1 question is left.</p>
 <table>
   <thead>
     <tr><th></th><th>Question</th><th>Suggestion</th></tr>
   </thead>
   <tbody>
     <tr><td>1</td><td><strong>How <code>files.map</code> works in detail.</strong> How wildcards and regular expressions are written, which line wins when 2 match, and what happens to a file that no line covers.</td><td>To be worked out when the files part is designed</td></tr>
-    <tr><td>2</td><td><strong>The name and the repository.</strong> "Sanitizer" is a working name.</td><td>Pick one that's free on GitHub and Packagist before the first release</td></tr>
   </tbody>
 </table>
 </body>
