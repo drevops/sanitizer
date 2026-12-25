@@ -10,6 +10,11 @@
 
 declare(strict_types=1);
 
+use function pcov\collect;
+use function pcov\start;
+use function pcov\stop;
+use function pcov\waiting;
+
 (static function (): void {
   $root = dirname(__DIR__, 2);
 
@@ -18,13 +23,13 @@ declare(strict_types=1);
   }
 
   register_shutdown_function(static function () use ($root): void {
-    \pcov\stop();
+    stop();
 
     // Some tests limit the size of files. A warning would change the output
     // that they check.
     set_error_handler(static fn(): bool => TRUE);
 
-    $files = array_filter(\pcov\waiting(), static fn(string $file): bool => str_starts_with($file, $root . '/src/'));
+    $files = array_filter(waiting(), static fn(string $file): bool => str_starts_with($file, $root . '/src/'));
 
     if ($files === []) {
       return;
@@ -32,7 +37,7 @@ declare(strict_types=1);
 
     $directory = $root . '/.logs/coverage';
     $path = $directory . '/process-' . bin2hex(random_bytes(8)) . '.json';
-    $content = json_encode(\pcov\collect(\pcov\inclusive, $files), JSON_THROW_ON_ERROR);
+    $content = json_encode(collect(constant('pcov\inclusive'), $files), JSON_THROW_ON_ERROR);
 
     if (!is_dir($directory)) {
       mkdir($directory, 0777, TRUE);
@@ -43,5 +48,5 @@ declare(strict_types=1);
     }
   });
 
-  \pcov\start();
+  start();
 })();
