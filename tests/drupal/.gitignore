@@ -1,5 +1,3 @@
 # Composer creates these.
 /vendor
 /web
-/.editorconfig
-/.gitattributes

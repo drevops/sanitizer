@@ -82,7 +82,7 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
 - invariants:
   - I7 `smile/gdpr-dump` is pinned to a full commit hash of the project's fork. Enforced: `composer.json` `require`.
   - I8 Updates of runtime dependencies in `composer.json` are not merged automatically. Lock file maintenance is, and it can update packages that ship in the PHAR. Enforced: `renovate.json` `packageRules`.
-  - I26 A new version of a package is used only 3 days after its release, in both Composer projects. Enforced: `composer.json` and `tests/drupal/composer.json` `config.policy.cooldown`.
+  - I28 A new version of a package is used only 3 days after its release, in both Composer projects. Enforced: `composer.json` and `tests/drupal/composer.json` `config.policy.cooldown`.
 - sinks: code that ships in the PHAR
 
 ### S4 Dummy files
