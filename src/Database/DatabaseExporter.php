@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace DrevOps\Sanitizer\Database;
 
 use AlexSkrypnyk\File\File;
-use Doctrine\DBAL\ArrayParameterType;
-use Doctrine\DBAL\Exception as DatabaseException;
 use DrevOps\Sanitizer\Config\ConfigException;
 use DrevOps\Sanitizer\Report\Report;
 use Druidfi\Mysqldump\Mysqldump;
@@ -14,7 +12,6 @@ use Smile\GdprDump\AppKernel;
 use Smile\GdprDump\Config\Config;
 use Smile\GdprDump\Config\Loader\ConfigLoader;
 use Smile\GdprDump\Config\Validator\JsonSchemaValidator;
-use Smile\GdprDump\Database\DatabaseFactory;
 use Smile\GdprDump\Database\DatabaseInterface;
 use Smile\GdprDump\Dumper\Config\DumperConfig;
 use Smile\GdprDump\Dumper\DumperInterface;
@@ -23,6 +20,8 @@ use Symfony\Component\Yaml\Yaml;
 
 /**
  * Writes a sanitized database dump with gdpr-dump, in the same process.
+ *
+ * Checks the rules in the same way with and without writing a dump.
  */
 class DatabaseExporter {
 
@@ -45,7 +44,7 @@ class DatabaseExporter {
    * The mode decides how values and names are quoted. With another one, a value
    * can end its quotes early and run as SQL when the dump is loaded.
    */
-  protected const string SQL_MODE_COMMAND = "SET SESSION sql_mode='NO_AUTO_VALUE_ON_ZERO'";
+  public const string SQL_MODE_COMMAND = "SET SESSION sql_mode='NO_AUTO_VALUE_ON_ZERO'";
 
   /**
    * Tells how to set the connection.
@@ -56,33 +55,6 @@ class DatabaseExporter {
    * Keys of the "database" section that say where and how to connect.
    */
   protected const array CONNECTION_KEYS = ['host', 'name', 'password', 'port', 'unix_socket', 'user'];
-
-  /**
-   * Column types that the "hex_blob" setting applies to.
-   */
-  protected const array BINARY_TYPES = [
-    'binary',
-    'bit',
-    'blob',
-    'geometry',
-    'geometrycollection',
-    'linestring',
-    'longblob',
-    'mediumblob',
-    'multilinestring',
-    'multipoint',
-    'multipolygon',
-    'point',
-    'polygon',
-    'tinyblob',
-    'varbinary',
-    'vector',
-  ];
-
-  /**
-   * The table that every database of a preset's kind has, keyed by preset.
-   */
-  protected const array PRESET_TABLES = ['drupal' => 'users_field_data'];
 
   public function __construct(protected DrushConnection $drushConnection = new DrushConnection()) {}
 
@@ -119,6 +91,62 @@ class DatabaseExporter {
    *   incomplete dump.
    */
   public function export(array $rules, string $directory, array $connection, string $output, ?string $preset = NULL, array $structure_tables = [], array $excluded_tables = []): Report {
+    return $this->run($rules, $directory, $connection, $output, $preset, $structure_tables, $excluded_tables);
+  }
+
+  /**
+   * Check the rules in the same way as an export, without writing a dump.
+   *
+   * No content of the tables is read.
+   *
+   * @param array<mixed> $rules
+   *   The gdpr-dump configuration.
+   * @param string $directory
+   *   Absolute path to the directory where relative paths in "extends" start.
+   *   Drush is looked for in it, and then in the current directory.
+   * @param array<string, string> $connection
+   *   Values that replace the ones in the "database" section of the rules.
+   * @param string|null $preset
+   *   The name of the preset that the rules are merged into.
+   * @param list<string> $structure_tables
+   *   Names or patterns of tables to write without their data.
+   * @param list<string> $excluded_tables
+   *   Names or patterns of tables to leave out.
+   *
+   * @return \DrevOps\Sanitizer\Report\Report
+   *   The rules that match no table.
+   *
+   * @throws \DrevOps\Sanitizer\Config\ConfigException
+   *   When the configuration is refused, or nothing gives a connection.
+   * @throws \DrevOps\Sanitizer\Database\ExportException
+   *   When the connection fails.
+   */
+  public function check(array $rules, string $directory, array $connection, ?string $preset = NULL, array $structure_tables = [], array $excluded_tables = []): Report {
+    return $this->run($rules, $directory, $connection, NULL, $preset, $structure_tables, $excluded_tables);
+  }
+
+  /**
+   * Check the rules, and write a dump when there is an output for it.
+   *
+   * @param array<mixed> $rules
+   *   The gdpr-dump configuration.
+   * @param string $directory
+   *   Absolute path to the directory where relative paths in "extends" start.
+   * @param array<string, string> $connection
+   *   Values that replace the ones in the "database" section of the rules.
+   * @param string|null $output
+   *   Path to the file to write, "php://stdout", or NULL to write nothing.
+   * @param string|null $preset
+   *   The name of the preset that the rules are merged into.
+   * @param list<string> $structure_tables
+   *   Names or patterns of tables to write without their data.
+   * @param list<string> $excluded_tables
+   *   Names or patterns of tables to leave out.
+   *
+   * @return \DrevOps\Sanitizer\Report\Report
+   *   The report of the dump, or of the check when nothing is written.
+   */
+  protected function run(array $rules, string $directory, array $connection, ?string $output, ?string $preset, array $structure_tables, array $excluded_tables): Report {
     $kernel = new AppKernel();
     // Sets an error handler that turns PHP warnings into exceptions, so a
     // failed write stops the export.
@@ -133,7 +161,12 @@ class DatabaseExporter {
 
       /** @var \Smile\GdprDump\Dumper\DumperInterface $dumper */
       $dumper = $container->get('dumper');
-      $this->check($dumper, $config, $preset);
+      $unmatched = (new RuleChecker())->check($dumper, $config, $preset);
+
+      if ($output === NULL) {
+        return (new Report())->addNames('Rules that match no table', array_fill_keys($unmatched, []));
+      }
+
       $this->dump($dumper, $config, new DumpTarget($output));
 
       return $this->createReport($config);
@@ -364,114 +397,6 @@ class DatabaseExporter {
 
     if (!$result->isValid()) {
       throw new ConfigException("The following errors were detected:\n  - " . implode("\n  - ", $result->getMessages()));
-    }
-  }
-
-  /**
-   * Check the configuration against the database, without writing anything.
-   */
-  protected function check(DumperInterface $dumper, Config $config, ?string $preset): void {
-    // The dumper replaces the table patterns with the names of the tables.
-    $resolved_config = clone $config;
-
-    try {
-      $dumper->dump($resolved_config, TRUE);
-      $this->checkPresetTable($resolved_config, $preset);
-      $this->checkOverlappingPatterns($config, $resolved_config);
-      $this->checkBinaryColumns($resolved_config);
-    }
-    catch (DatabaseException | \PDOException | \ErrorException $exception) {
-      throw new ExportException($exception->getMessage(), 0, $exception);
-    }
-    catch (ConfigException $exception) {
-      throw $exception;
-    }
-    catch (\Throwable $exception) {
-      throw new ConfigException($exception->getMessage(), 0, $exception);
-    }
-  }
-
-  /**
-   * Check that the database is of the kind that the preset is for.
-   *
-   * Rules for missing tables are ignored, so with other table names the dump
-   * would have the real data.
-   */
-  protected function checkPresetTable(Config $resolved_config, ?string $preset): void {
-    if ($preset === NULL) {
-      return;
-    }
-
-    $table = static::PRESET_TABLES[$preset];
-
-    if (!array_key_exists($table, (array) $resolved_config->get('tables'))) {
-      throw new ConfigException(sprintf('The database has no "%s" table, so the preset "%s" does not match it. Remove the preset from the profile, and write the rules for the tables of this database.', $table, $preset));
-    }
-  }
-
-  /**
-   * Check that every rule for a column is used.
-   *
-   * When several patterns match a table, gdpr-dump uses only the converters of
-   * the first one. The columns of the others would keep their real values. A
-   * table without data has no values to keep.
-   */
-  protected function checkOverlappingPatterns(Config $config, Config $resolved_config): void {
-    /** @var array<string, array{converters?: array<string, array{disabled?: bool}>}> $rules */
-    $rules = (array) $config->get('tables');
-    /** @var array<string, array{converters?: array<string, mixed>, truncate?: bool}> $tables */
-    $tables = (array) $resolved_config->get('tables');
-
-    foreach ($rules as $pattern => $rule) {
-      $converters = array_filter($rule['converters'] ?? [], static fn(array $converter): bool => !($converter['disabled'] ?? FALSE));
-
-      foreach ($tables as $table => $resolved_rule) {
-        if ($resolved_rule['truncate'] ?? FALSE) {
-          continue;
-        }
-
-        $unused = array_diff_key($converters, $resolved_rule['converters'] ?? []);
-
-        // gdpr-dump matches the patterns with the same function.
-        // phpcs:ignore Drupal.Functions.DiscouragedFunctions.Discouraged
-        if ($unused !== [] && fnmatch((string) $pattern, (string) $table)) {
-          throw new ConfigException(sprintf('The rule for the column "%s.%s" under "%s" is not used, because an earlier table pattern matches the same table. Put all converters of the table under 1 name.', $table, array_key_first($unused), $pattern));
-        }
-      }
-    }
-  }
-
-  /**
-   * Check that no rule gets the hexadecimal form of a binary value.
-   *
-   * With "hex_blob", a converter gets hexadecimal text and its result is
-   * written as hexadecimal. Converters of structured data find nothing to
-   * replace in it and return the real value, and others make the dump invalid.
-   */
-  protected function checkBinaryColumns(Config $config): void {
-    $settings = (array) $config->get('dump');
-
-    if ($settings['hex_blob'] !== TRUE) {
-      return;
-    }
-
-    $connection = (new DatabaseFactory())->create($config)->getConnection();
-    $columns = $connection->fetchAllNumeric('SELECT TABLE_NAME, COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND DATA_TYPE IN (?) ORDER BY TABLE_NAME, ORDINAL_POSITION', [static::BINARY_TYPES], [ArrayParameterType::STRING]);
-    $connection->close();
-
-    /** @var array<string, array{converters?: array<string, array{converter?: string, disabled?: bool}>}> $tables */
-    $tables = (array) $config->get('tables');
-
-    /** @var array{string, string} $names */
-    foreach ($columns as $names) {
-      [$table, $column] = $names;
-      $rule = $tables[$table]['converters'][$column] ?? ['disabled' => TRUE];
-
-      if (($rule['disabled'] ?? FALSE) || ($rule['converter'] ?? '') === 'setNull') {
-        continue;
-      }
-
-      throw new ConfigException(sprintf('The rule for the binary column "%s.%s" cannot be used while "dump.hex_blob" is on. Use the "setNull" converter, or set "hex_blob: false" in the "dump" section.', $table, $column));
     }
   }
 

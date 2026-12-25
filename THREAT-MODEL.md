@@ -3,7 +3,7 @@
 
 ## System
 
-Sanitizer is a PHP command-line app that makes a sanitized copy of a site's database and files. It ships as a PHAR attached to each GitHub release and runs inside a hosting environment, next to the real data. The person or job that runs it is its operator. `export db` writes a sanitized database dump by running gdpr-dump in the same process. `export files`, `check db` and `check files` are registered but not built: they ignore their input and fail. `spec/spec-sanitizer.html` describes how they will work. The files in `tests/`, `spec/` and `.github/` do not ship in the PHAR.
+Sanitizer is a PHP command-line app that makes a sanitized copy of a site's database and files. It ships as a PHAR attached to each GitHub release and runs inside a hosting environment, next to the real data. The person or job that runs it is its operator. `export db` writes a sanitized database dump by running gdpr-dump in the same process. `check db` checks the rules in the same way and writes no dump. `export files` and `check files` are registered but not built: they ignore their input and fail. `spec/spec-sanitizer.html` describes how they will work. The files in `tests/`, `spec/` and `.github/` do not ship in the PHAR.
 
 ## Principals
 
@@ -19,7 +19,7 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
 
 - A1 Release assets: a changed PHAR runs inside hosting environments that hold real personal data.
 - A2 Release signing key and the `release` environment: they let an attacker publish an asset that passes verification.
-- A3 Personal data and credentials of the operator's site: `export db` reads them.
+- A3 Personal data and credentials of the operator's site: `export db` reads them, and `check db` reads the credentials.
 
 ## Wanted
 
@@ -41,14 +41,14 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
 
 - paths: `bin/**`, `src/**`, except `src/Dummy/**`, and `resources/presets/**`
 - reached by: P3, P5, P7
-- input: command-line arguments and options. `export db` reads the configuration file, the files that `extends` names, `%env()%` placeholders in the rules, the variables `SANITIZER_CONFIG`, `SANITIZER_PROFILE` and `SANITIZER_DB_*`, the output of the project's own `vendor/bin/drush sql:conf` when no part of the connection is set, and the schema and content of the source database. The operator is responsible for the content of the configuration file (assumed)
+- input: command-line arguments and options. `export db` and `check db` read the configuration file, the files that `extends` names, `%env()%` placeholders in the rules, the variables `SANITIZER_CONFIG`, `SANITIZER_PROFILE` and `SANITIZER_DB_*`, the output of the project's own `vendor/bin/drush sql:conf` when no part of the connection is set, and the schema of the source database. `export db` also reads its content. The operator is responsible for the content of the configuration file (assumed)
 - invariants:
   - I1 Only 2 adjacent arguments that exactly spell a registered command name are joined, and the result goes only to Symfony Console's command lookup. Enforced: `src/Application.php` `joinCommandName`.
   - I2 A command that is not built reads no data, and exits with a non-zero code whenever it runs. Symfony Console answers `--help` and `--version` without running it. Enforced: `src/Command/UnbuiltCommand.php` `execute`.
   - I9 An error from loading a profile never contains values from inside `gdpr_dump` and `map`, or the YAML parser's own message, because the file can hold a password. gdpr-dump's own messages can quote a value from the rules, such as a query, but never the password or the database URL. Enforced: `src/Config/ProfileLoader.php` `read`, `getMap`, and `src/Database/DatabaseExporter.php` `hideDatabaseUrl`.
-  - I10 The content of `gdpr_dump` and `map` is not checked when a profile is loaded. The command that uses it checks it, including paths that start from the directory of the configuration file. A rule for a table that does not exist is ignored, so 1 profile works for sites with different modules. Enforced: `src/Database/DatabaseExporter.php` `validate`, `check`, `checkOverlappingPatterns`, `checkBinaryColumns` for `gdpr_dump`; nowhere for `map` until its commands are built.
-  - I15 A message from `export db` never contains a value from the database. Enforced: `src/Database/DatabaseExporter.php` `dump`, which hides the value that the date converters quote.
-  - I16 A rule for a binary column, including a vector, is refused while `hex_blob` is on, except `setNull`. Enforced: `src/Database/DatabaseExporter.php` `checkBinaryColumns`.
+  - I10 The content of `gdpr_dump` and `map` is not checked when a profile is loaded. The command that uses it checks it, including paths that start from the directory of the configuration file. A rule for a table that does not exist is ignored, so 1 profile works for sites with different modules. Enforced: `src/Database/DatabaseExporter.php` `validate` and `src/Database/RuleChecker.php` `check` for `gdpr_dump`; nowhere for `map` until its commands are built.
+  - I15 A message from `export db` or `check db` never contains a value from the database. Enforced: `src/Database/DatabaseExporter.php` `dump`, which hides the value that the date converters quote.
+  - I16 A rule for a binary column, including a vector, is refused while `hex_blob` is on, except `setNull`. Enforced: `src/Database/RuleChecker.php` `checkBinaryColumns`.
   - I17 (retired)
   - I18 Values are quoted under the same SQL mode that the dump sets when it is loaded, because P5 controls them and they run as part of the SQL of the dump. A trigger is created under its own SQL mode, and no value is written before the mode of the dump is restored. Enforced: `src/Database/DatabaseExporter.php` `SQL_MODE_COMMAND`, `src/Database/TypeAdapter.php` `createTrigger`.
   - I19 Drush is run only from `vendor/bin` in the directory of the configuration file or in the current directory, never from a parent directory, and without a shell. Enforced: `src/Database/DrushConnection.php` `find`, `run`.
@@ -56,10 +56,11 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
   - I21 A connection from Drush is never mixed with values from the options, the variables or the configuration, so the site's password does not go to another server. Enforced: `src/Database/DatabaseExporter.php` `completeConnection`.
   - I22 The TLS options of a connection from Drush are passed on, so the export is not less protected than the site. Enforced: `src/Database/DrushConnection.php` `parse`, and `src/Database/DatabaseExporter.php` `completeConnection`.
   - I23 A file gets its name only when its dump is complete. Until then, the dump is in a file with mode 0600 and a random name, created without following links. Every incomplete write ends the run with a non-zero code. Enforced: `src/Database/DumpTarget.php` `createTemporary`, `commit`, and `src/Database/DumpStream.php` `stream_write`.
-  - I24 The rules of a preset apply to every column that the profile does not override, and an empty key that would remove one is refused, in the profile and in the files that it extends. A database without the main table of the preset is refused. Enforced: `src/Database/DatabaseExporter.php` `checkPresetRules`, `checkPresetTable`.
-  - I25 The report of a complete dump has only names of tables and columns, and their numbers. It never has a value from the database or a rule, or any part of the connection. Control characters in names are escaped, because names come from the database. Enforced: `src/Database/DatabaseExporter.php` `createReport`, and `src/Report/Report.php` `escapeControls`.
+  - I24 The rules of a preset apply to every column that the profile does not override, and an empty key that would remove one is refused, in the profile and in the files that it extends. A database without the main table of the preset is refused. A rule under a later pattern for the same table is refused when gdpr-dump would ignore it, also when the earlier rule is disabled. Enforced: `src/Database/DatabaseExporter.php` `checkPresetRules`, and `src/Database/RuleChecker.php` `checkPresetTable`, `checkOverlappingPatterns`.
+  - I25 The report of a complete dump or check has only names of tables and columns, table patterns from the rules, and their numbers. It never has a value from the database or any other part of a rule, or any part of the connection. Control characters in names are escaped, because names come from the database. Enforced: `src/Database/DatabaseExporter.php` `createReport`, `run`, and `src/Report/Report.php` `escapeControls`.
   - I26 `--structure-tables` and `--exclude-tables` only remove data from the dump. A rule in the profile never turns them off for a table that they match. Enforced: `src/Database/DatabaseExporter.php` `addStructureTables`, `createConfig`.
-- sinks: running the project's Drush, SQL on the source database, SQL in the database where the dump is loaded, the dump file or standard output, standard error for messages and the names in the report, `eval()` of gdpr-dump conditions from the configuration, `unserialize()` of column values in the `serializedData` converter, and `sh`, which runs a fixed cleanup script with the path of the temporary file as an argument and only `PATH` in its environment
+  - I27 `check db` reads no rows of the source database. The SQL in the rules is prepared on the server and the conditions are parsed, but neither is run. Enforced: `src/Database/RuleChecker.php` `check`, `checkQueries`, `checkConditions`.
+- sinks: running the project's Drush, SQL on the source database, SQL from the rules that is only prepared there, conditions that are only parsed with `token_get_all()`, SQL in the database where the dump is loaded, the dump file or standard output, standard error for messages and the names in the report, `eval()` of gdpr-dump conditions from the configuration, `unserialize()` of column values in the `serializedData` converter, and `sh`, which runs a fixed cleanup script with the path of the temporary file as an argument and only `PATH` in its environment
 
 ### S2 Build and release pipeline
 

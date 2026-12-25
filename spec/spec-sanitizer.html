@@ -502,6 +502,7 @@ sanitizer <strong>check files</strong> &lt;source&gt;                   show whi
     <tr><td><code>--in-place</code></td><td><code>SANITIZER_FILES_IN_PLACE</code></td><td><code>export files</code></td><td>Replace the files in <code>&lt;source&gt;</code> itself. Refused together with <code>&lt;directory&gt;</code></td></tr>
   </tbody>
 </table>
+<p><code>check db</code> runs the same checks as <code>export db</code> and stops before the dump, so the 2 always agree. It exits with <code>0</code> for good rules, <code>2</code> for bad ones and <code>1</code> when it can't connect. It lists the rules for tables that don't exist, and reads no rows.</p>
 <p>An empty variable counts as not set. An empty option isn't skipped, so <code>--profile=</code> is an error and never falls back to another profile.</p>
 <p>The table options are passed on as gdpr-dump's own <code>truncate</code> and <code>tables_blacklist</code>.</p>
 

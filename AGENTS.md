@@ -24,14 +24,14 @@ Multi-command CLI application structure:
   words of a command name, such as `export db`, before Symfony Console reads it
 - **Commands:** `src/Command/` directory
 
-`UnbuiltCommand` stands in for each command that isn't built yet: `export files`,
-`check db` and `check files`. It accepts any input, prints an error and exits
-with code 1.
+`UnbuiltCommand` stands in for each command that isn't built yet: `export files`
+and `check files`. It accepts any input, prints an error and exits with code 1.
 
-### Database export
+### Database export and check
 
-`ExportDbCommand` reads the connection and the filename.
-`src/Database/DatabaseExporter.php` runs gdpr-dump in the same process:
+`DatabaseCommand` reads the connection for `ExportDbCommand` and `CheckDbCommand`.
+`src/Database/DatabaseExporter.php` runs gdpr-dump in the same process for both.
+`check()` and `export()` share every step before the dump, so they can't disagree:
 
 - It passes the configuration as an array. The credentials never go into a file
   or a command's arguments.
@@ -44,11 +44,9 @@ with code 1.
   set, so put the exceptions of a preset rule in `parameters` and never use
   `condition` or a top-level `chain`. A change that protects less is a breaking
   change.
-- It runs gdpr-dump's dry run first. An error there is a `ConfigException` (exit
-  code 2), unless the connection failed. An error after it is an
-  `ExportException` (exit code 1).
-- It refuses a rule for a binary column while `hex_blob` is on, because the
-  converter would get hexadecimal text and could leave the real value.
+- It runs `RuleChecker` first. An error there is a `ConfigException` (exit code
+  2), unless the connection failed. An error after it is an `ExportException`
+  (exit code 1).
 - It adds the tables of `--structure-tables` and `--exclude-tables` after
   gdpr-dump compiles the configuration, so an `if_version` rule can't replace
   them. The structure tables go before the profile's, because gdpr-dump uses the
@@ -63,8 +61,19 @@ original. To cover another column type, add it to `createTables()` there.
 Only the dump goes to standard output.
 
 `export()` returns a `Report`, which `ErrorOutputTrait::writeReport()` prints to
-standard error. `src/Report/Report.php` holds names and counts for any command.
+standard error. The `Report` of `check()` is the result of `check db`, so it goes
+to standard output. `src/Report/Report.php` holds names and counts for any command.
 Never add a value from the database, the files or the configuration to it.
+
+`src/Database/RuleChecker.php` runs gdpr-dump's dry run and checks what it
+misses. It never reads rows:
+
+- It leaves `variables` out of the dry run, because the dry run runs their
+  queries.
+- It prepares the SQL in the rules on the server and parses the conditions as PHP,
+  but runs neither.
+- It refuses a rule for a binary column while `hex_blob` is on, because the
+  converter would get hexadecimal text and could leave the real value.
 
 `src/Database/DumpTarget.php` is where the dump goes. A file gets its name only
 in `commit()`, after the whole dump is on the disk:
@@ -80,7 +89,8 @@ in `commit()`, after the whole dump is on the disk:
 To build one of these commands:
 
 1. Create a class in `src/Command/`, such as `ExportDbCommand.php`, that extends
-   `ProfileCommand`. Give it the same command name. If it overrides
+   `ProfileCommand`, or `DatabaseCommand` if it needs the database. Give it the
+   same command name. If it overrides
    `configure()`, it calls the parent method first.
 2. Put the work in `executeProfile()`. It gets the `Profile` of the run:
    `getGdprDump()` and `getFilesMap()` return the rules, and `$directory` is where
@@ -232,8 +242,8 @@ Every test uses these 2 packages in place of its own helpers:
   with `FileAssertionsTrait` and `DirectoryAssertionsTrait`.
 
 Extend `FunctionalTestCase` in functional tests. It includes the process and
-file traits, and `runSanitizer()` runs `bin/sanitizer`. To test `export db` with
-a real database, extend `DatabaseTestCase`.
+file traits, and `runSanitizer()` runs `bin/sanitizer`. To test a command with a
+real database, extend `DatabaseTestCase`.
 
 Tests should use PHPUnit 12 features:
 

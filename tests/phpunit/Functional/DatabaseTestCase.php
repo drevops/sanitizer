@@ -8,7 +8,7 @@ use AlexSkrypnyk\File\File;
 use DrevOps\Sanitizer\Tests\Traits\DatabaseTrait;
 
 /**
- * Base class for tests that run "export db" with a real database.
+ * Base class for tests that run a command with a real database.
  */
 abstract class DatabaseTestCase extends FunctionalTestCase {
 

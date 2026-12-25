@@ -16,7 +16,7 @@ To fix the PHP_CodeSniffer and Rector issues that the linters report, run `compo
 
 ### Run the database tests
 
-The tests of `export db` need a MySQL or MariaDB server, and are skipped without one. To run them:
+The tests of `export db` and `check db` need a MySQL or MariaDB server, and are skipped without one. To run them:
 
 1. Start a server:
 
