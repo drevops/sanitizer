@@ -38,6 +38,23 @@ The tests of `export db` and `check db` need a MySQL or MariaDB server, and are 
 
 `SANITIZER_TEST_DB_USER` sets the database user. Its default is `root`.
 
+### Run the Drupal site tests
+
+These tests install a real Drupal site, export it and search the dump for personal data and credentials. They are skipped when the site's packages aren't installed. To run them:
+
+1. Start a database server, as in [Run the database tests](#run-the-database-tests).
+2. Install the packages of the site, which needs the `gd` extension:
+
+   ```bash
+   composer install --working-dir=tests/drupal
+   ```
+
+3. Run the tests:
+
+   ```bash
+   SANITIZER_TEST_DB_HOST=127.0.0.1 SANITIZER_TEST_DB_PORT=33060 SANITIZER_TEST_DB_PASSWORD=root ./vendor/bin/phpunit --no-coverage --group drupal
+   ```
+
 ## Submit a change
 
 Follow these rules for every pull request:

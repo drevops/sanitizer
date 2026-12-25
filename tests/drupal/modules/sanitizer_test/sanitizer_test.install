@@ -1,0 +1,24 @@
+<?php
+
+/**
+ * @file
+ * Install functions for the Sanitizer test module.
+ */
+
+declare(strict_types=1);
+
+use Drupal\comment\Entity\Comment;
+use Drupal\user\Entity\User;
+
+/**
+ * Save every user and comment again.
+ */
+function sanitizer_test_update_11001(): string {
+  $entities = [...User::loadMultiple(), ...Comment::loadMultiple()];
+
+  foreach ($entities as $entity) {
+    $entity->save();
+  }
+
+  return sprintf('Saved %d entities.', count($entities));
+}

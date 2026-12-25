@@ -227,10 +227,19 @@ composer install
   to run them.
 - `database-tls` - needs a server with TLS, on top of the `database` group. CI
   leaves it out on MariaDB 10.6 and 10.11, which have no TLS by default.
+- `drupal` - installs the Drupal site in `tests/drupal/`, and needs a server as
+  the `database` group does. A test is skipped if the site's packages aren't
+  installed.
 
 The `Dummy files without GD` CI job installs these programs, runs every test
-outside the `gd` and `database` groups without GD, and fails if a test is
-skipped. The `Database tests` jobs run the `database` group.
+outside the `gd`, `database` and `drupal` groups without GD, and fails if a test
+is skipped. The `Database tests` jobs run the `database` group, and the `Drupal
+site tests` jobs run the `drupal` group.
+
+`DrupalSiteTest` puts a mark in every place that has a rule and searches for the
+marks. When you add a rule to the preset, add its column or table to the
+constants there, or `testEveryPresetRuleHasMark()` fails. If Drupal doesn't save
+a value there on its own, add it to `tests/drupal/seed.php`.
 
 ### Writing Tests
 

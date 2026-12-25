@@ -1,0 +1,4 @@
+name: Sanitizer test
+type: module
+description: Has a database update for the sanitized copy of the test site.
+core_version_requirement: ^11

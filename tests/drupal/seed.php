@@ -1,0 +1,67 @@
+<?php
+
+/**
+ * @file
+ * Fills the test site with marked values. Run it with "drush php:script".
+ *
+ * The first argument is a JSON map of the marks, keyed by "table.column". The
+ * content is saved through Drupal, so a mark also gets to every other place
+ * where Drupal copies the value.
+ */
+
+declare(strict_types=1);
+
+use Drupal\comment\Entity\Comment;
+use Drupal\field\Entity\FieldConfig;
+use Drupal\field\Entity\FieldStorageConfig;
+use Drupal\node\Entity\Node;
+use Drupal\user\Entity\User;
+
+/** @var array<int, string> $extra */
+/** @var array<string, string> $marks */
+$marks = json_decode($extra[0], TRUE, 512, JSON_THROW_ON_ERROR);
+
+FieldStorageConfig::create(['entity_type' => 'user', 'field_name' => 'field_profile', 'type' => 'string_long'])->save();
+FieldConfig::create(['entity_type' => 'user', 'bundle' => 'user', 'field_name' => 'field_profile', 'label' => 'Profile'])->save();
+
+$user = User::create([
+  'name' => 'editor',
+  'mail' => $marks['users_field_data.mail'] . '@example.com',
+  'init' => $marks['users_field_data.init'] . '@example.com',
+  'status' => 1,
+  'field_profile' => json_encode(['language' => 'en', 'contact' => ['phone' => $marks['user__field_profile.field_profile_value']]]),
+]);
+$user->save();
+\Drupal::service('user.data')->set('sanitizer_test', $user->id(), 'delivery', ['method' => 'post', 'contact' => ['address' => $marks['users_data.value']]]);
+
+// Drupal saves only the hash of a password, so the mark replaces it.
+\Drupal::database()->update('users_field_data')->fields(['pass' => $marks['users_field_data.pass']])->condition('uid', 0, '<>')->execute();
+
+$node = Node::create(['type' => 'article', 'title' => 'Test article', 'uid' => $user->id(), 'status' => 1]);
+$node->save();
+
+foreach ([(int) $user->id(), 0] as $uid) {
+  Comment::create([
+    'entity_type' => 'node',
+    'entity_id' => $node->id(),
+    'field_name' => 'comment',
+    'comment_type' => 'comment',
+    'uid' => $uid,
+    'subject' => 'Test comment',
+    'comment_body' => ['value' => 'Test comment text', 'format' => 'plain_text'],
+    'name' => $marks['comment_field_data.name'],
+    'mail' => $marks['comment_field_data.mail'] . '@example.com',
+    'homepage' => 'https://example.com/' . $marks['comment_field_data.homepage'],
+    'status' => 1,
+  ])->save();
+}
+
+// Drupal creates these tables when something is saved in them.
+\Drupal::flood()->register('test');
+\Drupal::service('session_handler.storage')->write('test', 'test');
+
+// This fills the search index.
+\Drupal::service('cron')->run();
+
+// The update hook of the module becomes a pending update.
+\Drupal::service('update.update_hook_registry')->setInstalledVersion('sanitizer_test', 11000);

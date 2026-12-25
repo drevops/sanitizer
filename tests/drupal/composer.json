@@ -1,0 +1,46 @@
+{
+    "name": "drevops/sanitizer-test-site",
+    "description": "The Drupal site that the leak tests export.",
+    "license": "GPL-3.0-or-later",
+    "type": "project",
+    "require": {
+        "php": ">=8.4",
+        "composer/installers": "^2.3",
+        "drupal/core-composer-scaffold": "^11.4",
+        "drupal/core-recommended": "^11.4",
+        "drush/drush": "^13.7"
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true,
+    "config": {
+        "allow-plugins": {
+            "composer/installers": true,
+            "drupal/core-composer-scaffold": true,
+            "php-http/discovery": false,
+            "symfony/runtime": true,
+            "tbachert/spi": false
+        },
+        "platform": {
+            "php": "8.4"
+        },
+        "sort-packages": true
+    },
+    "extra": {
+        "drupal-scaffold": {
+            "file-mapping": {
+                "[project-root]/.editorconfig": false,
+                "[project-root]/.gitattributes": false,
+                "[project-root]/recipes/README.txt": false
+            },
+            "gitignore": false,
+            "locations": {
+                "web-root": "web/"
+            }
+        },
+        "installer-paths": {
+            "web/core": [
+                "type:drupal-core"
+            ]
+        }
+    }
+}

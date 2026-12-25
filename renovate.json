@@ -1,5 +1,6 @@
 {
     "extends": ["config:recommended"],
+    "ignorePaths": ["**/node_modules/**", "**/vendor/**"],
     "automerge": true,
     "rangeStrategy": "bump",
     "dependencyDashboard": {
