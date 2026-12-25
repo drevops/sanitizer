@@ -1,0 +1,60 @@
+name: Benchmark
+
+on:
+  pull_request:
+    branches:
+      - main
+      - 'feature/**'
+    paths:
+      - '.github/workflows/benchmark.yml'
+      - 'tests/benchmark/**'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: benchmark-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  benchmark:
+    name: Benchmark on 10 GB
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: 8.4
+
+      - name: Install dependencies
+        run: composer install --no-scripts
+
+      - name: Free disk space for the database and a dump
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+          df --human-readable /
+
+      - name: Show the hardware
+        run: |
+          lscpu
+          free --giga
+
+      - name: Fill the database
+        run: docker compose --file tests/benchmark/compose.yml run --rm benchmark fill
+
+      - name: Measure
+        shell: bash # Has "pipefail", so a failed measurement fails the step.
+        run: docker compose --file tests/benchmark/compose.yml run --rm benchmark measure | tee measure.txt
+
+      - name: Add the results to the summary
+        run: grep '^|' measure.txt >> "$GITHUB_STEP_SUMMARY"
