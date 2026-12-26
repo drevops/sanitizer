@@ -32,6 +32,18 @@ class FileWalker {
   public function __construct(protected string $source) {}
 
   /**
+   * Get the absolute path to the directory, with links resolved.
+   *
+   * @throws \DrevOps\Sanitizer\Files\FilesException
+   *   When the source is not a directory.
+   */
+  public function getRoot(): string {
+    $root = is_dir($this->source) ? realpath($this->source) : FALSE;
+
+    return $root === FALSE ? throw new FilesException(sprintf('The source "%s" is not a directory or cannot be read.', $this->source)) : $root;
+  }
+
+  /**
    * Walk the directory and everything below it.
    *
    * Links are not followed. The counts are complete after the last file.
@@ -47,9 +59,8 @@ class FileWalker {
     $this->linksCount = 0;
     $this->specialsCount = 0;
 
-    if (!is_dir($this->source)) {
-      throw new FilesException(sprintf('The source "%s" is not a directory or cannot be read.', $this->source));
-    }
+    // Refuses a wrong source.
+    $this->getRoot();
 
     yield from $this->walkDirectory('');
   }

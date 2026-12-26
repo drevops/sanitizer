@@ -879,7 +879,8 @@ sanitizer export db --profile=migration --database=old_site</pre>
   <li><strong>Images and <code>pdf</code> can't show every character.</strong> A <code>pdf</code> has the Western European ones, and an image drawn with GD has the Central European ones. A question mark replaces any other character. A <code>pdf</code> has 1 page, so a text that's too long for it is cut off.</li>
   <li><strong>The type comes from the file's extension.</strong> The real content is opened only to read an image's size.</li>
   <li><strong>Files are copied 1 by 1</strong> and never collected first. A tar archive on standard output needs no space on disk, and the caller can upload each file as it arrives.</li>
-  <li><strong>The target directory has to be empty or new</strong>, and outside the source. A failed run removes what it wrote.</li>
+  <li><strong>The target directory has to be empty or new</strong>, and outside the source. A failed or interrupted run removes what it wrote. Until the copy is complete, the directory has a marker file, <code>.sanitizer-*.tmp</code>.</li>
+  <li><strong>Files and directories keep their permissions</strong>, limited by the umask, so a private file stays private. Dates aren't copied, and neither are empty directories.</li>
   <li><strong>Links aren't followed.</strong> They're left out and counted. <code>&lt;source&gt;</code> itself can be a link.</li>
   <li><strong>Sockets, pipes and devices are left out</strong>, and counted apart from links.</li>
   <li><strong>A directory that can't be read ends the run</strong> with exit code <code>1</code>. A file that the site deletes during the run is skipped.</li>
@@ -971,7 +972,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
   <tbody>
     <tr><td><code>0</code></td><td>Complete</td></tr>
     <tr><td><code>1</code></td><td>Failed: Drush, the connection, the disk, or the export</td></tr>
-    <tr><td><code>2</code></td><td>An option or the configuration is wrong. Nothing was written</td></tr>
+    <tr><td><code>2</code></td><td>An option, the configuration or the target directory is wrong. Nothing was written</td></tr>
     <tr><td>Over <code>128</code></td><td>Stopped by a signal, such as <code>130</code> for Ctrl-C</td></tr>
   </tbody>
 </table>

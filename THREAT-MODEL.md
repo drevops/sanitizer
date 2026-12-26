@@ -3,7 +3,7 @@
 
 ## System
 
-Sanitizer is a PHP command-line app that makes a sanitized copy of a site's database and files. It ships as a PHAR attached to each GitHub release and runs inside a hosting environment, next to the real data. The person or job that runs it is its operator. `export db` writes a sanitized database dump by running gdpr-dump in the same process. `check db` checks the rules in the same way and writes no dump. `check files` lists the files of a directory with the action that the rules give each one, and writes no copy. It reads the names and types of files, but not their content. `export files` is registered but not built: it ignores its input and fails. `spec/spec-sanitizer.html` describes how it will work. The files in `tests/`, `spec/`, `playground/` and `.github/` do not ship in the PHAR. The scripts in `playground/` run only in development and CI, on invented data in a MySQL server that listens on 127.0.0.1.
+Sanitizer is a PHP command-line app that makes a sanitized copy of a site's database and files. It ships as a PHAR attached to each GitHub release and runs inside a hosting environment, next to the real data. The person or job that runs it is its operator. `export db` writes a sanitized database dump by running gdpr-dump in the same process. `check db` checks the rules in the same way and writes no dump. `check files` lists the files of a directory with the action that the rules give each one, and writes no copy. It reads the names and types of files, but not their content. `export files` writes a sanitized copy of a files directory to another directory. The files in `tests/`, `spec/`, `playground/` and `.github/` do not ship in the PHAR. The scripts in `playground/` run only in development and CI, on invented data in a MySQL server that listens on 127.0.0.1.
 
 ## Principals
 
@@ -19,7 +19,7 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
 
 - A1 Release assets: a changed PHAR runs inside hosting environments that hold real personal data.
 - A2 Release signing key and the `release` environment: they let an attacker publish an asset that passes verification.
-- A3 Personal data and credentials of the operator's site: `export db` reads them, and `check db` reads the credentials.
+- A3 Personal data and credentials of the operator's site: `export db` and `export files` read them, and `check db` reads the credentials.
 
 ## Wanted
 
@@ -27,6 +27,8 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
 - W2 A dependency that can change without a change to `composer.json` or `composer.lock`. Where: S3. Why: the PHAR contains every dependency (assumed).
 - W3 An unbuilt command that reports success. Where: S1. Why: a caller could treat a missing copy as a sanitized one (assumed).
 - W4 A dump that has real values although the profile has a rule for them, from a run that exits with code 0. Where: S1. Why: P6 gets data that the operator believes is replaced (assumed).
+
+- W5 The real content of a file in a copy although no `keep` line matches the file, or content from outside the source. Where: S1. Why: the copy goes to people who must not see it (assumed).
 
 ## Not wanted
 
@@ -41,10 +43,10 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
 
 - paths: `bin/**`, `src/**`, except `src/Dummy/**`, and `resources/presets/**`
 - reached by: P3, P5, P7
-- input: command-line arguments and options. `export db` and `check db` read the configuration file, the files that `extends` names, `%env()%` placeholders in the rules, the variables `SANITIZER_CONFIG`, `SANITIZER_PROFILE` and `SANITIZER_DB_*`, the output of the project's own `vendor/bin/drush sql:conf` when no part of the connection is set, and the schema of the source database. `export db` also reads its content. `check files` reads the configuration file, the variables `SANITIZER_CONFIG`, `SANITIZER_PROFILE` and `SANITIZER_FILES_EXCLUDE`, and the names and types of the files in the source directory. The operator is responsible for the content of the configuration file (assumed)
+- input: command-line arguments and options. `export db` and `check db` read the configuration file, the files that `extends` names, `%env()%` placeholders in the rules, the variables `SANITIZER_CONFIG`, `SANITIZER_PROFILE` and `SANITIZER_DB_*`, the output of the project's own `vendor/bin/drush sql:conf` when no part of the connection is set, and the schema of the source database. `export db` also reads its content. `check files` reads the configuration file, the variables `SANITIZER_CONFIG`, `SANITIZER_PROFILE` and `SANITIZER_FILES_EXCLUDE`, and the names and types of the files in the source directory. `export files` reads the same, and the content of the files. The operator is responsible for the content of the configuration file (assumed)
 - invariants:
   - I1 Only 2 adjacent arguments that exactly spell a registered command name are joined, and the result goes only to Symfony Console's command lookup. Enforced: `src/Application.php` `joinCommandName`.
-  - I2 A command that is not built reads no data, and exits with a non-zero code whenever it runs. Symfony Console answers `--help` and `--version` without running it. Enforced: `src/Command/UnbuiltCommand.php` `execute`.
+  - I2 (retired)
   - I9 An error from loading a profile never contains values from inside `gdpr_dump` and `map`, or the YAML parser's own message, because the file can hold a password. gdpr-dump's own messages can quote a value from the rules, such as a query, but never the password or the database URL. Enforced: `src/Config/ProfileLoader.php` `read`, `getMap`, and `src/Database/DatabaseExporter.php` `hideDatabaseUrl`.
   - I10 The content of `gdpr_dump` and `map` is not checked when a profile is loaded. The command that uses it checks it, including paths that start from the directory of the configuration file. A rule for a table that does not exist is ignored, so 1 profile works for sites with different modules. Enforced: `src/Database/DatabaseExporter.php` `validate` and `src/Database/RuleChecker.php` `check` for `gdpr_dump`, and `src/Files/FilesMap.php` `create` and `src/Files/Pattern.php` for `map`, before the source is read.
   - I15 A message from `export db` or `check db` never contains a value from the database. Enforced: `src/Database/DatabaseExporter.php` `dump`, which hides the value that the date converters quote.
@@ -63,10 +65,13 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
   - I27 `check db` reads no rows of the source database. The SQL in the rules is prepared on the server and the conditions are parsed, but neither is run. Enforced: `src/Database/RuleChecker.php` `check`, `checkQueries`, `checkConditions`.
   - I31 The streaming export quotes values under the SQL mode, character set and time zone that its dump sets, from the same constants. A value in a numeric column is written without quotes only when it is a number, and names are quoted and never written in a comment. This export applies no rules, and only the benchmark uses it. Before a command does, W4, I15, I16, I24 and I26 must hold for it too. Enforced: `src/Database/Dump/Connection.php` `SESSION_STATEMENTS`, and `src/Database/Dump/SqlWriter.php` `writeHeader`, `writeRows`, `writeTrigger`.
   - I34 A file that no line of `map` matches gets a dummy, and so does a file that an expression cannot be compared with. An `--exclude` path that cannot be compared leaves the file out. The `drupal` preset keeps the real content of every `.htaccess` file. Enforced: `src/Files/FilesMap.php` `decide`, and `resources/presets/drupal-files.yml`.
-  - I35 Links, sockets, pipes and devices below the source are left out and counted. The type is checked before a directory is opened, so P5 can replace a directory with a link between the 2 steps. A command that copies files must check that the resolved path of each file is inside the source. Enforced: `src/Files/FileWalker.php` `walkDirectory`.
+  - I35 Links, sockets, pipes and devices below the source are left out and counted. The type is checked before a directory is opened, so P5 can replace a directory with a link between the 2 steps. A kept file is opened first. Its path must then resolve to itself, and on Linux the kernel must name that path for the open file. On other systems only the paths are compared, so a link that is swapped in for a moment can go unnoticed. Enforced: `src/Files/FileWalker.php` `walkDirectory`, and `src/Files/FilesExporter.php` `openOriginal`, `isOpenedFrom`.
   - I36 Control characters in the name of a directory that cannot be read are escaped in the error, because P5 controls the name. Enforced: `src/Files/FileWalker.php` `walkDirectory`.
   - I37 The output of `check files` has only paths, patterns from the rules, actions and numbers. It never has the text or the replacement path of a line. Control characters in paths are escaped, because P5 controls the names. Enforced: `src/Command/CheckFilesCommand.php` `executeMap`, and `src/Report/Report.php` `escapeControls`.
-- sinks: running the project's Drush, SQL on the source database, SQL from the rules that is only prepared there, conditions that are only parsed with `token_get_all()`, SQL in the database where the dump is loaded, the dump file or standard output, standard error for messages and the names in the report, `eval()` of gdpr-dump conditions from the configuration, `unserialize()` of column values in the `serializedData` converter, and `sh`, which runs a fixed cleanup script with the path of the temporary file as an argument and only `PATH` in its environment
+  - I38 `export files` writes only to a directory that is empty or new and outside the source. Files are created without replacing or following anything that exists, with access for the owner only, and then get the permissions of the original, limited by the umask. Enforced: `src/Files/FilesTarget.php` `open`, `write`.
+  - I39 An incomplete copy has a marker file with a random name. Everything in the target directory is removed when the run ends while its marker is there, and never otherwise. The marker is created only in an empty directory. Enforced: `src/Files/FilesTarget.php` `open`, `commit`, `close`, `CLEANUP_SCRIPT`.
+  - I40 The report and the errors of `export files` have numbers, paths and patterns, and never the content of a file. Control characters in paths from the source are escaped. Enforced: `src/Files/FilesExporter.php` `export`, and `src/Files/FileCallTrait.php` `call`.
+- sinks: running the project's Drush, SQL on the source database, SQL from the rules that is only prepared there, conditions that are only parsed with `token_get_all()`, SQL in the database where the dump is loaded, the dump file or standard output, standard error for messages and the names in the report, `eval()` of gdpr-dump conditions from the configuration, `unserialize()` of column values in the `serializedData` converter, the target directory of `export files`, and `sh`, which runs a fixed cleanup script with the path of the temporary file or the target directory as an argument and only `PATH` in its environment
 
 ### S2 Build and release pipeline
 
@@ -97,10 +102,10 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
 
 - paths: `src/Dummy/**`, `resources/dummies/**`
 - reached by: P5
-- input: the path of an original file, the header of an original image, and the text of the dummy from the configuration. No command calls the generator yet.
+- input: the path of an original file, the header of an original image, and the text of the dummy from the configuration. `export files` calls the generator.
 - invariants:
   - I11 A dummy holds nothing from the original except the width and height of an image. Enforced: `src/Dummy/SvgImage.php` `parseSize`, `src/Dummy/RasterImage.php` `create`.
-  - I12 The declared size of an image is checked against a pixel limit and the available memory before the image is created. Enforced: `src/Dummy/RasterImage.php` `create`.
+  - I12 The declared size of an image is checked against a pixel limit and the available memory before the image is created. The limits apply to each image, and nothing limits the total work of a run. Enforced: `src/Dummy/RasterImage.php` `create`.
   - I13 `getimagesize()` reads only a file with the signature of a PNG, JPEG, GIF or WebP image, and only the first 64 KB of an SVG drawing are read. Enforced: `src/Dummy/RasterImage.php` `readSize`, `src/Dummy/SvgImage.php` `readSize`.
   - I14 A file extension selects a template only inside `resources/dummies`. Enforced: `src/Dummy/FileType.php` `fromPath`.
   - I32 The text of a dummy is plain text. It is escaped for the format of the dummy, so it cannot add markup or script. Enforced: `src/Dummy/DummyText.php` `toXml`, `src/Dummy/TextFile.php` `create`, `src/Dummy/PdfDocument.php` `create`.

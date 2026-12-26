@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace DrevOps\Sanitizer\Tests\Integration;
 
-use AlexSkrypnyk\File\File;
 use DrevOps\Sanitizer\Application;
-use DrevOps\Sanitizer\Command\UnbuiltCommand;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -15,7 +13,6 @@ use PHPUnit\Framework\Attributes\Group;
  * Integration test for the application entry point.
  */
 #[CoversClass(Application::class)]
-#[CoversClass(UnbuiltCommand::class)]
 #[Group('command')]
 final class ApplicationTest extends IntegrationTestCase {
 
@@ -32,40 +29,6 @@ final class ApplicationTest extends IntegrationTestCase {
   public static function dataProviderList(): \Iterator {
     yield 'list command' => [['list']];
     yield 'no command' => [[]];
-  }
-
-  #[DataProvider('dataProviderUnbuiltCommand')]
-  public function testUnbuiltCommand(array $arguments, string $expected_name): void {
-    $this->runSanitizer($arguments);
-
-    $this->assertSame(1, $this->processGet()->getExitCode());
-    $this->assertSame('', $this->processGet()->getOutput());
-    $this->assertProcessErrorOutputContainsOrNot(sprintf('+ The "%s" command is not built yet.', $expected_name));
-  }
-
-  public static function dataProviderUnbuiltCommand(): \Iterator {
-    yield 'export files' => [['export', 'files'], 'export files'];
-    yield 'arguments' => [['export', 'files', 'source', 'target'], 'export files'];
-    yield 'options' => [['export', 'files', '--exclude=tmp', '--profile', 'site', 'source'], 'export files'];
-    yield 'option before the name' => [['--profile=site', 'export', 'files'], 'export files'];
-    yield 'arguments that repeat a command name' => [['export', 'files', 'check', 'db'], 'export files'];
-    yield 'name as a single argument' => [['export files'], 'export files'];
-    yield 'quiet' => [['export', 'files', '--quiet'], 'export files'];
-  }
-
-  public function testUnbuiltCommandLeavesFilesUnchanged(): void {
-    $source = File::mkdir(self::$sut . '/source');
-    File::dump($source . '/private/report.txt', 'Original content');
-
-    $this->runSanitizer(['export', 'files', $source, self::$sut . '/target']);
-    $this->assertProcessFailed();
-
-    $this->runSanitizer(['export', 'files', $source, '--in-place']);
-    $this->assertProcessFailed();
-
-    $this->assertFilesDoNotExist(self::$sut, ['target']);
-    $this->assertCount(1, File::scandir(self::$sut));
-    $this->assertFileContainsString($source . '/private/report.txt', 'Original content');
   }
 
   #[DataProvider('dataProviderHelp')]

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DrevOps\Sanitizer\Database;
 
+use DrevOps\Sanitizer\Process\CleanupProcess;
+
 /**
  * The file or stream that a dump is written to.
  *
@@ -26,12 +28,9 @@ class DumpTarget {
   ];
 
   /**
-   * Removes the file in its first argument when its input ends.
-   *
-   * The signals that end the app also reach this script, because both are in
-   * the same process group.
+   * Removes the file in its first argument.
    */
-  protected const string CLEANUP_SCRIPT = 'trap "" HUP INT QUIT TERM; read -r _; rm -f -- "$1"';
+  protected const string CLEANUP_SCRIPT = 'rm -f -- "$1"';
 
   /**
    * The open file.
@@ -55,20 +54,6 @@ class DumpTarget {
   protected mixed $filter = NULL;
 
   /**
-   * The process that removes the temporary file if the app is stopped.
-   *
-   * @var resource|null
-   */
-  protected mixed $cleanupProcess = NULL;
-
-  /**
-   * The input of the cleanup process.
-   *
-   * @var resource|null
-   */
-  protected mixed $cleanupInput = NULL;
-
-  /**
    * Path to the file to create, with links resolved.
    */
   protected string $target = '';
@@ -83,9 +68,10 @@ class DumpTarget {
    *
    * @param string $path
    *   Path to a file, or "php://stdout".
+   * @param \DrevOps\Sanitizer\Process\CleanupProcess $cleanupProcess
+   *   Removes the temporary file if the app is stopped.
    */
-  public function __construct(protected string $path) {
-  }
+  public function __construct(protected string $path, protected CleanupProcess $cleanupProcess = new CleanupProcess()) {}
 
   /**
    * Open the target.
@@ -165,15 +151,7 @@ class DumpTarget {
         $this->file = NULL;
       }
 
-      if ($this->cleanupInput !== NULL) {
-        fclose($this->cleanupInput);
-        $this->cleanupInput = NULL;
-      }
-
-      if ($this->cleanupProcess !== NULL) {
-        proc_close($this->cleanupProcess);
-        $this->cleanupProcess = NULL;
-      }
+      $this->cleanupProcess->stop();
     }
     finally {
       restore_error_handler();
@@ -198,7 +176,7 @@ class DumpTarget {
     $temporary = dirname($target) . '/.sanitizer-' . bin2hex(random_bytes(8)) . '.tmp';
 
     // The process starts first, so the file never exists without it.
-    $this->startCleanup($temporary);
+    $this->cleanupProcess->start(static::CLEANUP_SCRIPT, [$temporary]);
     $umask = umask(0177);
 
     try {
@@ -230,33 +208,6 @@ class DumpTarget {
     }
 
     return $file ?: throw new \RuntimeException(sprintf('Cannot write "%s".', $this->path));
-  }
-
-  /**
-   * Start the process that removes the temporary file if the app is stopped.
-   *
-   * It also covers signals that PHP can't handle, and needs no extension. The
-   * export continues without it on a system that can't start it.
-   */
-  protected function startCleanup(string $temporary): void {
-    if (!function_exists('proc_open')) {
-      return;
-    }
-
-    $null = ['file', '/dev/null', 'w'];
-
-    try {
-      // The environment of the app can have the database password.
-      $process = proc_open(['sh', '-c', static::CLEANUP_SCRIPT, 'sh', $temporary], [['pipe', 'r'], $null, $null], $pipes, NULL, ['PATH' => (string) getenv('PATH')]);
-    }
-    catch (\Throwable) {
-      return;
-    }
-
-    if (is_resource($process)) {
-      $this->cleanupProcess = $process;
-      $this->cleanupInput = $pipes[0];
-    }
   }
 
 }

@@ -7,7 +7,7 @@ namespace DrevOps\Sanitizer;
 use DrevOps\Sanitizer\Command\CheckDbCommand;
 use DrevOps\Sanitizer\Command\CheckFilesCommand;
 use DrevOps\Sanitizer\Command\ExportDbCommand;
-use DrevOps\Sanitizer\Command\UnbuiltCommand;
+use DrevOps\Sanitizer\Command\ExportFilesCommand;
 use Symfony\Component\Console\Application as ConsoleApplication;
 use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Console\Input\InputInterface;
@@ -47,7 +47,7 @@ class Application extends ConsoleApplication {
     return [
       ...parent::getDefaultCommands(),
       new ExportDbCommand(),
-      new UnbuiltCommand('export files', 'Write a sanitized copy of a files directory'),
+      new ExportFilesCommand(),
       new CheckDbCommand(),
       new CheckFilesCommand(),
     ];
