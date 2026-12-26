@@ -552,6 +552,7 @@ profiles:
 <p>A run names the profile it needs:</p>
 <pre>sanitizer export db                             <span class="c"># the site profile</span>
 sanitizer export db --profile=migration --database=old_site</pre>
+<p>The second run connects to another database, so <code>SANITIZER_DB_USER</code>, <code>SANITIZER_DB_PASSWORD</code> and the host have to be set too. Drush is only asked when nothing is set.</p>
 <p>Nothing is shared between profiles. Here, <code>migration</code> has no preset and doesn't know the rule for <code>customer</code>.</p>
 <table>
   <thead>
