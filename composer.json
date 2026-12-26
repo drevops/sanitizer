@@ -36,6 +36,7 @@
         "ergebnis/composer-normalize": "^2.59.0",
         "mikey179/vfsstream": "^1.6.12",
         "opis/closure": "^4.5.0",
+        "phpbench/phpbench": "^1.7.1",
         "phpstan/phpstan": "^2.4.0",
         "phpunit/phpunit": "^12.5.48",
         "rector/rector": "^2.9.4"
@@ -102,6 +103,7 @@
         "sort-packages": true
     },
     "scripts": {
+        "benchmark": "phpbench run --report=aggregate",
         "build": [
             "@composer bin box require --dev humbug/box",
             "box validate",

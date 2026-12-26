@@ -1,0 +1,9 @@
+{
+    "$schema": "./vendor/phpbench/phpbench/phpbench.schema.json",
+    "runner.bootstrap": "vendor/autoload.php",
+    "runner.file_pattern": "*Bench.php",
+    "runner.path": "tests/benchmark",
+    "runner.php_config": {
+        "memory_limit": "1G"
+    }
+}

@@ -1,0 +1,173 @@
+name: Compare performance
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+      - 'feature/**'
+    paths:
+      - '.github/workflows/compare-performance.yml'
+      - 'bin/**'
+      - 'composer.json'
+      - 'composer.lock'
+      - 'phpbench.json'
+      - 'resources/presets/**'
+      - 'src/**'
+      - 'tests/benchmark/**'
+  workflow_dispatch:
+    inputs:
+      base:
+        description: The branch, tag or commit to compare with
+        required: true
+        default: main
+      head:
+        description: The branch, tag or commit with the change
+        required: true
+
+permissions: {}
+
+concurrency:
+  # Every merge to "main" is measured, so its runs never replace each other.
+  group: compare-performance-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    name: Compare performance
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout the benchmarks
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          path: tool
+          persist-credentials: false
+
+      # The directories "base" and "head" have names of the same length, because
+      # the length of a path can change the time and the memory a little.
+      - name: Checkout the revisions
+        working-directory: tool
+        run: |
+          find_commit() {
+            git rev-parse --verify --quiet --end-of-options "origin/$1^{commit}" || git rev-parse --verify --end-of-options "$1^{commit}"
+          }
+
+          case "$GITHUB_EVENT_NAME" in
+            # The checkout is the merge of the pull request into its base.
+            pull_request) base=$(git rev-parse HEAD^1); head=$(git rev-parse HEAD) ;;
+            workflow_dispatch) base=$(find_commit "$INPUT_BASE"); head=$(find_commit "$INPUT_HEAD") ;;
+            *) base=''; head=$(git rev-parse HEAD) ;;
+          esac
+
+          git worktree add --detach ../head "$head"
+          [ -z "$base" ] || git worktree add --detach ../base "$base"
+          { echo "BASE=$base"; echo "HEAD=$head"; } >> "$GITHUB_ENV"
+        env:
+          INPUT_BASE: ${{ inputs.base }}
+          INPUT_HEAD: ${{ inputs.head }}
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: 8.4
+          coverage: none
+
+      - name: Install the dependencies of the benchmarks
+        run: composer install --no-scripts --working-dir=tool
+
+      - name: Install the dependencies of each revision
+        run: |
+          for directory in base head; do
+            [ ! -d "$directory" ] || composer install --no-scripts --no-dev --working-dir="$directory"
+          done
+
+      - name: Start the database server
+        run: docker compose --file tool/tests/benchmark/compose.yml up --detach --wait database
+
+      - name: Fill the databases
+        run: php tool/tests/benchmark/benchmark.php prepare
+        env: &connection
+          SANITIZER_DB_HOST: 127.0.0.1
+          SANITIZER_DB_PORT: 33470
+          SANITIZER_DB_USER: root
+          SANITIZER_DB_PASSWORD: root
+
+      - name: Measure
+        run: php tool/tests/benchmark/benchmark.php compare --head=head ${BASE:+--base=base} --output=table.md
+        env: *connection
+
+      - name: Write the report
+        if: ${{ !cancelled() }}
+        run: |
+          {
+            if [ -n "$BASE" ]; then
+              printf '**Performance** of %s compared with %s\n\n' "$HEAD" "$BASE"
+            else
+              printf '**Performance** of %s\n\n' "$HEAD"
+            fi
+            [ ! -f table.md ] || cat table.md
+            [ -f table.md ] || echo 'The benchmarks did not finish.'
+            printf '\n[Workflow run](%s/%s/actions/runs/%s)\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+          } > report.md
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the report and the results of each round
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: performance
+          path: |
+            report.md
+            tool/.logs/benchmark
+          include-hidden-files: true
+          if-no-files-found: error
+
+  # Only this job can write, and it runs no code of the project.
+  report:
+    name: Report performance
+    needs: compare
+    # The token of a pull request from a fork can't write.
+    if: ${{ !cancelled() && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
+    runs-on: ubuntu-latest
+
+    permissions:
+      issues: write # Add the results of "main" to an issue.
+      pull-requests: write # Post the comparison as a PR comment.
+
+    steps:
+      - name: Download the report
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: performance
+
+      - name: Post the comparison as PR comment
+        if: github.event_name == 'pull_request'
+        uses: marocchino/sticky-pull-request-comment@ce9fea08e4be7d9049893dc16adce10d344b6b2c # v4.0.0
+        with:
+          header: performance
+          path: report.md
+
+      - name: Add the results to the issue
+        if: github.event_name == 'push'
+        shell: bash # Has "pipefail".
+        run: |
+          # Only an issue that this workflow created is used, so nobody else can
+          # receive the results by using the same title.
+          number=$(gh api --method GET "repos/$GITHUB_REPOSITORY/issues" --raw-field creator='github-actions[bot]' --raw-field state=open --field per_page=100 --jq "[.[] | select(.title == \"$TITLE\")][0].number // empty")
+
+          if [ -z "$number" ]; then
+            number=$(gh api --method POST "repos/$GITHUB_REPOSITORY/issues" --raw-field title="$TITLE" --raw-field body='Each comment has the time and the memory of 1 merge to `main`. The numbers come from different machines, so they show only a trend.' --jq .number)
+          fi
+
+          gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$number/comments" --field body=@report.md --silent
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: Performance benchmarks

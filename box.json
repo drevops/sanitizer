@@ -21,6 +21,7 @@
         ".gitignore",
         "CLAUDE.md",
         "box.json",
+        "phpbench.json",
         "phpcs.xml",
         "phpstan.neon",
         "phpunit.xml",
