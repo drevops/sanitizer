@@ -12,7 +12,7 @@ All 4 commands have these options:
 |-------------|---------------------|----------------------------------------------------------------------------------------|
 | `--config`  | `SANITIZER_CONFIG`  | The configuration file. Default: `sanitizer.yml` in the current directory.             |
 | `--profile` | `SANITIZER_PROFILE` | The profile to use. Default: `sanitizer.profile` in the configuration file.            |
-| `--quiet`   | None                | Hides the report and shows only errors.                                                |
+| `--quiet`   | None                | Hides the report and the warnings, and shows only errors.                              |
 | `--help`    | None                | Shows the arguments and options of the command.                                        |
 | `--version` | None                | Shows the version of Sanitizer.                                                        |
 
@@ -33,7 +33,7 @@ sanitizer.phar check db [options]
 | `--user`             | `SANITIZER_DB_USER`             | The database user.                                                                          |
 | None                 | `SANITIZER_DB_PASSWORD`         | The password.                                                                               |
 | `--database`         | `SANITIZER_DB_DATABASE`         | The name of the database.                                                                   |
-| `--ssl-ca`           | `SANITIZER_DB_SSL_CA`           | The path of a CA certificate.                                                               |
+| `--ssl-ca`           | `SANITIZER_DB_SSL_CA`           | The path of a CA certificate. Without it, a server on another machine gives a warning.      |
 | `--structure-tables` | `SANITIZER_DB_STRUCTURE_TABLES` | More tables to write without their rows. A comma-separated list of names, `*` allowed.      |
 | `--exclude-tables`   | `SANITIZER_DB_EXCLUDE_TABLES`   | More tables to leave out completely. A comma-separated list of names, `*` allowed.          |
 

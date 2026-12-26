@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace DrevOps\Sanitizer\Command;
 
 use DrevOps\Sanitizer\Config\Profile;
-use DrevOps\Sanitizer\Database\DatabaseExporter;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -29,7 +28,7 @@ class CheckDbCommand extends DatabaseCommand {
    * {@inheritdoc}
    */
   protected function executeRules(Profile $profile, #[\SensitiveParameter] array $connection, InputInterface $input, OutputInterface $output): void {
-    $report = (new DatabaseExporter())->check($profile, $connection, $this->getList($this->structureTablesOption, $input, 'table name'), $this->getList($this->excludeTablesOption, $input, 'table name'));
+    $report = $this->createExporter($output)->check($profile, $connection, $this->getList($this->structureTablesOption, $input, 'table name'), $this->getList($this->excludeTablesOption, $input, 'table name'));
 
     $output->writeln('The rules are valid.');
     $output->writeln(array_map(OutputFormatter::escape(...), $report->getLines()));

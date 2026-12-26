@@ -7,6 +7,7 @@ namespace DrevOps\Sanitizer\Command;
 use AlexSkrypnyk\File\File;
 use DrevOps\Sanitizer\Config\ConfigException;
 use DrevOps\Sanitizer\Config\Profile;
+use DrevOps\Sanitizer\Database\DatabaseExporter;
 use DrevOps\Sanitizer\Database\ExportException;
 use DrevOps\Sanitizer\Input\VariableOption;
 use Pdo\Mysql;
@@ -110,6 +111,13 @@ abstract class DatabaseCommand extends ProfileCommand {
    *   When the connection or the export fails.
    */
   abstract protected function executeRules(Profile $profile, #[\SensitiveParameter] array $connection, InputInterface $input, OutputInterface $output): void;
+
+  /**
+   * Create the exporter, which prints its warnings to standard error.
+   */
+  protected function createExporter(OutputInterface $output): DatabaseExporter {
+    return new DatabaseExporter(warn: fn(string $message) => $this->writeWarning($output, $message));
+  }
 
   /**
    * Get the connection from the options and the variables.
