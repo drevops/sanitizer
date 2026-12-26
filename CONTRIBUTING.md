@@ -40,7 +40,7 @@ The tests of `export db` and `check db` need a MySQL or MariaDB server, and are 
 
 ### Run the functional tests
 
-These tests run the built PHAR on a real Drupal site and search the dump for personal data and credentials. They need the `gd` extension, and they install the site in a temporary directory. To run them:
+These tests run the built PHAR on a real Drupal site. They search the dump for personal data and credentials, and check that the pages of the sanitized site show the dummy images. They need the `gd` extension, and they install the site in a temporary directory. To run them:
 
 1. Start a database server, as in [Run the database tests](#run-the-database-tests).
 2. Build the PHAR:

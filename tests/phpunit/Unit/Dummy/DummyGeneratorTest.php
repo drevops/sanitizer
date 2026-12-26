@@ -71,6 +71,7 @@ final class DummyGeneratorTest extends UnitTestCase {
     yield 'jpeg' => ['a.jpeg', 'jpeg', 5, 7, 'image/jpeg'];
     yield 'gif' => ['a.gif', 'gif', 321, 123, 'image/gif'];
     yield 'webp' => ['a.webp', 'webp', 321, 123, 'image/webp'];
+    yield 'avif' => ['a.avif', 'avif', 321, 123, 'image/avif'];
     yield 'uppercase extension' => ['A.PNG', 'png', 20, 10, 'image/png'];
     yield 'derivative with 2 extensions' => ['a.jpg.webp', 'webp', 20, 10, 'image/webp'];
     yield 'content of another format' => ['a.png', 'jpeg', 20, 10, 'image/png'];
@@ -99,6 +100,7 @@ final class DummyGeneratorTest extends UnitTestCase {
     yield 'broken jpg' => ['a.jpg', "\xFF\xD8\xFF" . self::MARK];
     yield 'broken gif' => ['a.gif', 'GIF89a'];
     yield 'broken webp' => ['a.webp', "RIFF\0\0\0\0WEBP" . self::MARK];
+    yield 'broken avif' => ['a.avif', "\0\0\0\x20ftypavif" . self::MARK];
     yield 'zero size' => ['a.png', self::createPngHeader(0, 0)];
     yield 'huge area' => ['a.png', self::createPngHeader(900000, 900000)];
     yield 'huge area, jpg' => ['a.jpg', self::createPngHeader(60000, 60000)];
@@ -107,7 +109,11 @@ final class DummyGeneratorTest extends UnitTestCase {
     yield 'side too long for gif' => ['a.gif', self::createPngHeader(65536, 1)];
     yield 'side too long for jpg' => ['a.jpg', self::createPngHeader(65501, 1)];
     yield 'side too long for webp' => ['a.webp', self::createPngHeader(16384, 1)];
+    yield 'area that needs too much memory for avif' => ['a.avif', self::createPngHeader(2700, 2700)];
+    yield 'side too long for avif' => ['a.avif', self::createPngHeader(32769, 1)];
     yield 'large file without line breaks' => ['a.png', str_repeat('x', 8 * 1024 * 1024)];
+    yield 'avif with a wrong box size' => ['a.avif', "\0\0\0\x04ftypavif" . str_repeat('x', 8 * 1024 * 1024)];
+    yield 'compressed flash file with the type of avif' => ['a.avif', "CWS\x08ftypavif" . str_repeat('x', 8 * 1024 * 1024)];
     yield 'compressed flash file' => ['a.png', "CWS\x08" . pack('V', 1 << 30) . gzcompress(str_repeat("\0", 8 * 1024 * 1024))];
   }
 
@@ -389,7 +395,7 @@ final class DummyGeneratorTest extends UnitTestCase {
   }
 
   public static function dataProviderImageText(): \Iterator {
-    foreach (['png', 'jpg', 'gif', 'webp'] as $format) {
+    foreach (['png', 'jpg', 'gif', 'webp', 'avif'] as $format) {
       yield $format => [$format, 200, 50, 'A dummy page.', TRUE];
       yield $format . ', too small' => [$format, 20, 10, 'A dummy page.', FALSE];
     }
@@ -530,10 +536,18 @@ final class DummyGeneratorTest extends UnitTestCase {
     return $zip;
   }
 
+  /**
+   * Create an original, or skip the test if this build of GD can't.
+   */
   protected static function createImage(string $format, int $width, int $height): string {
+    if (!function_exists('image' . $format)) {
+      self::markTestSkipped(sprintf('GD cannot create "%s" images.', $format));
+    }
+
     $image = imagecreatetruecolor(max(1, $width), max(1, $height));
     ob_start();
     match ($format) {
+      'avif' => imageavif($image),
       'gif' => imagegif($image),
       'jpeg' => imagejpeg($image),
       'webp' => imagewebp($image),

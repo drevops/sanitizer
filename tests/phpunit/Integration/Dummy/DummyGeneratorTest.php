@@ -56,11 +56,12 @@ final class DummyGeneratorTest extends IntegrationTestCase {
   }
 
   public static function dataProviderImageInRestrictedProcess(): \Iterator {
-    foreach (['png', 'jpg', 'gif', 'webp'] as $format) {
+    foreach (['png', 'jpg', 'gif', 'webp', 'avif'] as $format) {
       yield $format . ' without GD' => ['disable_functions=imagecreate,imagecreatetruecolor', $format, 20, 10];
     }
 
     yield 'GD without WebP' => ['disable_functions=imagewebp', 'webp', 20, 10];
+    yield 'GD without AVIF' => ['disable_functions=imageavif', 'avif', 20, 10];
     yield 'GD without true color' => ['disable_functions=imagecreatetruecolor', 'webp', 20, 10];
     yield 'GD without JPEG' => ['disable_functions=imagejpeg', 'jpg', 20, 10];
     yield 'low memory limit' => ['memory_limit=32M', 'png', 6000, 6000];
@@ -105,6 +106,7 @@ final class DummyGeneratorTest extends IntegrationTestCase {
     yield 'small jpg' => ['jpg', 'jp', 'video'];
     yield 'small gif' => ['gif', 'gif', 'video'];
     yield 'small webp' => ['webp', 'webp', 'video'];
+    yield 'small avif' => ['avif', 'mov', 'video'];
   }
 
   #[DataProvider('dataProviderArchive')]
