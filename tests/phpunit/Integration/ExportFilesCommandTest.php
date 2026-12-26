@@ -45,7 +45,7 @@ final class ExportFilesCommandTest extends IntegrationTestCase {
 
   use EnvTrait;
 
-  protected const array VARIABLES = ['SANITIZER_CONFIG', 'SANITIZER_PROFILE', 'SANITIZER_FILES_EXCLUDE', 'SANITIZER_CACHE_DIR'];
+  protected const array VARIABLES = ['SANITIZER_CONFIG', 'SANITIZER_PROFILE', 'SANITIZER_FILES_EXCLUDE', 'SANITIZER_CACHE_DIR', 'SANITIZER_FILES_IN_PLACE'];
 
   /**
    * The directory to copy.

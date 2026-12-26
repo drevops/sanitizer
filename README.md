@@ -57,12 +57,12 @@ To list the available commands, run:
 
 Sanitizer has 4 commands of its own:
 
-| Command        | Description                                     |
-|----------------|-------------------------------------------------|
-| `export db`    | Writes a sanitized database dump.               |
-| `export files` | Writes a sanitized copy of a files directory.   |
-| `check db`     | Checks the rules against the database.          |
-| `check files`  | Shows which files would be kept or replaced.    |
+| Command        | Description                                         |
+|----------------|-----------------------------------------------------|
+| `export db`    | Writes a sanitized database dump.                   |
+| `export files` | Sanitizes a files directory, as a copy or in place. |
+| `check db`     | Checks the rules against the database.              |
+| `check files`  | Shows which files would be kept or replaced.        |
 
 ### Export a database
 
@@ -239,7 +239,7 @@ The preset leaves this data unchanged. Add a rule to `gdpr_dump` for each item t
 
 ### Export a files directory
 
-`export files` copies a directory and replaces the content of every file that no rule keeps. Each file stays under its own name, so pages keep working. Sanitizer never changes the source.
+`export files` copies a directory and replaces the content of every file that no rule keeps. Each file stays under its own name, so pages keep working. The source changes only with the [`--in-place` option](#sanitize-a-files-directory-in-place).
 
 To export a files directory:
 
@@ -341,6 +341,32 @@ The exit code shows the result:
 | 1         | A file or a directory can't be read or written.                                      |
 | 2         | The configuration, an option, the target or the cache is wrong. Nothing was written. |
 | Over 128  | A signal stopped the run, such as 130 for <kbd>Ctrl-C</kbd>.                         |
+
+### Sanitize a files directory in place
+
+With `--in-place`, `export files` replaces the files in the source itself. Use it on a copy that you've already made, because the real files can't be restored.
+
+To sanitize a copy in place:
+
+1. Keep `sanitizer.yml` and your replacement files outside the copy. The run refuses a copy that has them in it.
+2. [Check the rules](#check-the-files-rules) for the copy, and make sure that nothing else changes it during the run.
+3. Replace the files:
+
+   ```bash
+   ./sanitizer.phar export files --in-place files-copy
+   ```
+
+4. Confirm that the exit code is 0. After any other code, the copy can still have real files.
+
+These things differ from a copy to another directory:
+
+- A file that `exclude` or `--exclude` leaves out is deleted.
+- Links, sockets, pipes, devices and empty directories stay. Sanitizer doesn't follow links, so the files that they point to can be real.
+- Each file keeps its exact permissions. On Linux, it keeps its owner and group if your account can set them.
+
+If a run stops halfway, run the same command again. It finishes the work and deletes the `.sanitizer-*.tmp` files that the stopped run left.
+
+You can set `SANITIZER_FILES_IN_PLACE=1` in place of the option. To write a copy or an archive while the variable is set, use `--no-in-place`.
 
 ### Check the rules
 

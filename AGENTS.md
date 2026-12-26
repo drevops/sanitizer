@@ -130,7 +130,8 @@ To build a command:
    an error message and exit code 2. `DatabaseCommand` and `FilesCommand` have this
    method already: put the work in `executeRules()` or `executeMap()` there.
 3. Add each option that takes a value as a `VariableOption`, which names its
-   environment variable. Read it with `resolve()`, so the command line wins.
+   environment variable. Read it with `resolve()`, so the command line wins. An
+   option without a value is a `VariableFlag`.
 4. Add your class to `Application::getDefaultCommands()`.
 5. Add a test in `tests/phpunit/Integration/`.
 
@@ -194,6 +195,20 @@ is a tar archive on standard output. `FilesExporter` makes the same decisions fo
 
 `src/Tar/TarHeader.php` creates the headers for `TarTarget` and for the dummy archives.
 It writes the GNU format, because the pax format can't store every name.
+
+With `--in-place`, `FilesExporter::exportInPlace()` changes the source itself:
+
+- `InPlaceTarget` writes a temporary file beside the original and renames it. It
+  has no cleanup process, because the next run deletes the temporary file.
+- Use `FileWalker::walkForChanges()` there. A directory that changes while it's read
+  can skip a name, and that file would keep its real content.
+- A file that can't be replaced, or is no longer there, ends the run. Never skip it,
+  for the same reason.
+- `InPlaceTarget` works from inside the directory of the file, with relative names.
+  With an absolute path, a directory that is replaced with a link would redirect the
+  change. For the same reason, it never sets an owner by path.
+- `ExportFilesCommand` refuses a source that has the configuration file or a
+  replacement file in it.
 
 `src/Process/CleanupProcess.php` runs a script when the app ends, for `FilesTarget`
 and `DumpTarget`. The script runs after a complete run too, so it has to check that
