@@ -27,14 +27,9 @@ class FakerValue implements ReplacementInterface {
   ];
 
   /**
-   * The generator with the providers of all formatters.
+   * The generator that the formatters share.
    */
   protected static ?Generator $generator = NULL;
-
-  /**
-   * The generator with only the base provider.
-   */
-  protected static ?Generator $baseGenerator = NULL;
 
   /**
    * Runs the formatter.
@@ -60,7 +55,7 @@ class FakerValue implements ReplacementInterface {
     }
 
     try {
-      $callback = static::getGenerator($formatter)->getFormatter($formatter);
+      $callback = static::findFormatter($formatter);
     }
     catch (\InvalidArgumentException $exception) {
       throw new \InvalidArgumentException('is unknown', 0, $exception);
@@ -107,22 +102,22 @@ class FakerValue implements ReplacementInterface {
   }
 
   /**
-   * Get a generator that has a formatter, if Faker has it.
+   * Find the method of a formatter.
    *
-   * All providers together use almost 2 MB of memory, so a formatter of the
-   * base provider gets a generator without the others.
+   * The generator and all providers together use almost 2 MB of memory. The
+   * formatters of the base provider are static, so they work without them.
+   *
+   * @throws \InvalidArgumentException
+   *   When Faker doesn't have the formatter.
    */
-  protected static function getGenerator(string $formatter): Generator {
-    if (!method_exists(Base::class, $formatter)) {
-      return static::$generator ??= Factory::create('en_US');
+  protected static function findFormatter(string $formatter): callable {
+    if (method_exists(Base::class, $formatter)) {
+      return [Base::class, $formatter];
     }
 
-    if (!static::$baseGenerator instanceof Generator) {
-      static::$baseGenerator = new Generator();
-      static::$baseGenerator->addProvider(new Base(static::$baseGenerator));
-    }
+    static::$generator ??= Factory::create('en_US');
 
-    return static::$baseGenerator;
+    return static::$generator->getFormatter($formatter);
   }
 
   /**
