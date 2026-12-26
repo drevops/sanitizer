@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DrevOps\Sanitizer\Tests\Integration;
 
 use AlexSkrypnyk\File\File;
+use AlexSkrypnyk\PhpunitHelpers\Traits\EnvTrait;
 use DrevOps\Sanitizer\Database\DrushConnection;
 use DrevOps\Sanitizer\Database\ExportException;
 use DrevOps\Sanitizer\Tests\Traits\DrushTrait;
@@ -19,10 +20,21 @@ use PHPUnit\Framework\Attributes\DataProvider;
 final class DrushConnectionTest extends IntegrationTestCase {
 
   use DrushTrait;
+  use EnvTrait;
+
+  protected function tearDown(): void {
+    self::envReset();
+
+    parent::tearDown();
+  }
 
   #[DataProvider('dataProviderFind')]
   public function testFind(array $values, array $expected): void {
     $this->drushCreate(self::$sut, $values);
+
+    $this->assertSame($expected, (new DrushConnection())->find([self::$sut]));
+
+    $this->drushCreateVersion15(self::$sut, $values);
 
     $this->assertSame($expected, (new DrushConnection())->find([self::$sut]));
   }
@@ -97,6 +109,81 @@ final class DrushConnectionTest extends IntegrationTestCase {
       'pwd' => self::$sut,
       'verbosity' => FALSE,
     ], json_decode(File::read(self::$sut . '/drush.json'), TRUE));
+  }
+
+  public function testRunVersion15(): void {
+    $this->drushCreateVersion15(self::$sut, ['driver' => 'mysql', 'database' => 'site']);
+    (new DrushConnection())->find([self::$sut]);
+
+    $this->assertSame([
+      'arguments' => ['sql:connect', '--format=json', '--no-interaction'],
+      'directory' => File::realpath(self::$sut),
+      'verbosity' => FALSE,
+    ], json_decode(File::read(self::$sut . '/dr.json'), TRUE));
+  }
+
+  #[DataProvider('dataProviderSiteVersion15')]
+  public function testSiteVersion15(array $variables, string $sites_file, bool $is_refused): void {
+    foreach (['DRUSH_OPTIONS_URI', 'DRUPAL_URI', 'DRUPAL_DEV_SITE_PATH'] as $name) {
+      self::envSet($name, $variables[$name] ?? '');
+    }
+
+    $directory = self::$sut . '/project [1]';
+    $this->drushCreateVersion15($directory, ['driver' => 'mysql', 'database' => 'site']);
+
+    if ($sites_file !== '') {
+      File::dump($directory . '/' . $sites_file, "<?php\n");
+    }
+
+    if ($is_refused) {
+      $this->expectException(ExportException::class);
+      $this->expectExceptionMessage('Drush 15 cannot select a site of a multisite by its address, so the database connection is unknown. Set the "DRUPAL_DEV_SITE_PATH" variable to the directory of the site, such as "sites/example.com".');
+    }
+
+    $this->assertSame(['name' => 'site'], (new DrushConnection())->find([$directory]));
+  }
+
+  public static function dataProviderSiteVersion15(): \Iterator {
+    $address = 'https://second.example.com';
+
+    yield 'one site with an address' => [['DRUSH_OPTIONS_URI' => $address, 'DRUPAL_URI' => $address], '', FALSE];
+    yield 'multisite without an address' => [[], 'web/sites/sites.php', FALSE];
+    yield 'multisite with an address for Drush' => [['DRUSH_OPTIONS_URI' => $address], 'web/sites/sites.php', TRUE];
+    yield 'multisite with an address for Drupal' => [['DRUPAL_URI' => $address], 'docroot/sites/sites.php', TRUE];
+    yield 'multisite in the root directory' => [['DRUPAL_URI' => $address], 'sites/sites.php', TRUE];
+    yield 'multisite with a directory' => [['DRUSH_OPTIONS_URI' => $address, 'DRUPAL_DEV_SITE_PATH' => 'sites/second'], 'web/sites/sites.php', FALSE];
+  }
+
+  public function testMultisiteWithOlderDrush(): void {
+    self::envSet('DRUSH_OPTIONS_URI', 'https://second.example.com');
+    $this->drushCreate(self::$sut, ['driver' => 'mysql', 'database' => 'site']);
+    File::dump(self::$sut . '/web/sites/sites.php', "<?php\n");
+
+    $this->assertSame(['name' => 'site'], (new DrushConnection())->find([self::$sut]));
+  }
+
+  public function testOlderDrushNextToDrupalLauncher(): void {
+    $this->drushCreate(self::$sut, ['driver' => 'mysql', 'database' => 'site']);
+    $this->drushCreateScript(self::$sut, 'exit(1);', 'dr');
+
+    $this->assertSame(['name' => 'site'], (new DrushConnection())->find([self::$sut]));
+  }
+
+  #[DataProvider('dataProviderFailureVersion15')]
+  public function testFailureVersion15(string $code, string $expected_problem): void {
+    $this->drushCreateScript(self::$sut, 'exit(3);');
+    $this->drushCreateScript(self::$sut, $code, 'dr');
+
+    $this->expectException(ExportException::class);
+    $this->expectExceptionMessage(sprintf('Drush %s, so the database connection is unknown. To see why, run "vendor/bin/drush sql:conf", or "vendor/bin/dr sql:connect" for Drush 15, in "%s".', $expected_problem, self::$sut));
+
+    (new DrushConnection())->find([self::$sut]);
+  }
+
+  public static function dataProviderFailureVersion15(): \Iterator {
+    yield 'both fail' => ['echo "secret"; exit(1);', 'failed with the exit code 3'];
+    yield 'no connection' => ['echo "secret";', 'did not return a connection'];
+    yield 'SQLite' => ['echo \'{"driver": "sqlite", "database": "secret"}\';', 'did not return a connection to a MySQL or MariaDB database'];
   }
 
   #[DataProvider('dataProviderFailure')]

@@ -793,7 +793,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
 <h2 id="s-database">6. Exporting a database</h2>
 <ol>
   <li>Read and check the configuration, and take the rules of the run's profile.</li>
-  <li>Find the connection: the options and variables, or else Drupal's own, from <code>drush sql:conf</code>. That's right on Acquia, Lagoon and locally, where the credentials come from different places. Drush is asked only when no part of the connection is set, so the site's password never goes to another server.</li>
+  <li>Find the connection: the options and variables, or else Drupal's own, from <code>drush sql:conf</code>, or <code>dr sql:connect</code> with Drush 15. That's right on Acquia, Lagoon and locally, where the credentials come from different places. Drush is asked only when no part of the connection is set, so the site's password never goes to another server.</li>
   <li>Read the structure of the database. Build the plan from it, the preset, the profile and the table options, and check it (section 5). <code>check db</code> stops here.</li>
   <li>Read the rows, apply the rules and write the dump to the file or to standard output. Its last line, <code>-- Dump completed</code>, shows that it's complete.</li>
 </ol>

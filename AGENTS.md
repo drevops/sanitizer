@@ -31,10 +31,14 @@ Multi-command CLI application structure:
 build the same plan in the same way, so they can't disagree. `check()` stops there:
 
 - It asks `DrushConnection` for the connection only when no part of one is set.
-  It never mixes values of the 2 sources. `DrushConnection` runs the project's
+  It never mixes values of the 2 sources. The messages never have any of Drush's
+  output, because the password is in it.
+- `DrushConnection` supports Drush 13, 14 and 15. It runs the project's
   `vendor/bin/drush sql:conf --all` as a separate process. Keep `--all`: without
-  it, Drush runs the `mysql` client with the password as an argument. The
-  messages never have any of Drush's output, because the password is in it.
+  it, Drush runs the `mysql` client with the password as an argument. The `drush`
+  of Drush 15 always fails, so `vendor/bin/dr sql:connect` runs after a failure.
+  `dr` ignores the address of a site and returns the default site, so
+  `checkSite()` refuses an address on a multisite.
 - An error before the dump is a `ConfigException` (exit code 2), unless the
   connection failed. An error after it is an `ExportException` (exit code 1).
 

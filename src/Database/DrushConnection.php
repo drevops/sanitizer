@@ -23,6 +23,33 @@ class DrushConnection {
   protected const string DRUSH = 'vendor/bin/drush';
 
   /**
+   * Path to Drupal's own launcher, which runs the commands of Drush 15.
+   */
+  protected const string DR = 'vendor/bin/dr';
+
+  /**
+   * The arguments that make Drush 13 and 14 print all connections.
+   *
+   * Without "--all", Drush runs the "mysql" client with the password as an
+   * argument, which every user of the machine can see.
+   *
+   * @var list<string>
+   */
+  protected const array DRUSH_ARGUMENTS = ['sql:conf', '--all', '--show-passwords', '--format=json', '--no-interaction'];
+
+  /**
+   * The arguments that make Drupal's launcher print the default connection.
+   *
+   * @var list<string>
+   */
+  protected const array DR_ARGUMENTS = ['sql:connect', '--format=json', '--no-interaction'];
+
+  /**
+   * The variable that selects a site by its directory in Drupal's launcher.
+   */
+  protected const string SITE_VARIABLE = 'DRUPAL_DEV_SITE_PATH';
+
+  /**
    * Drupal drivers that connect to MySQL or MariaDB.
    */
   protected const array DRIVERS = ['mysql', 'mysqli', 'mariadb'];
@@ -62,7 +89,7 @@ class DrushConnection {
   public function find(array $directories): ?array {
     foreach ($directories as $directory) {
       if (File::exists($directory . '/' . static::DRUSH)) {
-        return $this->parse($this->run($directory), $directory);
+        return $this->parse($this->read($directory), $directory);
       }
     }
 
@@ -70,23 +97,50 @@ class DrushConnection {
   }
 
   /**
-   * Run Drush in the root directory of a project.
+   * Read the values of the default connection.
    *
-   * @return string
-   *   The standard output, which contains the password.
+   * @return mixed
+   *   The values as the site has them, or NULL when there are none.
    */
-  protected function run(string $directory): string {
-    $command = [
-      // The launcher is a PHP or a shell script, depending on the version.
-      $directory . '/' . static::DRUSH,
-      'sql:conf',
-      // Without this option, Drush runs the "mysql" client with the password as
-      // an argument, which every user of the machine can see.
-      '--all',
-      '--show-passwords',
-      '--format=json',
-      '--no-interaction',
-    ];
+  protected function read(string $directory): mixed {
+    $drush = $this->run($directory, static::DRUSH, static::DRUSH_ARGUMENTS);
+
+    if ($drush->isSuccessful()) {
+      $databases = $this->decode($drush->getOutput());
+      $targets = is_array($databases) ? $databases['default'] ?? NULL : NULL;
+
+      return is_array($targets) ? $targets['default'] ?? NULL : NULL;
+    }
+
+    // The launcher of Drush 15 always fails. Other versions of Drush can be
+    // next to Drupal's launcher too, which then has no such command.
+    if (File::exists($directory . '/' . static::DR)) {
+      $dr = $this->run($directory, static::DR, static::DR_ARGUMENTS);
+
+      if ($dr->isSuccessful()) {
+        $this->checkSite($directory);
+
+        return $this->decode($dr->getOutput());
+      }
+    }
+
+    throw $this->createException($directory, sprintf('failed with the exit code %d', $drush->getExitCode()));
+  }
+
+  /**
+   * Run a launcher in the root directory of a project.
+   *
+   * @param string $directory
+   *   The root directory.
+   * @param string $launcher
+   *   Path to the launcher from the root directory.
+   * @param list<string> $arguments
+   *   The arguments.
+   *
+   * @return \Symfony\Component\Process\Process
+   *   The finished process. Its output contains the password.
+   */
+  protected function run(string $directory, string $launcher, array $arguments): Process {
     $variables = [
       // Symfony Console exports its own verbosity in this variable. With the
       // "--quiet" option, Drush would print nothing.
@@ -96,33 +150,56 @@ class DrushConnection {
     ];
 
     try {
-      $process = new Process($command, $directory, $variables, NULL, static::TIMEOUT);
+      // The launcher is a PHP or a shell script, depending on the version.
+      $process = new Process([$directory . '/' . $launcher, ...$arguments], $directory, $variables, NULL, static::TIMEOUT);
       $process->run();
     }
     catch (ProcessException) {
       throw $this->createException($directory, 'did not start or did not finish');
     }
 
-    if (!$process->isSuccessful()) {
-      throw $this->createException($directory, sprintf('failed with the exit code %d', $process->getExitCode()));
-    }
-
-    return $process->getOutput();
+    return $process;
   }
 
   /**
-   * Convert the output of Drush to a connection.
+   * Check that Drupal's launcher returned the connection of the selected site.
+   *
+   * The launcher selects a site only by its directory. With an address, it
+   * returns the connection of the default site and no error.
+   */
+  protected function checkSite(string $directory): void {
+    $has_address = (string) getenv('DRUSH_OPTIONS_URI') !== '' || (string) getenv('DRUPAL_URI') !== '';
+
+    if (!$has_address || (string) getenv(static::SITE_VARIABLE) !== '') {
+      return;
+    }
+
+    // Drupal has more than 1 site only with this file. The web root is the
+    // project directory or a directory in it.
+    foreach (['', '/*'] as $web_root) {
+      if (glob(addcslashes($directory, '*?[]{}\\') . $web_root . '/sites/sites.php')) {
+        throw new ExportException(sprintf('Drush 15 cannot select a site of a multisite by its address, so the database connection is unknown. Set the "%s" variable to the directory of the site, such as "sites/example.com".', static::SITE_VARIABLE));
+      }
+    }
+  }
+
+  /**
+   * Decode the JSON at the end of an output.
+   */
+  protected function decode(string $output): mixed {
+    // PHP can print warnings to standard output before the connection.
+    $start = strrpos("\n" . $output, "\n{");
+
+    return $start === FALSE ? NULL : json_decode(substr($output, $start), TRUE);
+  }
+
+  /**
+   * Convert the values of a site to a connection.
    *
    * @return array<string, string|array<int, bool|int|string>>
    *   The connection, keyed by the names that Connection uses.
    */
-  protected function parse(string $output, string $directory): array {
-    // PHP can print warnings to standard output before the connection.
-    $start = strrpos("\n" . $output, "\n{");
-    $databases = $start === FALSE ? NULL : json_decode(substr($output, $start), TRUE);
-    $targets = is_array($databases) ? $databases['default'] ?? NULL : NULL;
-    $values = is_array($targets) ? $targets['default'] ?? NULL : NULL;
-
+  protected function parse(mixed $values, string $directory): array {
     if (!is_array($values)) {
       throw $this->createException($directory, 'did not return a connection');
     }
@@ -164,7 +241,13 @@ class DrushConnection {
    * Create the exception for a failure of Drush.
    */
   protected function createException(string $directory, string $problem): ExportException {
-    return new ExportException(sprintf('Drush %s, so the database connection is unknown. To see why, run "%s sql:conf" in "%s".', $problem, static::DRUSH, $directory));
+    $command = sprintf('"%s sql:conf"', static::DRUSH);
+
+    if (File::exists($directory . '/' . static::DR)) {
+      $command .= sprintf(', or "%s sql:connect" for Drush 15,', static::DR);
+    }
+
+    return new ExportException(sprintf('Drush %s, so the database connection is unknown. To see why, run %s in "%s".', $problem, $command, $directory));
   }
 
 }
