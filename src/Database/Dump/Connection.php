@@ -128,8 +128,10 @@ class Connection {
    */
   public static function isExposed(#[\SensitiveParameter] array $values): bool {
     $host = $values['host'] ?? '';
+    // The driver accepts a port after the host, such as "[::1]:3306".
+    $host = is_string($host) ? preg_replace('/^(\[[^\]]*\]|[^:]*):\d+$/D', '$1', $host) : '';
 
-    if (isset($values['unix_socket']) || !is_string($host) || $host === '' || strtolower($host) === 'localhost') {
+    if (isset($values['unix_socket']) || $host === NULL || $host === '' || strtolower($host) === 'localhost') {
       return FALSE;
     }
 

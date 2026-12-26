@@ -268,7 +268,7 @@ jobs:
 
       - name: Upload coverage report to Codecov
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
-        if: env.CODECOV_TOKEN != '' && needs.test-php.result == 'success'
+        if: env.CODECOV_TOKEN != '' && hashFiles('.logs/cobertura.xml') != ''
         with:
           version: ${{ env.CODECOV_CLI_VERSION }}
           files: .logs/cobertura.xml

@@ -10,8 +10,8 @@ use AlexSkrypnyk\PhpunitHelpers\Traits\EnvTrait;
 use DrevOps\Sanitizer\Command\CheckDbCommand;
 use DrevOps\Sanitizer\Command\DatabaseCommand;
 use DrevOps\Sanitizer\Command\ExportDbCommand;
-use DrevOps\Sanitizer\Database\DatabaseExporter;
 use DrevOps\Sanitizer\Database\Dump\Connection;
+use DrevOps\Sanitizer\Database\DatabaseExporter;
 use DrevOps\Sanitizer\Database\DumpTarget;
 use DrevOps\Sanitizer\Report\Report;
 use DrevOps\Sanitizer\Tests\Traits\DrushTrait;
@@ -76,11 +76,12 @@ final class DatabaseCommandInProcessTest extends DatabaseTestCase {
   /**
    * Test the warning about a connection without TLS.
    *
-   * The address 0.0.0.0 reaches this machine, but is not a loopback address.
+   * The address 0.0.0.0 reaches this machine, but is not a loopback address. It
+   * replaces the address of a test server that is on this machine.
    */
   #[DataProvider('dataProviderExposedConnection')]
   public function testExposedConnection(string $command, string $source): void {
-    $host = '0.0.0.0';
+    $host = Connection::isExposed(['host' => $this->databaseHost]) ? $this->databaseHost : '0.0.0.0';
     $options = [];
 
     if ($source === 'option') {

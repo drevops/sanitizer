@@ -79,8 +79,17 @@ class RandomizeNumber implements ReplacementInterface {
   protected function replaceDigits(string $value): string {
     $randomize = fn(array $matches): string => $this->randomizer->getBytesFromString('0123456789', max(1, mb_strlen($matches[0], 'UTF-8')));
 
-    // Bytes that are not valid UTF-8 can only be searched for ASCII digits.
-    return preg_replace_callback('/\p{Nd}+/u', $randomize, $value) ?? (string) preg_replace_callback('/[0-9]+/', $randomize, $value);
+    $result = preg_replace_callback('/\p{Nd}+/u', $randomize, $value);
+
+    if ($result !== NULL) {
+      return $result;
+    }
+
+    // The value is not valid UTF-8, so look at each of its valid characters.
+    $pattern = '/[0-9]+|[\xC2-\xDF][\x80-\xBF]|[\xE0-\xEF][\x80-\xBF]{2}|[\xF0-\xF4][\x80-\xBF]{3}/';
+    $randomize_digits = static fn(array $matches): string => preg_match('/^\p{Nd}+$/Du', $matches[0]) === 1 ? $randomize($matches) : $matches[0];
+
+    return (string) preg_replace_callback($pattern, $randomize_digits, $value);
   }
 
 }

@@ -101,7 +101,7 @@ class FilesTarget implements TargetInterface {
     $this->umask = umask(0077);
 
     if ($is_new) {
-      $this->call($this->getWriteError(), fn(): bool => mkdir($this->target));
+      $this->call($this->getWriteError(), fn(): bool => mkdir($this->target, 0700));
       $this->isCreated = TRUE;
     }
 
@@ -304,7 +304,8 @@ class FilesTarget implements TargetInterface {
     $umask = umask((int) $this->umask);
 
     try {
-      $this->call($this->getWriteError($path), fn(): bool => mkdir($directory, $this->getPermissions($path)));
+      // Linux ignores the umask when the directory above has a default ACL.
+      $this->call($this->getWriteError($path), fn(): bool => mkdir($directory, $this->getPermissions($path) & ~(int) $this->umask));
     }
     finally {
       umask($umask);

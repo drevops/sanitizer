@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DrevOps\Sanitizer\Database;
 
 use DrevOps\Sanitizer\Process\CleanupProcess;
+use Symfony\Component\Process\Process;
 
 /**
  * The file or stream that a dump is written to.
@@ -165,13 +166,16 @@ class DumpTarget {
    * Get the users who can put a link or a pipe in a directory for the dump.
    *
    * @return list<int|false>
-   *   The user of the run, if the system tells it, and the owner of the
-   *   directory.
+   *   The user of the run and the owner of the directory.
    */
   protected function getTrustedUsers(string $directory): array {
-    $user = is_dir('/proc/self') ? fileowner('/proc/self') : getmyuid();
+    $user = match (TRUE) {
+      function_exists('posix_geteuid') => posix_geteuid(),
+      is_dir('/proc/self') => fileowner('/proc/self'),
+      default => (int) (new Process(['id', '-u']))->mustRun()->getOutput(),
+    };
 
-    return [function_exists('posix_geteuid') ? posix_geteuid() : $user, fileowner($directory)];
+    return [$user, fileowner($directory)];
   }
 
   /**
