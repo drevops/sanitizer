@@ -8,13 +8,17 @@ To change how this project releases, follow [Change the release process](#change
 
 A version tag is 3 numbers with an optional suffix, such as `1.2.3` or `1.2.3-rc.1`, with no `v`. A version tag starts the release workflows. Each workflow that publishes to the release or to a registry checks the tag before it builds anything. It stops when the tag doesn't match the version format or the tagged commit isn't on `main`.
 
-The `Draft release notes` workflow keeps a draft release, with notes for every pull request merged into `main`.
+The `Draft release notes` workflow keeps a draft release, with notes for every pull request merged into `main` and every commit pushed to it without one.
 
 In asset names, `TAG` is the version tag. A `.sha256` file holds the checksum of an asset, and an `.intoto.jsonl` file holds its build attestation: a signed record of the workflow run that built it. A release of a private repository carries no `.intoto.jsonl` file, because GitHub offers attestations for private repositories only on GitHub Enterprise Cloud. [`SECURITY.md`](SECURITY.md) shows how to verify an asset with both files.
+
+Before the first release, check the install commands in [`README.md`](README.md). Claim each npm scope, Packagist vendor and image registry account that they name, or remove the command. Anyone can register an unclaimed name and publish their own code under it.
 
 ### Release approval
 
 Each release workflow publishes from a job that uses the `release` environment. When the environment has a required reviewer, that job waits until the reviewer approves it, so a pushed tag publishes nothing by itself. Only version tags can deploy to the environment, and only its jobs read its secrets.
+
+The approval covers only the release workflows. Anyone with write access to the repository can publish a GitHub release for an existing tag, so give write access only to people you trust to release.
 
 To create the environment, run the following command in the project's root directory:
 

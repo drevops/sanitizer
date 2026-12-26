@@ -22,7 +22,7 @@
         "ext-zlib": "*",
         "alexskrypnyk/file": "^1.6.0",
         "fakerphp/faker": "^1.24",
-        "symfony/console": "^7.4.26",
+        "symfony/console": "^7.4.27",
         "symfony/polyfill-mbstring": "^1.44.1",
         "symfony/process": "^7.4.27",
         "symfony/yaml": "^7.4.27"
@@ -35,12 +35,12 @@
         "drevops/phpcs-standard": "^1.1.1",
         "drupal/coder": "^9.0.1",
         "ergebnis/composer-normalize": "^2.59.0",
-        "mikey179/vfsstream": "^1.6.12",
+        "mikey179/vfsstream": "^1.6.13",
         "opis/closure": "^4.5.0",
         "phpbench/phpbench": "^1.7.1",
-        "phpstan/phpstan": "^2.4.0",
-        "phpunit/phpunit": "^12.5.48",
-        "rector/rector": "^2.9.4"
+        "phpstan/phpstan": "^2.4.1",
+        "phpunit/phpunit": "^12.5.50",
+        "rector/rector": "^2.9.7"
     },
     "conflict": {
         "symfony/config": ">=8.0 <8.1.11",
