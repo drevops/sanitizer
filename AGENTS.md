@@ -130,7 +130,8 @@ To build one of these commands:
 2. Put the work in `executeProfile()`. It gets the `Profile` of the run:
    `getGdprDump()` and `getFilesMap()` return the rules, and `$directory` is where
    relative paths in them start. `ProfileCommand` turns a `ConfigException` into
-   an error message and exit code 2.
+   an error message and exit code 2. `DatabaseCommand` and `FilesCommand` have this
+   method already: put the work in `executeRules()` or `executeMap()` there.
 3. Add each option that takes a value as a `VariableOption`, which names its
    environment variable. Read it with `resolve()`, so the command line wins.
 4. In `Application::getDefaultCommands()`, replace the command's
