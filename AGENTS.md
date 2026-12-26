@@ -354,6 +354,7 @@ The `main` branch ruleset requires these checks by name:
 - `Build PHAR`
 - `Functional tests, Drupal`
 - `Security`
+- `codecov/project` and `codecov/patch`, which the Codecov app reports
 
 A renamed or removed check never reports, so it blocks every merge. Before you
 change one of these job names or its `test-php.yml` matrix values, update the
