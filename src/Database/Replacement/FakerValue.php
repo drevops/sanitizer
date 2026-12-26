@@ -63,7 +63,7 @@ class FakerValue implements ReplacementInterface {
     }
 
     // The generator makes its protected methods callable too.
-    if (!is_array($callback) || !is_callable($callback) || !(new \ReflectionMethod(...$callback))->isPublic()) {
+    if (!is_array($callback) || !(new \ReflectionMethod(...$callback))->isPublic()) {
       throw new \InvalidArgumentException('is unknown');
     }
 

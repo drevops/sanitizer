@@ -51,7 +51,9 @@ class Number {
     [$integer, $fraction] = explode('.', static::normalize($number)) + [1 => ''];
     [$other_integer, $other_fraction] = explode('.', static::normalize($other)) + [1 => ''];
 
-    return [strlen($integer), strcmp($integer, $other_integer), strcmp($fraction, $other_fraction)] > [strlen($other_integer), 0, 0];
+    $order = strlen($integer) <=> strlen($other_integer) ?: strcmp($integer, $other_integer) ?: strcmp($fraction, $other_fraction);
+
+    return $order > 0;
   }
 
 }

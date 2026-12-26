@@ -24,6 +24,20 @@ use Symfony\Component\Yaml\Yaml;
 #[CoversClass(PlanBuilder::class)]
 final class PlanBuilderTest extends UnitTestCase {
 
+  /**
+   * Test which tables and views are in the dump, and which have rows.
+   *
+   * @param string $profile
+   *   The rules of the profile, as YAML.
+   * @param string $preset
+   *   The rules of the preset, as YAML.
+   * @param list<string> $structure
+   *   Names or patterns of tables to write without their rows.
+   * @param list<string> $excluded
+   *   Names or patterns of tables to leave out.
+   * @param string $expected
+   *   The expected names. A table without rows has "-" after its name.
+   */
   #[DataProvider('dataProviderModes')]
   public function testModes(string $profile, string $preset, array $structure, array $excluded, string $expected): void {
     $plan = $this->createBuilder($profile, $preset, $structure, $excluded)->build($this->createStub(Connection::class));
@@ -130,6 +144,15 @@ final class PlanBuilderTest extends UnitTestCase {
 
   /**
    * Create a builder for a database with 3 tables and a view.
+   *
+   * @param string $profile
+   *   The rules of the profile, as YAML.
+   * @param string $preset
+   *   The rules of the preset, as YAML.
+   * @param list<string> $structure
+   *   Names or patterns of tables to write without their rows.
+   * @param list<string> $excluded
+   *   Names or patterns of tables to leave out.
    */
   protected function createBuilder(string $profile, string $preset = '{}', array $structure = [], array $excluded = []): PlanBuilder {
     $id = new Column('id', 'int', 'int', FALSE);

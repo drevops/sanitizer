@@ -88,7 +88,8 @@ final class DumperTest extends IntegrationTestCase {
   public function testDeprecationIsIgnored(): void {
     $queries = [];
     $rows = (static function (): \Generator {
-      @trigger_error('Deprecated.', E_USER_DEPRECATED);
+      $message = 'Deprecated.';
+      @trigger_error($message, E_USER_DEPRECATED);
 
       yield ['1'];
     })();

@@ -24,7 +24,13 @@ class Dumper {
   public function dump(Plan $plan, DumpTarget $target): void {
     // A failed write is only a warning in PHP. A deprecated function still
     // works, and its message must not get into a dump on standard output.
-    set_error_handler(static fn(int $severity, string $message, string $file, int $line): bool => in_array($severity, [E_DEPRECATED, E_USER_DEPRECATED], TRUE) ?: throw new \ErrorException($message, 0, $severity, $file, $line));
+    set_error_handler(static function (int $severity, string $message, string $file, int $line): bool {
+      if ($severity === E_DEPRECATED || $severity === E_USER_DEPRECATED) {
+        return TRUE;
+      }
+
+      throw new \ErrorException($message, 0, $severity, $file, $line);
+    });
 
     try {
       $this->write($plan, new SqlWriter($target->open(), $this->connection->getQuote()));

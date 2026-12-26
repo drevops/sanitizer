@@ -72,8 +72,8 @@ abstract class DatabaseCommand extends ProfileCommand {
     $this->structureTablesOption = new VariableOption('structure-tables', 'SANITIZER_DB_STRUCTURE_TABLES', 'More tables to write without their data, comma separated, "*" allowed');
     $this->excludeTablesOption = new VariableOption('exclude-tables', 'SANITIZER_DB_EXCLUDE_TABLES', 'More tables to leave out completely, comma separated, "*" allowed');
 
-    $this->getDefinition()->addOptions($this->connectionOptions);
-    $this->getDefinition()->addOptions([$this->certificateOption, $this->structureTablesOption, $this->excludeTablesOption]);
+    $this->getDefinition()->addOptions([...$this->connectionOptions, $this->certificateOption]);
+    $this->getDefinition()->addOptions([$this->structureTablesOption, $this->excludeTablesOption]);
   }
 
   /**

@@ -64,7 +64,7 @@ class RandomizeText implements ReplacementInterface {
   protected function createText(string $value, int $max_length): string {
     $length = $this->isBinary ? strlen($value) : mb_strlen($value, 'UTF-8');
 
-    return $this->randomizer->getBytesFromString(static::CHARACTERS, min(max($length, static::MIN_LENGTH), $max_length));
+    return $this->randomizer->getBytesFromString(self::CHARACTERS, max(min(max($length, static::MIN_LENGTH), $max_length), 1));
   }
 
 }

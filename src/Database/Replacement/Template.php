@@ -38,7 +38,14 @@ class Template implements ReplacementInterface {
       return NULL;
     }
 
-    return array_map(static fn(array $match): array => isset($match['column']) ? [$match['column'], TRUE] : [strtr((string) $match['text'], ['{{' => '{', '}}' => '}']), FALSE], $matches);
+    $parts = [];
+
+    foreach ($matches as $match) {
+      $text = str_replace(['{{', '}}'], ['{', '}'], (string) $match['text']);
+      $parts[] = isset($match['column']) ? [$match['column'], TRUE] : [$text, FALSE];
+    }
+
+    return $parts;
   }
 
   /**

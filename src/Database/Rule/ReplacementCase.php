@@ -34,13 +34,7 @@ readonly class ReplacementCase {
    *   The real values.
    */
   public function matches(array $row): bool {
-    foreach ($this->conditions as $condition) {
-      if (!$condition->matches($row)) {
-        return FALSE;
-      }
-    }
-
-    return TRUE;
+    return array_all($this->conditions, fn(Condition $condition): bool => $condition->matches($row));
   }
 
 }

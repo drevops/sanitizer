@@ -30,6 +30,16 @@ use DrevOps\Sanitizer\Database\Replacement\Template;
 class ReplacementFactory {
 
   /**
+   * The replacements whose new value may not fit the column.
+   */
+  protected const array CHECKED_REPLACEMENTS = [
+    ReplacementName::Template,
+    ReplacementName::Faker,
+    ReplacementName::JsonData,
+    ReplacementName::SerializedData,
+  ];
+
+  /**
    * Create a factory.
    *
    * @param \DrevOps\Sanitizer\Database\Dump\Table $table
@@ -59,7 +69,7 @@ class ReplacementFactory {
       $cases = [];
 
       foreach ($rules as $rule) {
-        $is_checked = in_array($rule->name, [ReplacementName::Template, ReplacementName::Faker, ReplacementName::JsonData, ReplacementName::SerializedData], TRUE);
+        $is_checked = in_array($rule->name, static::CHECKED_REPLACEMENTS, TRUE);
         $cases[] = new ReplacementCase($this->createReplacement($rule, $column, $subject), $this->createConditions($rule, $subject), $is_checked);
       }
 

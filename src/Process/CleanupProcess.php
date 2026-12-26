@@ -63,8 +63,8 @@ class CleanupProcess {
     if (is_resource($process)) {
       $this->process = $process;
       $this->input = $pipes[0];
-      // A signal that arrives before the trap would end the process, and nothing
-      // would be removed.
+      // A signal that arrives before the trap would end the process, so nothing
+      // would remove the files.
       fgets($pipes[1]);
       fclose($pipes[1]);
     }

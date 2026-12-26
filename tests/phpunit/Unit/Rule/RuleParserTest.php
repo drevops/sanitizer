@@ -37,6 +37,14 @@ final class RuleParserTest extends UnitTestCase {
     yield 'question mark in quotes' => ["{a: {where: \"b = 'it''s ?' OR c = '\\\\\\\\'\"}}", [new TableEntry('a', NULL, "b = 'it''s ?' OR c = '\\\\'")]];
   }
 
+  /**
+   * Test the rules of a column.
+   *
+   * @param string $yaml
+   *   The value of the column.
+   * @param list<\DrevOps\Sanitizer\Database\Rule\Rule> $expected
+   *   The expected rules.
+   */
   #[DataProvider('dataProviderRules')]
   public function testRules(string $yaml, array $expected): void {
     $this->assertEquals([new TableEntry('a', columns: ['b' => $expected])], $this->parse('{a: {columns: {b: ' . $yaml . '}}}'));

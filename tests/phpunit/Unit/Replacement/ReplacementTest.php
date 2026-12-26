@@ -116,6 +116,16 @@ final class ReplacementTest extends UnitTestCase {
     $this->assertStringContainsString('@', (string) (new FakerValue('safeEmail'))->replace('a', []));
   }
 
+  /**
+   * Test that a formatter is refused.
+   *
+   * @param string $formatter
+   *   The name of the formatter.
+   * @param list<mixed> $arguments
+   *   The arguments of the formatter.
+   * @param string $expected_error
+   *   The expected message.
+   */
   #[DataProvider('dataProviderRefusedFormatter')]
   public function testRefusedFormatter(string $formatter, array $arguments, string $expected_error): void {
     $this->expectException(\InvalidArgumentException::class);
@@ -142,7 +152,7 @@ final class ReplacementTest extends UnitTestCase {
 
     // The formatter returns a text or NULL at random, and the constructor
     // accepts only the text.
-    while ($replacement === NULL) {
+    while (!$replacement instanceof FakerValue) {
       try {
         $replacement = new FakerValue('randomElement', [['text', NULL]]);
       }

@@ -68,7 +68,9 @@ class ValueChecker {
       return static::INTEGERS[$column->dataType][(int) $is_unsigned];
     }
 
-    [$size, $scale] = preg_match('/\((\d+)(?:,(\d+))?\)/', $column->definition, $matches) === 1 ? [(int) $matches[1], (int) ($matches[2] ?? 0)] : [0, 0];
+    preg_match('/\((\d+)(?:,(\d+))?\)/', $column->definition, $matches);
+    $size = (int) ($matches[1] ?? 0);
+    $scale = (int) ($matches[2] ?? 0);
 
     return match ($column->dataType) {
       'bit' => $size >= 64 ? static::INTEGERS['bigint'][1] : (string) ((1 << max($size, 1)) - 1),

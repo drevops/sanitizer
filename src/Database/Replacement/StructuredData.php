@@ -157,7 +157,7 @@ abstract class StructuredData implements ReplacementInterface {
    *   The list or map with the replaced values.
    */
   protected function replaceIn(array|\stdClass $data, ?PathNode $node, ?ReplacementInterface $inherited, array $row, int $depth): array|\stdClass {
-    if ($depth > static::MAX_DEPTH) {
+    if ($depth > self::MAX_DEPTH) {
       throw new UnreadableDataException();
     }
 

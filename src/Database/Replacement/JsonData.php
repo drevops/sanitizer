@@ -15,7 +15,7 @@ class JsonData extends StructuredData {
   protected function decode(string $value): mixed {
     // Objects keep the difference between an empty map and an empty list, and
     // PHP would round a number that is too large for it.
-    return json_decode($value, FALSE, static::MAX_DEPTH, JSON_THROW_ON_ERROR | JSON_BIGINT_AS_STRING);
+    return json_decode($value, FALSE, self::MAX_DEPTH, JSON_THROW_ON_ERROR | JSON_BIGINT_AS_STRING);
   }
 
   /**
