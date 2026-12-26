@@ -56,9 +56,15 @@ The preset has no rules for this data. Add a rule to `tables` for each item that
 - IP addresses of commenters, in the `hostname` column of `comment_field_data`
 - API keys and other secrets in the `config` table
 - Email addresses in `system.site` and `update.settings`, in the `config` table. Drupal copies the address of the first user to both
+- The copy of the configuration in the `config_snapshot` table. A rule for `config` doesn't change it
+- Data that modules store about users, in `users_data`
+- Blocked IP addresses, in `ban_ip`
+- Work that waits for cron or a batch, in `queue` and `batch`. It can have any data, such as whole emails
+- Temporary data of modules, in `key_value_expire`
+- The private key and the cron key of the site, in `key_value`. Create new ones for a copy that other people can open
 - Search indexes of other modules, such as the `search_api_db_*` tables
 
-The [quick start](../README.md#export-the-site) has rules for user names, IP addresses and the 2 email addresses. This example covers a user field, webform submissions and a search index:
+The [quick start](../README.md#export-the-site) has rules for user names, IP addresses and the 2 email addresses. This example covers a user field, webform submissions, the copy of the configuration, waiting work and a search index:
 
 ```yaml
 tables:
@@ -66,6 +72,9 @@ tables:
     columns:
       field_phone_value: randomizeNumber
   webform_submission*: structure
+  config_snapshot: structure
+  queue: structure
+  batch: structure
   search_api_db_*: structure
 ```
 

@@ -474,7 +474,7 @@ sanitizer export files &lt;source&gt; | gzip &gt; files.tar.gz</pre>
     <tr><td><code>--profile</code></td><td><code>SANITIZER_PROFILE</code></td><td>All</td><td>Which profile's rules to use. Default: <code>profile</code> in the <code>sanitizer</code> section</td></tr>
     <tr><td><code>--host</code>, <code>--port</code>, <code>--user</code>, <code>--database</code></td><td><code>SANITIZER_DB_HOST</code>, <code>_PORT</code>, <code>_USER</code>, <code>_DATABASE</code></td><td><code>db</code></td><td>The connection. Default: asked from Drupal (section 6)</td></tr>
     <tr><td><code>--socket</code></td><td><code>SANITIZER_DB_SOCKET</code></td><td><code>db</code></td><td>The path of a Unix socket, in place of a host and a port</td></tr>
-    <tr><td><code>--ssl-ca</code></td><td><code>SANITIZER_DB_SSL_CA</code></td><td><code>db</code></td><td>The path of a CA certificate. The connection then has to use TLS, and the server's certificate is checked</td></tr>
+    <tr><td><code>--ssl-ca</code></td><td><code>SANITIZER_DB_SSL_CA</code></td><td><code>db</code></td><td>The path of a CA certificate. The connection then has to use TLS, and the server's certificate is checked. Without it, the connection isn't encrypted</td></tr>
     <tr><td>None</td><td><code>SANITIZER_DB_PASSWORD</code></td><td><code>db</code></td><td>A variable only, so it isn't in a command's arguments</td></tr>
     <tr><td><code>--structure-tables</code></td><td><code>SANITIZER_DB_STRUCTURE_TABLES</code></td><td><code>db</code></td><td>More tables to write without their data, comma separated, <code>*</code> allowed</td></tr>
     <tr><td><code>--exclude-tables</code></td><td><code>SANITIZER_DB_EXCLUDE_TABLES</code></td><td><code>db</code></td><td>More tables to leave out completely</td></tr>
@@ -547,7 +547,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
 </ul>
 
 <h3 id="s-tables">Tables</h3>
-<p>A key under <code>tables</code> is the name of a table, or a pattern where <code>*</code> stands for any characters. No other character is special, and upper and lower case differ. YAML needs quotes around a pattern that starts with <code>*</code>. The value is 1 word or a map:</p>
+<p>A key under <code>tables</code> is the name of a table, or a pattern where <code>*</code> stands for any characters. No other character is special, and upper and lower case differ. They don't in the name of a column, because the server ignores them there. YAML needs quotes around a pattern that starts with <code>*</code>. The value is 1 word or a map:</p>
 <pre>tables:
   '*_log': structure                            <span class="c"># 1 word: only the mode</span>
   payment:                                      <span class="c"># a map: any of these 3 keys</span>
@@ -617,7 +617,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
     <tr><td><code>setValue</code></td><td>The same text or number in every row, from <code>value</code></td><td><code>card_holder: {replace: setValue, value: Test Customer}</code></td></tr>
     <tr><td><code>template</code></td><td><code>text</code>, with each <code>{column}</code> in it replaced by the value of that column in the same row. <code>{{</code> and <code>}}</code> write a brace</td><td><code>mail: {replace: template, text: 'user+{uid}@localhost.localdomain'}</code></td></tr>
     <tr><td><code>randomizeText</code></td><td>Random letters and digits, as many as the value has characters, but at least 3 if the column has room</td><td><code>pass: randomizeText</code></td></tr>
-    <tr><td><code>randomizeNumber</code></td><td>A random digit for each digit. The rest stays, so <code>+61 491 570 006</code> keeps its spaces. In a number column, the result stays in the range of the column</td><td><code>phone: randomizeNumber</code></td></tr>
+    <tr><td><code>randomizeNumber</code></td><td>A random digit from <code>0</code> to <code>9</code> for each digit of any script. The rest stays, so <code>+61 491 570 006</code> keeps its spaces. In a number column, the result stays in the range of the column</td><td><code>phone: randomizeNumber</code></td></tr>
     <tr><td><code>randomizeEmail</code></td><td>A random name, like <code>randomizeText</code>, at <code>example.com</code>, <code>example.net</code> or <code>example.org</code></td><td><code>email: randomizeEmail</code></td></tr>
     <tr><td><code>faker</code></td><td>A made-up value that looks real, from a <code>formatter</code> of <a href="https://fakerphp.org/formatters/">Faker</a>. <code>arguments</code> is an optional list for the formatter</td><td><code>born: {replace: faker, formatter: date, arguments: ['Y-m-d', '2005-12-31']}</code></td></tr>
     <tr><td><code>jsonData</code></td><td>The same JSON, with the <code>values</code> in it replaced</td><td><code>data: {replace: jsonData, values: {customer.email: randomizeEmail}}</code></td></tr>
@@ -793,7 +793,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
 <h2 id="s-database">6. Exporting a database</h2>
 <ol>
   <li>Read and check the configuration, and take the rules of the run's profile.</li>
-  <li>Find the connection: the options and variables, or else Drupal's own, from <code>drush sql:conf</code>, or <code>dr sql:connect</code> with Drush 15. That's right on Acquia, Lagoon and locally, where the credentials come from different places. Drush is asked only when no part of the connection is set, so the site's password never goes to another server.</li>
+  <li>Find the connection: the options and variables, or else Drupal's own, from <code>drush sql:conf --all</code>, or <code>dr sql:connect</code> with Drush 15. That's right on Acquia, Lagoon and locally, where the credentials come from different places. Drush is asked only when no part of the connection is set, so the site's password never goes to another server.</li>
   <li>Read the structure of the database. Build the plan from it, the preset, the profile and the table options, and check it (section 5). <code>check db</code> stops here.</li>
   <li>Read the rows, apply the rules and write the dump to the file or to standard output. Its last line, <code>-- Dump completed</code>, shows that it's complete.</li>
 </ol>
@@ -856,7 +856,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
   <li><strong>Only a complete archive has the 2 empty blocks at its end.</strong> A failed run leaves them out and exits with <code>1</code>. Some programs unpack an archive without them and give no error, so check the exit code.</li>
   <li><strong>An archive is never written to a terminal.</strong> That's an error with exit code <code>2</code>.</li>
   <li><strong>The target directory has to be empty or new</strong>, and outside the source. A failed or interrupted run removes what it wrote. Until the copy is complete, the directory has a marker file, <code>.sanitizer-*.tmp</code>.</li>
-  <li><strong>Files and directories keep their permissions</strong>, limited by the umask, so a private file stays private. Dates aren't copied, and neither are empty directories.</li>
+  <li><strong>Files and directories keep their permissions</strong>, limited by the umask, so a private file stays private. The target directory gets the permissions of <code>&lt;source&gt;</code> if the app creates it. Dates aren't copied, and neither are empty directories.</li>
   <li><strong>Links aren't followed.</strong> They're left out and counted. <code>&lt;source&gt;</code> itself can be a link.</li>
   <li><strong>Sockets, pipes and devices are left out</strong>, and counted apart from links.</li>
   <li><strong>A directory that can't be read ends the run</strong> with exit code <code>1</code>. A file that the site deletes during the run is skipped.</li>

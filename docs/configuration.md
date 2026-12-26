@@ -44,7 +44,7 @@ Sanitizer checks the keys of every profile in each run. An unknown key is an err
 
 ## Rules for tables
 
-Each entry in `tables` is for the table with that name. In a name, `*` stands for any characters, and upper and lower case differ. An entry is 1 of these words, or a group of keys:
+Each entry in `tables` is for the table with that name. In a name, `*` stands for any characters, and upper and lower case differ. In the names of columns, they're the same. An entry is 1 of these words, or a group of keys:
 
 | Word        | In the dump                 |
 |-------------|-----------------------------|
@@ -387,7 +387,7 @@ A pattern is compared with the path of each file inside the directory that you e
 | `**/*.pdf`      | `report.pdf`, `2024/report.pdf`, `2024/SCAN.PDF`       | `2024/report.pdf.txt`  |
 | `**/private/**` | `private/a.txt`, `2024/private/b/a.txt`                | `private.txt`          |
 
-`*` stands for any characters except `/`. `**` stands for any number of directories, and has to be a whole part of the path. At the end of a pattern, it stands for every file below. Upper and lower case are the same.
+`*` stands for any characters except `/`. `**` stands for any number of directories, and has to be a whole part of the path. At the end of a pattern, it stands for every file below. The letters `A` to `Z` match in upper and lower case. Other letters, such as `É`, have to match exactly.
 
 A pattern that starts with `/` is a regular expression of PHP. It can match any part of the path, so `/invoice-\d+/i` matches `2024/Invoice-7.pdf`. To match only at the start, begin with `^`. Without `i` at the end, upper and lower case differ. This rule leaves out every file with `invoice-` and a number in its path:
 

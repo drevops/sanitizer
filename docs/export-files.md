@@ -48,7 +48,7 @@ Links left out: 1
 Sockets, pipes and devices left out: 0
 ```
 
-The copy has no empty directories. Files and directories keep their permissions, limited by the umask.
+The copy has no empty directories. Files and directories keep their permissions, limited by the umask. Until the copy is complete, only you can open a target that Sanitizer creates. An existing target keeps its permissions, so use one that other users can't write to.
 
 Until the copy is complete, the target directory has a file named `.sanitizer-*.tmp`. A failed or interrupted run normally removes everything it wrote. If that file is still there after a run, the copy is incomplete, so delete the copy.
 
