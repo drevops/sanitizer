@@ -30,7 +30,7 @@ Sanitizer is a command-line app that makes a sanitized copy of a site's database
 
 ## Installation
 
-Sanitizer needs PHP 8.4 or later with the `pdo_mysql`, `phar` and `zlib` extensions. The `gd` extension is optional: with it, a dummy image has the same width and height as the original.
+Sanitizer needs PHP 8.4 or later with the `pdo_mysql`, `phar` and `zlib` extensions. The `gd` extension is optional: with it, a dummy image has the same width and height as the original and shows a text.
 
 1. Download `sanitizer.phar` from the [latest release](https://github.com/drevops/sanitizer/releases/latest).
 2. Make the file executable:

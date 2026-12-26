@@ -93,12 +93,14 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
 
 - paths: `src/Dummy/**`, `resources/dummies/**`
 - reached by: P5
-- input: the path of an original file, and the header of an original image. No command calls the generator yet.
+- input: the path of an original file, the header of an original image, and the text of the dummy from the configuration. No command calls the generator yet.
 - invariants:
   - I11 A dummy holds nothing from the original except the width and height of an image. Enforced: `src/Dummy/SvgImage.php` `parseSize`, `src/Dummy/RasterImage.php` `create`.
   - I12 The declared size of an image is checked against a pixel limit and the available memory before the image is created. Enforced: `src/Dummy/RasterImage.php` `create`.
   - I13 `getimagesize()` reads only a file with the signature of a PNG, JPEG, GIF or WebP image, and only the first 64 KB of an SVG drawing are read. Enforced: `src/Dummy/RasterImage.php` `readSize`, `src/Dummy/SvgImage.php` `readSize`.
   - I14 A file extension selects a template only inside `resources/dummies`. Enforced: `src/Dummy/DummyGenerator.php` `getExtension`.
+  - I32 The text of a dummy is plain text. It is escaped for the format of the dummy, so it cannot add markup or script. Enforced: `src/Dummy/DummyText.php` `toXml`, `src/Dummy/TextFile.php` `create`, `src/Dummy/PdfDocument.php` `create`.
+  - I33 The ZIP reader does not check an archive, so it reads only the templates that ship with the app. Enforced: `src/Dummy/OfficeDocument.php` `create`, its only caller.
 - sinks: GD, `getimagesize()`, the zlib stream, the content of the sanitized copy
 
 ## Global invariants

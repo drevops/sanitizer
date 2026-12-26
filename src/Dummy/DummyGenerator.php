@@ -15,12 +15,12 @@ use AlexSkrypnyk\File\File;
 class DummyGenerator {
 
   /**
-   * Directory with a "dummy.<extension>" template for each supported type.
+   * Directory with the "dummy.<extension>" templates.
    */
   protected const string TEMPLATES_DIR = __DIR__ . '/../../resources/dummies';
 
   /**
-   * Extensions that share the template of another extension.
+   * Extensions that share the dummy of another extension.
    */
   protected const array ALIASES = [
     'htm' => 'html',
@@ -42,9 +42,19 @@ class DummyGenerator {
     'yaml' => 'yml',
   ];
 
+  /**
+   * Name of the file inside an archive.
+   */
+  protected const string ARCHIVED_NAME = 'dummy.txt';
+
   public function __construct(
     protected RasterImage $rasterImage = new RasterImage(),
     protected SvgImage $svgImage = new SvgImage(),
+    protected TextFile $textFile = new TextFile(),
+    protected PdfDocument $pdfDocument = new PdfDocument(),
+    protected OfficeDocument $officeDocument = new OfficeDocument(),
+    protected ZipFile $zipFile = new ZipFile(),
+    protected TarFile $tarFile = new TarFile(),
   ) {}
 
   /**
@@ -52,24 +62,43 @@ class DummyGenerator {
    *
    * @param string $path
    *   Path to the original file. The file does not have to exist or be valid.
+   * @param string $text
+   *   Plain text to put in the dummy, in UTF-8. A type that cannot have a text
+   *   ignores it.
    *
    * @return string
    *   The dummy content. Empty if the file type has no dummy.
+   *
+   * @throws \InvalidArgumentException
+   *   If the text is not valid UTF-8.
    */
-  public function generate(string $path): string {
+  public function generate(string $path, string $text = DummyText::DEFAULT): string {
     $extension = $this->getExtension($path);
+    $dummy_text = new DummyText($text);
 
-    if ($extension === 'svgz') {
-      return (string) gzencode($this->svgImage->create($path) ?? $this->readTemplate('svg'));
+    if ($this->officeDocument->supports($extension)) {
+      return $this->officeDocument->create($extension, $this->readTemplate($extension), $dummy_text);
     }
 
-    $sized = match ($extension) {
-      'gif', 'jpg', 'png', 'webp' => $this->rasterImage->create($path, $extension),
-      'svg' => $this->svgImage->create($path),
-      default => NULL,
+    return match ($extension) {
+      'csv', 'html', 'json', 'rtf', 'txt', 'xml', 'yml' => $this->textFile->create($extension, $dummy_text),
+      'gif', 'jpg', 'png', 'webp' => $this->rasterImage->create($path, $extension, $dummy_text) ?? $this->readTemplate($extension),
+      'gz' => (string) gzencode($this->textFile->create('txt', $dummy_text)),
+      'pdf' => $this->pdfDocument->create($dummy_text),
+      'svg' => $this->svgImage->create($path, $dummy_text),
+      'svgz' => (string) gzencode($this->svgImage->create($path, $dummy_text)),
+      'tar' => $this->createTar($dummy_text),
+      'tar.gz' => (string) gzencode($this->createTar($dummy_text)),
+      'zip' => $this->zipFile->create([self::ARCHIVED_NAME => $this->textFile->create('txt', $dummy_text)]),
+      default => $this->readTemplate($extension),
     };
+  }
 
-    return $sized ?? $this->readTemplate($extension);
+  /**
+   * Create a tar archive with a text file.
+   */
+  protected function createTar(DummyText $text): string {
+    return $this->tarFile->create(self::ARCHIVED_NAME, $this->textFile->create('txt', $text));
   }
 
   /**
