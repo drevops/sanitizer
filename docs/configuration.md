@@ -329,7 +329,7 @@ These lines have the following results:
 
 In the opposite order, `photos/**` would win for both photos, and the copy would have the real photo of Ava.
 
-The lines of a preset go before yours, so yours win.
+A preset has lines of its own, which can keep or leave out files. The [`drupal` preset](drupal-preset.md#rules-for-files) does both. Its lines go before yours, so yours win.
 
 ### Patterns
 

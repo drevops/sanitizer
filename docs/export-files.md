@@ -18,13 +18,13 @@ To export a files directory:
        files:
          map:
            'logo.svg': keep
-           'icons/**': keep
+           'icons/*.svg': keep
            '**/*.html': {dummy: 'A dummy page.'}
            'forms/*.pdf': {file: dummies/form.pdf}
            'tmp/**': exclude
    ```
 
-   This profile keeps the logo and the icons, and sets the text of the HTML dummies. It puts your own empty form in place of each PDF in `forms`, and leaves out everything in `tmp`. For every pattern and action, see [Rules for files](configuration.md#rules-for-files).
+   This profile keeps the logo and the SVG files in `icons`, and replaces every HTML file with a dummy that has a text of its own. It puts your own empty form in place of each PDF in `forms`, and leaves out everything in `tmp`. For every pattern and action, see [Rules for files](configuration.md#rules-for-files).
 
 2. [Check the rules](#check-the-rules) to see what happens to each file.
 3. Write the copy to a directory that is empty or doesn't exist yet. It has to be outside the source:
