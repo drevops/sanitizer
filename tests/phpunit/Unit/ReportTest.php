@@ -19,6 +19,9 @@ final class ReportTest extends UnitTestCase {
     $report = (new Report())->addCount('Files kept', 12)->addCount('Files replaced', 0);
 
     $this->assertSame(['Files kept: 12', 'Files replaced: 0'], $report->getLines());
+    $this->assertSame([], $report->getWarnings());
+    $this->assertSame(['Check this.'], $report->addWarning('Check this.')->getWarnings());
+    $this->assertCount(2, $report->getLines());
   }
 
   #[DataProvider('dataProviderNames')]

@@ -28,6 +28,13 @@ class Report {
   protected array $lines = [];
 
   /**
+   * What the user has to check after the run.
+   *
+   * @var list<string>
+   */
+  protected array $warnings = [];
+
+  /**
    * Add a number.
    */
   public function addCount(string $label, int $count): static {
@@ -80,6 +87,25 @@ class Report {
    */
   public static function escapeLines(string $text): string {
     return implode("\n", array_map(static::escapeControls(...), explode("\n", $text)));
+  }
+
+  /**
+   * Add a warning, which is not one of the lines.
+   */
+  public function addWarning(string $message): static {
+    $this->warnings[] = $message;
+
+    return $this;
+  }
+
+  /**
+   * Get the warnings.
+   *
+   * @return list<string>
+   *   The warnings, as plain text.
+   */
+  public function getWarnings(): array {
+    return $this->warnings;
   }
 
   /**

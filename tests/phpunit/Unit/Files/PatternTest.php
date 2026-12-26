@@ -64,19 +64,35 @@ final class PatternTest extends UnitTestCase {
     yield 'repeated directories' => ['**/**/**', ['a', 'a/b/c'], []];
     yield 'repeated directories in the middle' => ['a/**/**/b.txt', ['a/b.txt', 'a/x/y/b.txt'], ['a/xb.txt']];
     yield 'case of the pattern' => ['Docs/*.PDF', ['docs/a.pdf', 'DOCS/A.PDF'], []];
-    yield 'case of other letters counts' => ['É.txt', ['É.txt', 'É.TXT'], ['é.txt']];
+    yield 'case of a letter with an accent' => ['É.txt', ['É.txt', 'É.TXT', 'é.txt'], ['e.txt']];
+    yield 'case of other alphabets' => ['документы/**/σ*.PDF', ['ДОКУМЕНТЫ/Σ1.pdf', 'Документы/a/σ.pdf'], ['документ/σ.pdf']];
+    yield 'case of a directory above' => ['**/ŻÓŁĆ/**', ['a/żółć/b/c.txt'], ['a/żółc/b.txt']];
     yield 'special characters' => ['a+(b)|^$.{1}\\#~.txt', ['a+(b)|^$.{1}\\#~.txt'], ['aa(b)|^$.{1}\\#~.txt']];
     yield 'backslash before a wildcard' => ['a\\*', ['a\\', 'a\\b'], ['a*', 'ab']];
     yield 'line break in a name' => ['*.txt', ["a\nb.txt"], ["a.txt\n"]];
-    yield 'invalid UTF-8' => ['*.txt', ["\xFF.txt"], []];
+    yield 'invalid UTF-8' => ['*.txt', ["\xFF.txt", "\x80\xFE\xFF\xC3.TXT"], ["\xFF/a.txt", "\xFF.txt\n"]];
+    yield 'case of a letter beside invalid UTF-8' => ['é/**', ["É/\xFF.txt", "é/\xE9/a.txt"], ["e/\xFF.txt", "\xC9/a.txt"]];
+    yield 'invalid UTF-8 in the pattern' => ["\xFFé*", ["\xFFÉ", "\xFFéa\xFE"], ["\xFEé", 'é', "\xFF\xE9"]];
+    yield 'surrogate, long form and character after the last one' => ['a*b', ["a\xED\xA0\x80b", "a\xC0\xAFb", "a\xF4\x90\x80\x80b"], ["a\xC0/b"]];
     yield 'expression with case' => ['/invoice-\d/', ['invoice-1'], ['Invoice-1']];
     yield 'expression with UTF-8' => ['/^.\.txt$/u', ['é.txt'], ['ab.txt']];
     yield 'expression without UTF-8' => ['/^.\.txt$/', ['e.txt'], ['é.txt']];
     yield 'expression with both flags' => ['/^é$/iu', ['É'], []];
+    yield 'expression without case and without UTF-8' => ['/^é$/i', ['é'], ['É']];
   }
 
   public function testMatchesFailure(): void {
     $this->assertNull(Pattern::fromMap('/a$/u')->matches("\xFF/a"));
+  }
+
+  public function testMatchesEveryInvalidByte(): void {
+    for ($code = 0x80; $code <= 0xFF; $code++) {
+      $byte = chr($code);
+      $pattern = Pattern::fromPath($byte . '.txt');
+
+      $this->assertTrue($pattern->matches($byte . '.TXT'), bin2hex($byte));
+      $this->assertFalse($pattern->matches(chr($code === 0xFF ? 0x80 : $code + 1) . '.txt'), bin2hex($byte));
+    }
   }
 
   #[DataProvider('dataProviderError')]

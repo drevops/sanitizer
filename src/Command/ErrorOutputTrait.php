@@ -32,7 +32,17 @@ trait ErrorOutputTrait {
    * Print the report of a complete run, except with the "--quiet" option.
    */
   protected function writeReport(OutputInterface $output, Report $report): void {
+    $this->writeWarnings($output, $report);
     $this->getErrorOutput($output)->writeln(array_map(OutputFormatter::escape(...), $report->getLines()));
+  }
+
+  /**
+   * Print the warnings of a report, except with the "--quiet" option.
+   */
+  protected function writeWarnings(OutputInterface $output, Report $report): void {
+    foreach ($report->getWarnings() as $warning) {
+      $this->writeWarning($output, $warning);
+    }
   }
 
   /**

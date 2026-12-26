@@ -178,6 +178,21 @@ final class CheckFilesCommandTest extends IntegrationTestCase {
     $this->assertSame(self::createTotals(0, 1, 0, 0, [], 1, 1), $totals);
   }
 
+  public function testFilesWithMoreNames(): void {
+    $this->createFiles(['a.txt', 'b.txt', 'c.txt']);
+    link(self::$sut . '/files/a.txt', self::$sut . '/other.txt');
+    link(self::$sut . '/files/b.txt', self::$sut . '/files/b2.txt');
+    link(self::$sut . '/files/c.txt', self::$sut . '/files/dummy.txt');
+
+    $tester = $this->runCommand("files: {map: {a.txt: keep, 'b*': keep}}");
+
+    $this->assertSame(Command::SUCCESS, $tester->getStatusCode());
+    [$files, $totals] = $this->parseDisplay($tester);
+    $this->assertCount(5, $files);
+    $this->assertSame(self::createTotals(3, 2, 0, 0, [], 0, 0, 3), $totals);
+    $this->assertStringStartsWith('Warning: 3 of the kept files have more than 1 name (hard links).', $tester->getErrorOutput());
+  }
+
   public function testValuesAreNotShown(): void {
     $this->createFiles(self::SPEC_PATHS);
 
@@ -310,7 +325,7 @@ final class CheckFilesCommandTest extends IntegrationTestCase {
   /**
    * Create the expected lines of the totals.
    */
-  protected static function createTotals(int $kept, int $dummies, int $replaced, int $excluded, array $unmatched, int $links = 0, int $specials = 0): array {
+  protected static function createTotals(int $kept, int $dummies, int $replaced, int $excluded, array $unmatched, int $links = 0, int $specials = 0, int $linked = 0): array {
     return [
       'Files kept: ' . $kept,
       'Files replaced with a dummy: ' . $dummies,
@@ -318,6 +333,7 @@ final class CheckFilesCommandTest extends IntegrationTestCase {
       'Files left out: ' . $excluded,
       'Links left out: ' . $links,
       'Sockets, pipes and devices left out: ' . $specials,
+      'Kept files with more than 1 name (hard links): ' . $linked,
       'Lines that match no file: ' . count($unmatched),
       ...array_map(static fn(string $name): string => '  ' . $name, $unmatched),
     ];

@@ -387,9 +387,9 @@ A pattern is compared with the path of each file inside the directory that you e
 | `**/*.pdf`      | `report.pdf`, `2024/report.pdf`, `2024/SCAN.PDF`       | `2024/report.pdf.txt`  |
 | `**/private/**` | `private/a.txt`, `2024/private/b/a.txt`                | `private.txt`          |
 
-`*` stands for any characters except `/`. `**` stands for any number of directories, and has to be a whole part of the path. At the end of a pattern, it stands for every file below. The letters `A` to `Z` match in upper and lower case. Other letters, such as `É`, have to match exactly.
+`*` stands for any characters except `/`. `**` stands for any number of directories, and has to be a whole part of the path. At the end of a pattern, it stands for every file below. Upper and lower case are the same for all letters, so `É.pdf` also matches `é.pdf`.
 
-A pattern that starts with `/` is a regular expression of PHP. It can match any part of the path, so `/invoice-\d+/i` matches `2024/Invoice-7.pdf`. To match only at the start, begin with `^`. Without `i` at the end, upper and lower case differ. This rule leaves out every file with `invoice-` and a number in its path:
+A pattern that starts with `/` is a regular expression of PHP. It can match any part of the path, so `/invoice-\d+/i` matches `2024/Invoice-7.pdf`. To match only at the start, begin with `^`. Without `i` at the end, upper and lower case differ. `i` alone covers only the letters `A` to `Z`. For all letters, use `iu`. This rule leaves out every file with `invoice-` and a number in its path:
 
 ```yaml
 map:

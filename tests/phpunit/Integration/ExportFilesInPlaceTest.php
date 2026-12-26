@@ -87,7 +87,7 @@ final class ExportFilesInPlaceTest extends IntegrationTestCase {
 
     $tester = $this->runCommand("{'keep/**': keep, 'forms/**': {file: dummies/form.pdf}, 'tmp/**': exclude}", $arguments + ['--exclude' => 'logs/**']);
 
-    $this->assertSame("Files kept: 1\nFiles replaced with a dummy: 4\nFiles replaced with a file of the project: 1\nFiles deleted: 2\nLinks not changed: 2\nSockets, pipes and devices not changed: 0\n", $tester->getErrorOutput());
+    $this->assertSame("Files kept: 1\nFiles replaced with a dummy: 4\nFiles replaced with a file of the project: 1\nFiles deleted: 2\nLinks not changed: 2\nSockets, pipes and devices not changed: 0\nKept files with more than 1 name (hard links): 0\n", $tester->getErrorOutput());
     $this->assertSame('', $tester->getDisplay());
     $this->assertSame(Command::SUCCESS, $tester->getStatusCode());
     $expected = [
@@ -105,6 +105,21 @@ final class ExportFilesInPlaceTest extends IntegrationTestCase {
     $this->assertDirectoryExists($this->source . '/empty');
     $this->assertStringEqualsFile(self::$sut . '/outside/e.txt', 'outside');
     $this->assertStringEqualsFile(self::$sut . '/outside/hard-link.txt', 'real-secret private/b.txt');
+  }
+
+  public function testFilesWithMoreNames(): void {
+    foreach (['a.txt', 'b.txt', 'c.txt'] as $name) {
+      File::dump(self::$sut . '/outside/' . $name, 'outside ' . $name);
+      link(self::$sut . '/outside/' . $name, $this->source . '/' . $name);
+    }
+
+    $tester = $this->runCommand('{a.txt: keep, b.txt: keep}', ['--in-place' => TRUE]);
+
+    $this->assertSame(Command::SUCCESS, $tester->getStatusCode());
+    $this->assertStringStartsWith("Warning: 2 of the kept files have more than 1 name (hard links). The other name can be outside the source, so check that you can share their content.\n", $tester->getErrorOutput());
+    $this->assertStringEndsWith("\nKept files with more than 1 name (hard links): 2\n", $tester->getErrorOutput());
+    $this->assertSame(['a.txt' => 'outside a.txt', 'b.txt' => 'outside b.txt', 'c.txt' => self::DUMMY], $this->readTree());
+    $this->assertStringEqualsFile(self::$sut . '/outside/c.txt', 'outside c.txt');
   }
 
   public static function dataProviderInPlace(): \Iterator {
