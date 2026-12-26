@@ -70,7 +70,9 @@ tables:
     mode: keep
     where: "status <> 'failed'"
     columns:
-      card_holder: {replace: setValue, value: Test Customer}
+      card_holder:
+        replace: setValue
+        value: 'Test Customer'
 ```
 
 YAML needs quotes around a name that starts with `*`.
@@ -90,7 +92,7 @@ tables:
 
 ### When 2 entries match a table
 
-All matching entries count, and their columns add up. Their order doesn't matter, unlike the order of [rules for files](#when-2-lines-match-a-file). When 2 of them set the same column, `mode` or `where`, these rules decide:
+All matching entries count, and their columns add up. Their order doesn't matter, unlike the order of [rules for files](#when-2-rules-match-a-file). When 2 of them set the same column, `mode` or `where`, these rules decide:
 
 1. The profile wins over its preset.
 2. An exact name wins over a pattern.
@@ -102,7 +104,9 @@ In this example, `user__field_phone` gets both rules:
 tables:
   user__*:
     columns:
-      langcode: {replace: setValue, value: en}
+      langcode:
+        replace: setValue
+        value: en
   user__field_phone:
     columns:
       field_phone_value: randomizeNumber
@@ -113,7 +117,7 @@ tables:
 A rule for a column names a replacement, which is the way to create the new value. You can write the rule in 2 ways:
 
 - For a replacement without parameters, write its name: `phone: randomizeNumber`.
-- For a replacement with parameters, write braces. Put the name after `replace`, and add the parameters: `username: {replace: template, text: 'user{id}'}`.
+- For a replacement with parameters, write its name after `replace`, and each parameter on a line of its own under it.
 
 This example uses each of the 10 replacements:
 
@@ -126,11 +130,26 @@ tables:
       nickname: randomizeText
       notes: setNull
       country: keep
-      card_holder: {replace: setValue, value: Test Customer}
-      username: {replace: template, text: 'user{id}'}
-      born: {replace: faker, formatter: date, arguments: ['Y-m-d', '2005-12-31']}
-      settings: {replace: jsonData, values: {contact.email: randomizeEmail}}
-      profile: {replace: serializedData, values: {contact.phone: randomizeNumber}}
+      card_holder:
+        replace: setValue
+        value: 'Test Customer'
+      username:
+        replace: template
+        text: 'user{id}'
+      born:
+        replace: faker
+        formatter: date
+        arguments:
+          - Y-m-d
+          - '2005-12-31'
+      settings:
+        replace: jsonData
+        values:
+          contact.email: randomizeEmail
+      profile:
+        replace: serializedData
+        values:
+          contact.phone: randomizeNumber
 ```
 
 These are the replacements and their parameters:
@@ -163,7 +182,9 @@ In `text`, `{column}` stands for the value of that column in the same row. To wr
 
 ```yaml
 columns:
-  label: {replace: template, text: 'Customer {id} of {{shop}}'}
+  label:
+    replace: template
+    text: 'Customer {id} of {{shop}}'
 ```
 
 The value of `label` for row 7 is `Customer 7 of {shop}`.
@@ -178,8 +199,12 @@ A formatter is a function of Faker that makes up 1 kind of value. Name it in `fo
 
 ```yaml
 columns:
-  name: {replace: faker, formatter: name}
-  mail: {replace: faker, formatter: safeEmail}
+  name:
+    replace: faker
+    formatter: name
+  mail:
+    replace: faker
+    formatter: safeEmail
 ```
 
 For each row, Sanitizer calls the formatter and writes the result in place of the real value:
@@ -205,13 +230,18 @@ These formatters fit common columns. The [Faker documentation](https://fakerphp.
 | `jobTitle`      | `Carpet Installer`                          |
 | `sentence`      | `Rem et cum veniam officiis nihil.`         |
 | `date`          | `1970-12-07`                                |
-| `numberBetween` | `74`, with the arguments `[18, 90]`         |
+| `numberBetween` | `74`, with the arguments `18` and `90`      |
 
 Some formatters take arguments, which limit or format the value. Write them as a list in `arguments`, in the order that the Faker documentation gives. For example, `numberBetween` takes the lowest and the highest number. `date` takes a format and the latest date:
 
 ```yaml
 columns:
-  born: {replace: faker, formatter: date, arguments: ['Y-m-d', '2005-12-31']}
+  born:
+    replace: faker
+    formatter: date
+    arguments:
+      - Y-m-d
+      - '2005-12-31'
 ```
 
 The values of `born` are then dates up to the end of 2005. Quote each date, because YAML turns a date without quotes into a number.
@@ -233,17 +263,26 @@ A column can have a list of rules. Each row gets the first one that fits. `when`
 ```yaml
 columns:
   mail:
-    - {replace: keep, when: {uid: 0}}
-    - {replace: template, text: 'user+{uid}@localhost.localdomain'}
+    - replace: keep
+      when:
+        uid: 0
+    - replace: template
+      text: 'user+{uid}@localhost.localdomain'
   name:
-    - {replace: keep, when: {status: [staff, bot], blocked: 0}}
-    - {replace: faker, formatter: name}
+    - replace: keep
+      when:
+        status:
+          - staff
+          - bot
+        blocked: 0
+    - replace: faker
+      formatter: name
 ```
 
 Follow these rules for a list:
 
 - Write `when` in every rule except the last one, which is for all other rows.
-- To accept any of several values, write a list, such as `[staff, bot]`.
+- To accept any of several values, write a list, such as the one under `status`.
 - With several columns in `when`, a row has to match all of them.
 - To match `NULL`, write `null`.
 
@@ -259,9 +298,12 @@ tables:
     columns:
       data:
         - replace: serializedData
-          when: {name: update.settings}
+          when:
+            name: update.settings
           values:
-            notification.emails: {replace: setValue, value: admin@example.com}
+            notification.emails:
+              replace: setValue
+              value: admin@example.com
         - keep
 ```
 
@@ -279,10 +321,10 @@ If Sanitizer can't read the JSON or the serialized PHP of a row, the dump has an
 
 Sanitizer replaces the content of every file with a dummy, which is a small generated file of the same type. To treat some files differently, write rules for them under `files.map`.
 
-`map` connects files to actions. Each line in it is 1 rule, with a colon between its 2 parts:
+`map` connects files to actions. Each entry in it is 1 rule with 2 parts:
 
-- On the left, a pattern says which files the rule is for, such as `'forms/*.pdf'`.
-- On the right, an action says what the copy gets in place of those files, such as `exclude`.
+- Before the colon, a pattern says which files the rule is for, such as `'forms/*.pdf'`.
+- After the colon, an action says what the copy gets in place of those files, such as `exclude`. `file` needs a path and `dummy` can have a text, each on the next line.
 
 This example uses each of the 5 actions:
 
@@ -291,26 +333,28 @@ files:
   map:
     'logo.svg': keep
     'photos/**': dummy
-    'pages/*.html': {dummy: 'A dummy page.'}
-    'forms/*.pdf': {file: dummies/form.pdf}
+    'pages/*.html':
+      dummy: 'A dummy page.'
+    'forms/*.pdf':
+      file: dummies/form.pdf
     'tmp/**': exclude
 ```
 
-The lines have these results:
+The rules have these results:
 
-| Line                                      | Files                          | In the copy                                    |
-|-------------------------------------------|--------------------------------|------------------------------------------------|
-| `'logo.svg': keep`                        | `logo.svg`                     | The real file.                                 |
-| `'photos/**': dummy`                      | Everything in `photos`         | A dummy of the same type.                      |
-| `'pages/*.html': {dummy: 'A dummy page.'}` | The HTML files in `pages`     | A dummy that says `A dummy page.`              |
-| `'forms/*.pdf': {file: dummies/form.pdf}` | The PDF files in `forms`       | The content of your own file, `dummies/form.pdf`. |
-| `'tmp/**': exclude`                       | Everything in `tmp`            | Nothing. The files are left out.               |
+| Pattern          | Action                | Files                     | In the copy                                       |
+|------------------|-----------------------|---------------------------|---------------------------------------------------|
+| `'logo.svg'`     | `keep`                | `logo.svg`                | The real file.                                    |
+| `'photos/**'`    | `dummy`               | Everything in `photos`    | A dummy of the same type.                         |
+| `'pages/*.html'` | `dummy` with a text   | The HTML files in `pages` | A dummy that says `A dummy page.`                 |
+| `'forms/*.pdf'`  | `file` with a path    | The PDF files in `forms`  | The content of your own file, `dummies/form.pdf`. |
+| `'tmp/**'`       | `exclude`             | Everything in `tmp`       | Nothing. The files are left out.                  |
 
-The path of your own file starts from the directory of `sanitizer.yml`. Create this file yourself. It replaces only files of its own type. With `'forms/**': {file: dummies/form.pdf}`, `forms/leave.docx` gets a dummy.
+The path of your own file starts from the directory of `sanitizer.yml`. Create this file yourself. It replaces only files of its own type. If the pattern is `'forms/**'`, `forms/leave.docx` gets a dummy.
 
-### When 2 lines match a file
+### When 2 rules match a file
 
-The last line that matches a file wins. Write the general line first and the exception after it:
+The last rule that matches a file wins. Write the general rule first and the exception after it:
 
 ```yaml
 files:
@@ -319,9 +363,9 @@ files:
     'photos/staff/**': dummy
 ```
 
-These lines have the following results:
+These rules have the following results:
 
-| File                   | Lines that match                    | In the copy   |
+| File                   | Rules that match                    | In the copy   |
 |------------------------|-------------------------------------|---------------|
 | `photos/beach.jpg`     | `photos/**`                         | The real file |
 | `photos/staff/ava.jpg` | `photos/**`, then `photos/staff/**` | A dummy       |
@@ -329,7 +373,7 @@ These lines have the following results:
 
 In the opposite order, `photos/**` would win for both photos, and the copy would have the real photo of Ava.
 
-A preset has lines of its own, which can keep or leave out files. The [`drupal` preset](drupal-preset.md#rules-for-files) does both. Its lines go before yours, so yours win.
+A preset has rules of its own, which can keep or leave out files. The [`drupal` preset](drupal-preset.md#rules-for-files) does both. Its rules go before yours, so yours win.
 
 ### Patterns
 
@@ -345,7 +389,7 @@ A pattern is compared with the path of each file inside the directory that you e
 
 `*` stands for any characters except `/`. `**` stands for any number of directories, and has to be a whole part of the path. At the end of a pattern, it stands for every file below. Upper and lower case are the same.
 
-A pattern that starts with `/` is a regular expression of PHP. It can match any part of the path, so `/invoice-\d+/i` matches `2024/Invoice-7.pdf`. To match only at the start, begin with `^`. Without `i` at the end, upper and lower case differ. This line leaves out every file with `invoice-` and a number in its path:
+A pattern that starts with `/` is a regular expression of PHP. It can match any part of the path, so `/invoice-\d+/i` matches `2024/Invoice-7.pdf`. To match only at the start, begin with `^`. Without `i` at the end, upper and lower case differ. This rule leaves out every file with `invoice-` and a number in its path:
 
 ```yaml
 map:
@@ -356,7 +400,7 @@ map:
 
 A generated dummy shows the first of these texts that is set:
 
-1. The text in the line, such as `{dummy: 'A dummy page.'}`
+1. The text in the rule for the file, after `dummy`
 2. `files.dummy.text` of the profile
 3. `This is a dummy file.`
 

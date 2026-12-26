@@ -8,7 +8,7 @@ Follow this page to make a sanitized copy of a site's files directory, or to san
 
 To export a files directory:
 
-1. Create `sanitizer.yml` in the current directory. Under `map`, write a line for each group of files that needs something other than a dummy. Each line has the files on the left and what to do with them on the right:
+1. Create `sanitizer.yml` in the current directory. Under `map`, write a rule for each group of files that needs something other than a dummy. Name the files, then what to do with them:
 
    ```yaml
    sanitizer:
@@ -19,8 +19,10 @@ To export a files directory:
          map:
            'logo.svg': keep
            'icons/*.svg': keep
-           '**/*.html': {dummy: 'A dummy page.'}
-           'forms/*.pdf': {file: dummies/form.pdf}
+           '**/*.html':
+             dummy: 'A dummy page.'
+           'forms/*.pdf':
+             file: dummies/form.pdf
            'tmp/**': exclude
    ```
 

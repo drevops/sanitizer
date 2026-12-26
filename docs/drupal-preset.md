@@ -36,7 +36,7 @@ A database without a `users_field_data` table is an error. To export a Drupal 7 
 
 ## Rules for files
 
-The preset has these lines for the public files directory:
+The preset has these rules for the public files directory:
 
 | Files                              | In the copy                                         |
 |------------------------------------|-----------------------------------------------------|

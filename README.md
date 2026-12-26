@@ -26,86 +26,89 @@
 
 ---
 
-Sanitizer is a command-line tool that makes a sanitized copy of an app's database and files. Developers can work with the copy without the personal data of real people. It works with any app that has a MySQL or MariaDB database, a directory of files or both.
+Sanitizer is a command-line tool that makes a sanitized copy of an app's database and files. Developers can work with the copy without the personal data of real people.
+
+**You don't need a second database.** Sanitizer replaces the data while it writes the dump. It reads each row, applies your rules and writes the sanitized row straight to the dump file. It never changes the original database.
+
+Sanitizer works with any app that has a MySQL or MariaDB database, a directory of files or both.
 
 ## What Sanitizer does
 
-You write rules in a file named `sanitizer.yml`. Sanitizer reads the site, applies the rules and writes a copy. The next 2 examples show only the rules. For a complete `sanitizer.yml`, see the [quick start](#quick-start-for-drupal).
+You write rules in a file named `sanitizer.yml`. The comments in this complete example say what each rule does:
+
+```yaml
+sanitizer:
+  # The profile to use. A profile is a named set of rules.
+  profile: shop
+
+profiles:
+  shop:
+    # Rules for the database. "export db" writes the sanitized dump.
+    # A column without a rule keeps its real values.
+    db:
+      tables:
+        customer:
+          columns:
+            # Make up a value that looks real, with the Faker library.
+            # "formatter" is the kind of value: name, city, company and so on.
+            # Ava Lindstrom -> Anastacio Kirlin II
+            full_name:
+              replace: faker
+              formatter: name
+
+            # Write a text. {id} is the ID of the row, so each address differs.
+            # ava@mail.example -> customer+7@example.com
+            email:
+              replace: template
+              text: 'customer+{id}@example.com'
+
+            # Replace each digit with a random one.
+            # +61 491 570 006 -> +85 440 326 478
+            phone: randomizeNumber
+
+            # Empty the value.
+            # Call after 5 pm -> NULL
+            notes: setNull
+
+        payment:
+          # Export only the rows that match this SQL condition.
+          where: "status <> 'failed'"
+
+        # Export every table with a name that ends in "_log" without its rows.
+        '*_log': structure
+
+    # Rules for files. "export files" writes the sanitized copy.
+    # A file without a rule becomes a dummy: a small generated file with the
+    # same name and type. A photo becomes a gray image of the same size.
+    files:
+      map:
+        # Copy the real file.
+        'logo.svg': keep
+
+        # Put a file of your own in place of each PDF in "forms".
+        'forms/*.pdf':
+          file: dummies/form.pdf
+
+        # Choose the text of the dummies for everything in "letters".
+        # A Word document becomes a Word document with this text.
+        'letters/**':
+          dummy: 'A letter was here.'
+
+        # Leave out everything in "exports".
+        'exports/**': exclude
+```
 
 ### Sanitize a database
 
-Rules for the database go under `tables`. You name a table, then a column, then what to put in place of its values:
+`export db` writes a dump that you load like any other. To find what your rules miss, read the report that it prints: it lists every column that has a rule.
 
-```yaml
-tables:
-  customer:
-    columns:
-      # A made-up name.
-      full_name: {replace: faker, formatter: name}
-      # An email address with the ID of the row in it.
-      email: {replace: template, text: 'customer+{id}@example.com'}
-      # A random digit for each digit.
-      phone: randomizeNumber
-      # No value at all.
-      notes: setNull
-  payment:
-    # Leave out the failed payments.
-    where: "status <> 'failed'"
-  # Export the tables with a name that ends in "_log", but not their rows.
-  '*_log': structure
-```
-
-This is 1 customer before and after the export:
-
-| Column      | In the site        | In the copy              |
-|-------------|--------------------|--------------------------|
-| `id`        | `7`                | `7`                      |
-| `full_name` | `Ava Lindstrom`    | `Anastacio Kirlin II`    |
-| `email`     | `ava@mail.example` | `customer+7@example.com` |
-| `phone`     | `+61 491 570 006`  | `+85 440 326 478`        |
-| `notes`     | `Call after 5 pm`  | `NULL`                   |
-| `country`   | `Australia`        | `Australia`              |
-
-`id` and `country` have no rule, so their values are real.
-
-The made-up name comes from [Faker](https://fakerphp.org), a library that ships with Sanitizer. `formatter` chooses the kind of value, such as `city`, `company` or `phoneNumber`. [Use Faker](docs/configuration.md#use-faker) lists common ones.
-
-Sanitizer can also replace a value inside JSON or serialized PHP. For all the replacements, see [Rules for columns](docs/configuration.md#rules-for-columns).
+Sanitizer can also replace a value inside JSON or serialized PHP, or use another rule for some rows. For all the replacements, see [Rules for columns](docs/configuration.md#rules-for-columns). To make up other kinds of values, see [Use Faker](docs/configuration.md#use-faker).
 
 ### Sanitize files
 
-Sanitizer replaces the content of every file with a dummy, unless you say otherwise. A dummy is a small generated file of the same type. The dummy keeps the name of the original, so pages and links keep working.
-
-To treat some files differently, list them under `files.map`. Each line has the files on the left and what to do with them on the right. The paths on the left start from the directory that you export:
-
-```yaml
-files:
-  map:
-    # Copy the real logo.
-    'logo.svg': keep
-    # Replace each PDF in "forms" with a blank form that you made.
-    'forms/*.pdf': {file: dummies/form.pdf}
-    # Replace everything in "letters" with dummies that show this text.
-    'letters/**': {dummy: 'A letter was here.'}
-    # Leave out everything in "exports".
-    'exports/**': exclude
-```
-
-With these lines, 5 files change like this:
-
-| File                   | In the site                 | In the copy                                    |
-|------------------------|-----------------------------|------------------------------------------------|
-| `logo.svg`             | The logo                    | The same logo                                  |
-| `forms/join-17.pdf`    | A form with a person's data | Your blank form, `dummies/form.pdf`            |
-| `letters/warning.docx` | A letter to a person        | A Word document that says `A letter was here.` |
-| `exports/members.zip`  | A list of members           | Nothing                                        |
-| `photos/team.jpg`      | A photo of 640x400 pixels   | A gray image of 640x400 pixels                 |
-
-`photos/team.jpg` isn't in the list, so it gets a dummy. In a path, `*` stands for any characters in a name, and `**` stands for everything in a directory and its subdirectories.
+`export files` writes the copy to a directory or a tar archive. Every file keeps its name, so pages and links keep working. If you already have a copy, you can [replace the files in it](docs/export-files.md#sanitize-a-directory-in-place).
 
 Sanitizer has dummies for text files, PDF and Office documents, images, archives, audio and video. A file of any other type becomes an empty file. For the details, see [Rules for files](docs/configuration.md#rules-for-files).
-
-The copy can be a directory or a tar archive. If you already have a copy, you can [replace the files in it](docs/export-files.md#sanitize-a-directory-in-place).
 
 ### Start from a preset
 
@@ -177,22 +180,33 @@ Run these steps in the root directory of the production project:
            users_field_data:
              columns:
                name:
-                 - {replace: keep, when: {uid: 0}}
-                 - {replace: template, text: 'user{uid}'}
+                 - replace: keep
+                   when:
+                     uid: 0
+                 - replace: template
+                   text: 'user{uid}'
            comment_field_data:
              columns:
-               hostname: {replace: setValue, value: 127.0.0.1}
+               hostname:
+                 replace: setValue
+                 value: 127.0.0.1
            config:
              columns:
                data:
                  - replace: serializedData
-                   when: {name: update.settings}
+                   when:
+                     name: update.settings
                    values:
-                     notification.emails: {replace: setValue, value: admin@example.com}
+                     notification.emails:
+                       replace: setValue
+                       value: admin@example.com
                  - replace: serializedData
-                   when: {name: system.site}
+                   when:
+                     name: system.site
                    values:
-                     mail: {replace: setValue, value: admin@example.com}
+                     mail:
+                       replace: setValue
+                       value: admin@example.com
                  - keep
        files:
          map:
