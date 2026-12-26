@@ -481,10 +481,11 @@ GitHub Actions workflows test across:
 
 - PHP versions: 8.4
 - `Lint`: validates `composer.json` and runs the linters
-- `Unit tests`: the `unit` suite, 1 job for each database version. The job without
-  GD also installs the programs of the `parser` group, and the other jobs leave
-  that group out. A skipped test fails the job. When you change the versions,
-  update the list in `README.md`
+- `Unit tests`: the `unit` suite, 1 job for the current and the previous version of
+  each database server. The older versions are commented out in the matrix. The job
+  without GD also installs the programs of the `parser` group, and the other jobs
+  leave that group out. A skipped test fails the job. When you change the versions,
+  update the table in `README.md`
 - `Build PHAR`: builds the PHAR and shares it with the functional tests
 - `Functional tests`: the `functional` suite, 1 job for each kind of site
 
@@ -499,7 +500,9 @@ Key workflows:
 The `main` branch ruleset requires these checks by name:
 
 - `Lint`
+- `Unit tests, MySQL 8.4`
 - `Unit tests, MySQL 9.7`
+- `Unit tests, MariaDB 11.8`
 - `Unit tests, MariaDB 12.3`
 - `Unit tests, MySQL 9.7 without GD`
 - `Build PHAR`
