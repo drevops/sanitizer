@@ -109,8 +109,8 @@ class FakerValue implements ReplacementInterface {
   /**
    * Get a generator that has a formatter, if Faker has it.
    *
-   * All providers together use almost 2 MB of memory, so a formatter of the base
-   * provider gets a generator without the others.
+   * All providers together use almost 2 MB of memory, so a formatter of the
+   * base provider gets a generator without the others.
    */
   protected static function getGenerator(string $formatter): Generator {
     if (!method_exists(Base::class, $formatter)) {
