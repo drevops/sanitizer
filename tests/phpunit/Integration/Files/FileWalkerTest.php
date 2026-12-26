@@ -159,6 +159,27 @@ final class FileWalkerTest extends IntegrationTestCase {
     yield 'files only' => [0111];
   }
 
+  public function testLockedDirectoryNameIsEscaped(): void {
+    if (posix_geteuid() === 0) {
+      $this->markTestSkipped('The root user can read every directory.');
+    }
+
+    File::mkdir($this->source . '/locked');
+    $directory = $this->source . "/locked/a\e[2J\nb";
+    mkdir($directory, 0000);
+
+    try {
+      $this->getPaths(new FileWalker($this->source));
+      $this->fail('An exception was expected.');
+    }
+    catch (FilesException $exception) {
+      $this->assertStringEndsWith('/locked/a\x1B[2J\x0Ab" cannot be read.', $exception->getMessage());
+    }
+    finally {
+      chmod($directory, 0755);
+    }
+  }
+
   #[DataProvider('dataProviderWrongSource')]
   public function testWrongSource(string $source): void {
     File::dump(self::$sut . '/file', 'a');

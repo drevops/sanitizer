@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DrevOps\Sanitizer\Files;
 
+use DrevOps\Sanitizer\Report\Report;
+
 /**
  * Yields the files of a directory 1 at a time.
  *
@@ -83,7 +85,7 @@ class FileWalker {
     $handle = is_executable($directory) ? @opendir($directory) : FALSE;
 
     if ($handle === FALSE) {
-      throw new FilesException(sprintf('The directory "%s" cannot be read.', rtrim($directory, '/')));
+      throw new FilesException(sprintf('The directory "%s" cannot be read.', Report::escapeControls(rtrim($directory, '/'))));
     }
 
     try {

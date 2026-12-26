@@ -43,7 +43,7 @@ class Report {
 
     foreach ($names as $name => $parts) {
       sort($parts, SORT_STRING);
-      $this->lines[] = '  ' . $this->escapeControls($name . ($parts === [] ? '' : ': ' . implode(', ', $parts)));
+      $this->lines[] = '  ' . self::escapeControls($name . ($parts === [] ? '' : ': ' . implode(', ', $parts)));
     }
 
     return $this;
@@ -55,7 +55,7 @@ class Report {
    * Names come from the source data. A control character in one could add a
    * false line to the report or send a command to the terminal.
    */
-  protected function escapeControls(string $text): string {
+  public static function escapeControls(string $text): string {
     // The second part matches the UTF-8 form of the characters 0x80 to 0x9F.
     return (string) preg_replace_callback('/[\x00-\x1F\x7F]|\xC2[\x80-\x9F]/', static fn(array $matches): string => '\x' . strtoupper(bin2hex(substr($matches[0], -1))), $text);
   }
