@@ -117,7 +117,7 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
   - I32 The text of a dummy is plain text. It is escaped for the format of the dummy, so it cannot add markup or script. Enforced: `src/Dummy/DummyText.php` `toXml`, `src/Dummy/TextFile.php` `create`, `src/Dummy/PdfDocument.php` `create`.
   - I43 A cached dummy is used only when its file belongs to the user of the run, nobody else can write to it, and its checksum matches the key and the content. A cache directory that belongs to another user or that others can write to is not used. Enforced: `src/Dummy/DummyCache.php` `prepareDirectory`, `read`, `isPrivate`.
   - I44 The cache is never inside the source or the target. An entry has only the dummy and a checksum, under a name that is a hash of the type, text, image size and versions, so no name or path of an original is in it. The dummies of images with many sizes can fill the disk, and nothing limits this. Enforced: `src/Dummy/DummyCache.php` `open`, `getFile`, and `src/Dummy/DummyGenerator.php` `generate`.
-  - I33 The ZIP reader does not check an archive, so it reads only the templates that ship with the app. Enforced: `src/Dummy/OfficeDocument.php` `create`, its only caller.
+  - I33 The ZIP reader does not check an archive, so it reads only the templates that ship with the app. Enforced: `src/Dummy/OfficeDocument.php` `create`, its only caller in the app. `playground/show-files.php` also calls it, only on files that the playground creates, and does not ship in the PHAR.
 - sinks: GD, `getimagesize()`, the zlib stream, the content of the sanitized copy, the cache directory
 
 ## Global invariants
