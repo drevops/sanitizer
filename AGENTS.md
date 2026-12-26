@@ -269,7 +269,7 @@ metadata and preview pictures, because each one is copied many times.
 
 - Source code: `DrevOps\Sanitizer\`
 - Tests: `DrevOps\Sanitizer\Tests\`
-- Autoloading: PSR-4 via Composer
+- Autoloading: PSR-4 through Composer
 
 ## Commands
 
@@ -344,8 +344,8 @@ composer install
 
 3. **Rector** - PHP 8.4 modernization + code quality
   - Config: `rector.php`
-  - Sets: PHP_84, CODE_QUALITY, CODING_STYLE, DEAD_CODE,
-    TYPE_DECLARATION
+  - Sets: PHP 8.4, dead code, code quality, coding style, type declarations
+    and PHPUnit
 
 ### Coding Conventions
 
@@ -549,7 +549,7 @@ at any time. When you are asked to "update scaffold", fetch the updater skill
 from the template repository into the local `.claude/skills/` directory, then
 invoke it:
 
-1. Create the target directory if it does not exist:
+1. Create the target directory if it doesn't exist:
 
    ```bash
    mkdir -p .claude/skills/update-consumer-scaffold
@@ -571,7 +571,7 @@ invoke it:
 
 4. Invoke the `update-consumer-scaffold` skill and follow its steps.
 
-The skill directory is fetched on demand and is git-ignored - it is not
+The skill directory is fetched on demand and is git-ignored, so it isn't
 committed to the project.
 
 ## Configure the GitHub repository
