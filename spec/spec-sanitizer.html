@@ -474,7 +474,7 @@ sanitizer export files &lt;source&gt; | gzip &gt; files.tar.gz</pre>
     <tr><td><code>--profile</code></td><td><code>SANITIZER_PROFILE</code></td><td>All</td><td>Which profile's rules to use. Default: <code>profile</code> in the <code>sanitizer</code> section</td></tr>
     <tr><td><code>--host</code>, <code>--port</code>, <code>--user</code>, <code>--database</code></td><td><code>SANITIZER_DB_HOST</code>, <code>_PORT</code>, <code>_USER</code>, <code>_DATABASE</code></td><td><code>db</code></td><td>The connection. Default: asked from Drupal (section 6)</td></tr>
     <tr><td><code>--socket</code></td><td><code>SANITIZER_DB_SOCKET</code></td><td><code>db</code></td><td>The path of a Unix socket, in place of a host and a port</td></tr>
-    <tr><td><code>--ssl-ca</code></td><td><code>SANITIZER_DB_SSL_CA</code></td><td><code>db</code></td><td>The path of a CA certificate. The connection then has to use TLS, and the server's certificate is checked. Without it, the connection isn't encrypted</td></tr>
+    <tr><td><code>--ssl-ca</code></td><td><code>SANITIZER_DB_SSL_CA</code></td><td><code>db</code></td><td>The path of a CA certificate. The connection then has to use TLS, and the server's certificate is checked. Without it, the connection isn't encrypted, and a server on another machine gives a warning</td></tr>
     <tr><td>None</td><td><code>SANITIZER_DB_PASSWORD</code></td><td><code>db</code></td><td>A variable only, so it isn't in a command's arguments</td></tr>
     <tr><td><code>--structure-tables</code></td><td><code>SANITIZER_DB_STRUCTURE_TABLES</code></td><td><code>db</code></td><td>More tables to write without their data, comma separated, <code>*</code> allowed</td></tr>
     <tr><td><code>--exclude-tables</code></td><td><code>SANITIZER_DB_EXCLUDE_TABLES</code></td><td><code>db</code></td><td>More tables to leave out completely</td></tr>
@@ -729,7 +729,8 @@ sanitizer export db --profile=migration --database=old_site</pre>
   <li><strong><code>*</code> stands for any characters except <code>/</code></strong>, also for none. It matches a dot at the start of a name too.</li>
   <li><strong><code>**</code> stands for any number of directories</strong>, also for none. At the end of a pattern, it stands for every file below. It has to be a whole part of the path, so <code>icons/**.svg</code> is an error.</li>
   <li><strong>Every other character stands for itself</strong>, so <code>photo[1].jpg</code> and <code>why?.txt</code> are ordinary names.</li>
-  <li><strong>The case of the letters <code>A</code> to <code>Z</code> doesn't count.</strong> With <code>'docs/**': keep</code> and then <code>'docs/**/*.pdf': dummy</code>, <code>docs/SCAN.PDF</code> gets a dummy too.</li>
+  <li><strong>The case of letters doesn't count</strong>, in any alphabet. With <code>'docs/**': keep</code> and then <code>'docs/**/*.pdf': dummy</code>, <code>docs/SCAN.PDF</code> gets a dummy too.</li>
+  <li><strong>A name doesn't have to be valid UTF-8.</strong> <code>*</code> stands for any other byte too, and the rest of the name is compared in the same way.</li>
   <li><strong>A pattern matches files, not directories.</strong> <code>tmp/**</code> covers a directory. <code>tmp</code> matches only a file with that name, and <code>tmp/</code> is an error.</li>
   <li><strong>A pattern that no path can match is an error</strong>, such as <code>./logo.svg</code>, <code>../logo.svg</code> and <code>icons//home.svg</code>.</li>
 </ul>
@@ -737,7 +738,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
 <p>A pattern that starts with <code>/</code> is a regular expression, as in PHP. No path starts with <code>/</code>, so the 2 can't be confused. <code>/invoice-\d+/i</code> matches <code>2024/Invoice-7.pdf</code>.</p>
 <ul>
   <li><strong>It's compared with the same path as a wildcard</strong>, and can match any part of it. <code>/^forms\//</code> matches only at the start.</li>
-  <li><strong>It ends with <code>/</code></strong>, and a <code>/</code> inside it is written <code>\/</code>. After the last one, <code>i</code> ignores the case and <code>u</code> reads the path as UTF-8. Without <code>i</code>, the case counts.</li>
+  <li><strong>It ends with <code>/</code></strong>, and a <code>/</code> inside it is written <code>\/</code>. After the last one, <code>i</code> ignores the case and <code>u</code> reads the path as UTF-8. Without <code>u</code>, <code>i</code> covers only the letters <code>A</code> to <code>Z</code>. Without <code>i</code>, the case counts.</li>
   <li><strong>An expression that looks like a directory is an error</strong>, such as <code>/icons/</code>, which would match <code>my-icons-list.pdf</code> too. It needs at least 1 of the characters <code>\ ^ $ * + ? ( [ {</code> or <code>|</code>.</li>
   <li><strong>If PHP can't compare an expression with a path</strong>, for example because the path isn't valid UTF-8, the file gets a generated dummy, whatever the other lines say.</li>
 </ul>
@@ -794,6 +795,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
 <ol>
   <li>Read and check the configuration, and take the rules of the run's profile.</li>
   <li>Find the connection: the options and variables, or else Drupal's own, from <code>drush sql:conf --all</code>, or <code>dr sql:connect</code> with Drush 15. That's right on Acquia, Lagoon and locally, where the credentials come from different places. Drush is asked only when no part of the connection is set, so the site's password never goes to another server.</li>
+  <li>Connect. If the server is on another machine and the connection has no TLS, print a warning and go on. A socket, <code>localhost</code> and a loopback address are on the same machine, and every other name counts as another one.</li>
   <li>Read the structure of the database. Build the plan from it, the preset, the profile and the table options, and check it (section 5). <code>check db</code> stops here.</li>
   <li>Read the rows, apply the rules and write the dump to the file or to standard output. Its last line, <code>-- Dump completed</code>, shows that it's complete.</li>
 </ol>
@@ -859,6 +861,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
   <li><strong>Files and directories keep their permissions</strong>, limited by the umask, so a private file stays private. The target directory gets the permissions of <code>&lt;source&gt;</code> if the app creates it. Dates aren't copied, and neither are empty directories.</li>
   <li><strong>Links aren't followed.</strong> They're left out and counted. <code>&lt;source&gt;</code> itself can be a link.</li>
   <li><strong>Sockets, pipes and devices are left out</strong>, and counted apart from links.</li>
+  <li><strong>A file with more than 1 name (a hard link) is an ordinary file.</strong> In a backup, that can be every file. The other name can also be outside <code>&lt;source&gt;</code>, so the report counts the kept ones, and a warning asks the user to check them.</li>
   <li><strong>A directory that can't be read ends the run</strong> with exit code <code>1</code>. A file that the site deletes during the run is skipped.</li>
   <li><strong>Each dummy is generated once</strong> and kept in the cache directory, for the rest of the run and for later runs. <a href="#files-cache">The cache</a> has the details.</li>
   <li><strong>Names aren't changed</strong>, so a person's name in a file name stays. File sizes stored in the database no longer match.</li>
@@ -902,6 +905,9 @@ sanitizer export db --profile=migration --database=old_site</pre>
     <tr><td><code>comment_entity_statistics</code>: <code>last_comment_name</code></td><td>Kept</td><td><code>Anonymous</code></td></tr>
     <tr><td><code>sessions</code></td><td>Emptied</td><td>No data</td></tr>
     <tr><td><code>cache_*</code>, <code>flood</code>, <code>watchdog</code></td><td>Kept</td><td>No data</td></tr>
+    <tr><td><code>queue</code>, <code>batch</code>, <code>config_snapshot</code></td><td>Kept</td><td>No data</td></tr>
+    <tr><td><code>key_value</code>: the private key</td><td>Kept</td><td>An empty value, so Drupal creates a new key</td></tr>
+    <tr><td><code>key_value</code>: the cron key</td><td>Kept</td><td>A random key</td></tr>
     <tr><td><code>search_dataset</code>, <code>search_index</code>, <code>search_total</code></td><td>Kept</td><td>No data. Drupal fills the index again on cron</td></tr>
   </tbody>
 </table>
@@ -938,6 +944,21 @@ sanitizer export db --profile=migration --database=old_site</pre>
   flood: structure
   watchdog: structure
 
+  <span class="c"># Waiting work can have any data, such as whole emails. The snapshot is a copy
+  # of the configuration, which a rule for "config" doesn't change.</span>
+  queue: structure
+  batch: structure
+  config_snapshot: structure
+
+  <span class="c"># The values are serialized PHP. Drupal creates a new private key when it is
+  # empty. The cron key can't be empty, because the cron page has a link with it.</span>
+  key_value:
+    columns:
+      value:
+        - {replace: setValue, value: 's:0:"";', when: {collection: state, name: system.private_key}}
+        - {replace: faker, formatter: regexify, arguments: ['s:64:"[a-zA-Z0-9]{64}";'], when: {collection: state, name: system.cron_key}}
+        - keep
+
   <span class="c"># The search index has the names of commenters. Drupal fills it again on cron.
   # A pattern would also match the tables of the Search API module.</span>
   search_dataset: structure
@@ -964,7 +985,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
 </ul>
 
 <h2 id="s-output">9. Messages and exit codes</h2>
-<p>Messages go to standard error, so they never mix with the dump. At the end it lists the tables without data, the tables and columns with rules, and how many files were kept, replaced and left out. It also counts the JSON and serialized values that it emptied, and lists the paths in them that no row had (section 5). It shows names and numbers, never values. A failed run shows only its error, and <code>--quiet</code> hides everything except errors.</p>
+<p>Messages go to standard error, so they never mix with the dump. At the end it lists the tables without data, the tables and columns with rules, and how many files were kept, replaced and left out. It also counts the JSON and serialized values that it emptied, and lists the paths in them that no row had (section 5). It shows names and numbers, never values. A failed run shows its error and the warnings from before it, and <code>--quiet</code> hides everything except errors.</p>
 <table>
   <thead>
     <tr><th>Exit code</th><th>Meaning</th></tr>

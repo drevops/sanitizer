@@ -45,6 +45,10 @@ build the same plan in the same way, so they can't disagree. `check()` stops the
 
 Only the dump goes to standard output.
 
+`Connection::isExposed()` tells if a connection goes to another machine without TLS.
+`DatabaseExporter` then gives a warning, for `check db` too. It names no part of the
+connection.
+
 `export()` returns a `Report`, which `ErrorOutputTrait::writeReport()` prints to
 standard error. The `Report` of `check()` is the result of `check db`, so it goes
 to standard output. `src/Report/Report.php` holds names and counts for any command.
@@ -155,7 +159,8 @@ To build a command:
 - `FilesMap::decide()` returns a `Decision`: the action, the line that decided and
   the dummy text or the replacement file. It compares every line with every path,
   because an expression that PHP can't compare always gives a dummy.
-- `Pattern` is 1 path with wildcards or 1 regular expression.
+- `Pattern` is 1 path with wildcards or 1 regular expression. A path ignores the case of
+  all letters. Its expression reads UTF-8, so `toUtf8()` replaces every other byte.
 - `FileWalker` yields the paths 1 at a time and counts what it leaves out. Never
   collect them in a list. A directory it can't read is a `FilesException` (exit
   code 1).
@@ -180,6 +185,8 @@ and for `check files`, so both have the same labels:
   can replace a directory with a link at any time. On Linux, `/proc/self/fd` names
   the open file.
 - It skips a file that is no longer there.
+- It keeps a file with more than 1 name (a hard link), because every file of a backup can
+  be one. `FilesCounts` counts the kept ones, and the `Report` has a warning.
 
 `TargetInterface` is where the copy goes. `FilesTarget` is a directory and `TarTarget`
 is a tar archive on standard output. `FilesExporter` makes the same decisions for both.
@@ -546,6 +553,10 @@ The `main` branch ruleset requires these checks by name:
 - `Build PHAR`
 - `Functional tests, Drupal`
 - `codecov/project` and `codecov/patch`, which the Codecov app reports
+
+Renovate opens the pull requests for updates, and a person merges each one. An update can
+change what a release contains or run in a job that can write to the repository. Keep
+`automerge` off in `renovate.json`, because the ruleset asks for no approval.
 
 A renamed or removed check never reports, so it blocks every merge. Before you
 change one of these job names or its `test-php.yml` matrix values, update the
