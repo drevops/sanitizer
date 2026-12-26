@@ -100,6 +100,7 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
   - I13 `getimagesize()` reads only a file with the signature of a PNG, JPEG, GIF or WebP image, and only the first 64 KB of an SVG drawing are read. Enforced: `src/Dummy/RasterImage.php` `readSize`, `src/Dummy/SvgImage.php` `readSize`.
   - I14 A file extension selects a template only inside `resources/dummies`. Enforced: `src/Dummy/DummyGenerator.php` `getExtension`.
   - I32 The text of a dummy is plain text. It is escaped for the format of the dummy, so it cannot add markup or script. Enforced: `src/Dummy/DummyText.php` `toXml`, `src/Dummy/TextFile.php` `create`, `src/Dummy/PdfDocument.php` `create`.
+  - I33 The ZIP reader does not check an archive, so it reads only the templates that ship with the app. Enforced: `src/Dummy/OfficeDocument.php` `create`, its only caller.
 - sinks: GD, `getimagesize()`, the zlib stream, the content of the sanitized copy
 
 ## Global invariants
