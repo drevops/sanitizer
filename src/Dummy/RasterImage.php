@@ -47,9 +47,24 @@ class RasterImage {
   protected const int ROW_OVERHEAD = 32;
 
   /**
-   * How much of an original to read for its size, in bytes, if it is AVIF.
+   * How much of an original to read for its size, in bytes, if it is not JPEG.
    */
-  protected const int MAX_AVIF_READ = 65536;
+  protected const int MAX_READ = 65536;
+
+  /**
+   * Most segments of a JPEG to skip before the one with its size.
+   */
+  protected const int MAX_SEGMENTS = 10000;
+
+  /**
+   * Markers of the JPEG segments that have the size: all kinds of frames.
+   */
+  protected const array JPEG_FRAMES = [0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF];
+
+  /**
+   * Markers of the end of a JPEG and of the start of its pixels.
+   */
+  protected const array JPEG_ENDS = [0xD9, 0xDA];
 
   /**
    * Empty space to keep around the text, in pixels.
@@ -192,20 +207,108 @@ class RasterImage {
    *   The width and height, or zeros if they cannot be read.
    */
   protected function readSize(string $path): array {
-    // Opening a named pipe blocks until something writes to it.
-    $header = is_file($path) ? (string) @file_get_contents($path, FALSE, NULL, 0, 12) : '';
+    $handle = OriginalFile::open($path);
 
-    // For content it does not recognize, getimagesize() falls back to formats
-    // that it can only read by loading the whole file into memory.
-    if (!preg_match('/^(?:\xFF\xD8\xFF|\x89PNG\r\n\x1A\n|GIF8|RIFF.{4}WEBP|\0{3}.ftypavi[fs])/s', $header)) {
+    if ($handle === NULL) {
       return [0, 0];
     }
 
-    // A damaged AVIF image falls back to them too, but its size is always near
-    // the start.
-    $size = str_starts_with($header, "\0") ? @getimagesizefromstring((string) @file_get_contents($path, FALSE, NULL, 0, self::MAX_AVIF_READ)) : @getimagesize($path);
+    try {
+      $start = (string) @stream_get_contents($handle, self::MAX_READ);
+
+      if (str_starts_with($start, "\xFF\xD8\xFF")) {
+        return $this->readJpegSize($handle);
+      }
+    }
+    finally {
+      fclose($handle);
+    }
+
+    // PHP can read more formats, but it loads the whole image for some of them.
+    if (!preg_match('/^(?:\x89PNG\r\n\x1A\n|GIF8|RIFF.{4}WEBP|\0{3}.ftypavi[fs])/s', $start)) {
+      return [0, 0];
+    }
+
+    // The size of these formats is always near the start.
+    $size = @getimagesizefromstring($start);
 
     return $size === FALSE ? [0, 0] : [$size[0], $size[1]];
+  }
+
+  /**
+   * Read the width and height of a JPEG from its frame.
+   *
+   * A JPEG can have any number of segments with a color profile or a preview
+   * before its frame. They are skipped, and not held in memory.
+   *
+   * @param resource $handle
+   *   The open file.
+   *
+   * @return array{int, int}
+   *   The width and height, or zeros if they cannot be read.
+   */
+  protected function readJpegSize(mixed $handle): array {
+    // The first 2 bytes are the marker of the start.
+    fseek($handle, 2);
+    $skipped = 0;
+
+    for ($segment = 0; $segment < self::MAX_SEGMENTS; $segment++) {
+      $marker = $this->readJpegMarker($handle, $skipped);
+
+      if ($marker === NULL || in_array($marker, self::JPEG_ENDS, TRUE)) {
+        break;
+      }
+
+      $header = (string) @fread($handle, 7);
+      $length = strlen($header) < 2 ? 0 : (ord($header[0]) << 8) + ord($header[1]);
+
+      if ($length < 2) {
+        break;
+      }
+
+      if (in_array($marker, self::JPEG_FRAMES, TRUE)) {
+        // The length, 1 byte with the color depth, the height and the width.
+        $size = strlen($header) === 7 ? unpack('nheight/nwidth', $header, 3) : FALSE;
+
+        return $size === FALSE ? [0, 0] : [$size['width'], $size['height']];
+      }
+
+      fseek($handle, $length - strlen($header), SEEK_CUR);
+    }
+
+    return [0, 0];
+  }
+
+  /**
+   * Find the next marker of a JPEG.
+   *
+   * @param resource $handle
+   *   The open file.
+   * @param int $skipped
+   *   The number of bytes that were read to find markers, for the whole file.
+   *
+   * @return int|null
+   *   The code of the marker, or NULL if there is none.
+   */
+  protected function readJpegMarker(mixed $handle, int &$skipped): ?int {
+    $is_started = FALSE;
+
+    // Some programs leave other bytes between 2 segments.
+    for (; $skipped < self::MAX_READ; $skipped++) {
+      $byte = @fgetc($handle);
+
+      if ($byte === FALSE) {
+        return NULL;
+      }
+
+      if ($is_started && $byte !== "\xFF") {
+        return ord($byte);
+      }
+
+      $is_started = $byte === "\xFF";
+    }
+
+    return NULL;
   }
 
   /**

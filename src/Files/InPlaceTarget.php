@@ -19,16 +19,12 @@ use DrevOps\Sanitizer\Report\Report;
 class InPlaceTarget {
 
   use FileCallTrait;
+  use OpenFileTrait;
 
   /**
    * Matches the name of a temporary file.
    */
   protected const string TEMPORARY_PATTERN = '/^\.sanitizer-[0-9a-f]{16}\.tmp$/D';
-
-  /**
-   * The directory where Linux has a link for each open file of the process.
-   */
-  protected const string DESCRIPTORS_DIR = '/proc/self/fd';
 
   /**
    * Get the path to a directory as the system writes it.
@@ -130,31 +126,16 @@ class InPlaceTarget {
    *   The status of the original.
    */
   protected function copyAccess(mixed $handle, string $temporary, array $status): void {
-    $opened = fstat($handle);
-    $is_open_file = static fn(array|false $other): bool => $opened !== FALSE && $other !== FALSE && $opened['ino'] === $other['ino'] && $opened['dev'] === $other['dev'];
-    $permissions = $status['mode'] & 0777;
+    $descriptor = $this->getDescriptorPath($handle);
 
-    if (!is_dir(static::DESCRIPTORS_DIR)) {
-      if ($is_open_file(@lstat($temporary))) {
-        @chmod($temporary, $permissions);
-      }
-
-      return;
+    if ($descriptor !== NULL) {
+      // Only the root user can change the owner, and some file systems have no
+      // owners.
+      @chown($descriptor, $status['uid']);
+      @chgrp($descriptor, $status['gid']);
     }
 
-    foreach (scandir(static::DESCRIPTORS_DIR) ?: [] as $name) {
-      $descriptor = static::DESCRIPTORS_DIR . '/' . $name;
-
-      if ($is_open_file(@stat($descriptor))) {
-        // Only the root user can change the owner, and some file systems have
-        // neither owners nor permissions.
-        @chown($descriptor, $status['uid']);
-        @chgrp($descriptor, $status['gid']);
-        @chmod($descriptor, $permissions);
-
-        return;
-      }
-    }
+    $this->setOpenFilePermissions($handle, $temporary, $status['mode'] & 0777);
   }
 
   /**

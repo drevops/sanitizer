@@ -15,6 +15,7 @@ use DrevOps\Sanitizer\Report\Report;
 class FilesExporter {
 
   use FileCallTrait;
+  use OpenFileTrait;
 
   /**
    * The most bytes of a file to hold in memory.
@@ -25,11 +26,6 @@ class FilesExporter {
    * How many times to open a file that is replaced at the same moment.
    */
   protected const int OPEN_ATTEMPTS = 3;
-
-  /**
-   * The directory where Linux has a link for each open file of the process.
-   */
-  protected const string DESCRIPTORS_DIR = '/proc/self/fd';
 
   /**
    * Construct an exporter.
@@ -257,14 +253,8 @@ class FilesExporter {
    *   Absolute path to the file, without links.
    */
   protected function isOpenedFrom(mixed $handle, string $path): bool {
-    $is_open_file = static function (array|false $status) use ($handle): bool {
-      $opened = fstat($handle);
-
-      return $opened !== FALSE && $status !== FALSE && $opened['ino'] === $status['ino'] && $opened['dev'] === $status['dev'];
-    };
-
     if (!is_dir(static::DESCRIPTORS_DIR)) {
-      return $is_open_file(@lstat($path));
+      return $this->isOpenFile($handle, @lstat($path));
     }
 
     $is_found = FALSE;
@@ -272,7 +262,7 @@ class FilesExporter {
     foreach (scandir(static::DESCRIPTORS_DIR) ?: [] as $name) {
       $descriptor = static::DESCRIPTORS_DIR . '/' . $name;
 
-      if ($is_open_file(@stat($descriptor))) {
+      if ($this->isOpenFile($handle, @stat($descriptor))) {
         if (@readlink($descriptor) !== $path) {
           return FALSE;
         }
