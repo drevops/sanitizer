@@ -132,39 +132,4 @@ abstract class DatabaseCommand extends ProfileCommand {
     return $connection;
   }
 
-  /**
-   * Get the table names and patterns from a comma-separated option.
-   *
-   * @return list<string>
-   *   The names and patterns. Empty when the option is not set.
-   */
-  protected function getTables(VariableOption $option, InputInterface $input): array {
-    $value = $this->resolveNotEmpty($option, $input);
-
-    if ($value === NULL) {
-      return [];
-    }
-
-    $tables = array_map(trim(...), explode(',', $value));
-
-    if (in_array('', $tables, TRUE)) {
-      throw new ConfigException(sprintf('The "--%s" option has an empty table name.', $option->getName()));
-    }
-
-    return $tables;
-  }
-
-  /**
-   * Get the value of an option, and refuse an empty one.
-   */
-  protected function resolveNotEmpty(VariableOption $option, InputInterface $input): ?string {
-    $value = $option->resolve($input);
-
-    if ($value === '') {
-      throw new ConfigException(sprintf('The "--%s" option is empty.', $option->getName()));
-    }
-
-    return $value;
-  }
-
 }

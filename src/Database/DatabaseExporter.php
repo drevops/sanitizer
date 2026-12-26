@@ -6,6 +6,7 @@ namespace DrevOps\Sanitizer\Database;
 
 use AlexSkrypnyk\File\File;
 use DrevOps\Sanitizer\Config\ConfigException;
+use DrevOps\Sanitizer\Config\PresetLoader;
 use DrevOps\Sanitizer\Report\Report;
 use Druidfi\Mysqldump\Mysqldump;
 use Smile\GdprDump\AppKernel;
@@ -16,7 +17,6 @@ use Smile\GdprDump\Database\DatabaseInterface;
 use Smile\GdprDump\Dumper\Config\DumperConfig;
 use Smile\GdprDump\Dumper\DumperInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
-use Symfony\Component\Yaml\Yaml;
 
 /**
  * Writes a sanitized database dump with gdpr-dump, in the same process.
@@ -195,7 +195,7 @@ class DatabaseExporter {
    *   Names or patterns of tables to leave out.
    */
   protected function createConfig(ContainerInterface $container, array $rules, string $directory, array $connection, ?string $preset, array $structure_tables, array $excluded_tables): Config {
-    $preset_rules = $preset === NULL ? [] : $this->loadPreset($preset);
+    $preset_rules = $preset === NULL ? [] : PresetLoader::load($preset);
     $config = new Config($preset_rules);
 
     try {
@@ -304,20 +304,6 @@ class DatabaseExporter {
     elseif (!isset($section['name'])) {
       throw new ConfigException('The database connection has no database name. ' . static::CONNECTION_HELP);
     }
-  }
-
-  /**
-   * Load the gdpr-dump configuration of a preset.
-   *
-   * @return array<string, mixed>
-   *   The configuration.
-   */
-  protected function loadPreset(string $name): array {
-    // The gdpr-dump loader cannot find a file inside a PHAR by its path.
-    /** @var array<string, mixed> $config */
-    $config = Yaml::parse(File::read(dirname(__DIR__, 2) . '/resources/presets/' . $name . '.yml'));
-
-    return $config;
   }
 
   /**

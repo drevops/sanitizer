@@ -73,4 +73,46 @@ abstract class ProfileCommand extends Command {
    */
   abstract protected function executeProfile(Profile $profile, InputInterface $input, OutputInterface $output): int;
 
+  /**
+   * Get the items of a comma-separated option.
+   *
+   * @param \DrevOps\Sanitizer\Input\VariableOption $option
+   *   The option.
+   * @param \Symfony\Component\Console\Input\InputInterface $input
+   *   The input.
+   * @param string $item
+   *   What 1 item is, for the error message.
+   *
+   * @return list<string>
+   *   The items. Empty when the option is not set.
+   */
+  protected function getList(VariableOption $option, InputInterface $input, string $item): array {
+    $value = $this->resolveNotEmpty($option, $input);
+
+    if ($value === NULL) {
+      return [];
+    }
+
+    $items = array_map(trim(...), explode(',', $value));
+
+    if (in_array('', $items, TRUE)) {
+      throw new ConfigException(sprintf('The "--%s" option has an empty %s.', $option->getName(), $item));
+    }
+
+    return $items;
+  }
+
+  /**
+   * Get the value of an option, and refuse an empty one.
+   */
+  protected function resolveNotEmpty(VariableOption $option, InputInterface $input): ?string {
+    $value = $option->resolve($input);
+
+    if ($value === '') {
+      throw new ConfigException(sprintf('The "--%s" option is empty.', $option->getName()));
+    }
+
+    return $value;
+  }
+
 }
