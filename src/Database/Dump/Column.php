@@ -9,10 +9,65 @@ namespace DrevOps\Sanitizer\Database\Dump;
  */
 readonly class Column {
 
+  /**
+   * How the values are written as SQL.
+   */
+  public ColumnType $type;
+
+  /**
+   * Create a column.
+   *
+   * @param string $name
+   *   The name.
+   * @param string $dataType
+   *   The data type of the server, such as "varchar".
+   * @param string $definition
+   *   The complete type, such as "int(10) unsigned" or "enum('a','b')".
+   * @param bool $isNullable
+   *   Whether the column can be NULL.
+   * @param bool $isGenerated
+   *   Whether the server fills the column from other ones.
+   * @param int|null $maxLength
+   *   The highest number of characters of a text, or of bytes for a binary
+   *   column and for the "TEXT" types. NULL for the other types.
+   */
   public function __construct(
     public string $name,
-    public ColumnType $type,
+    public string $dataType,
+    public string $definition = '',
+    public bool $isNullable = TRUE,
     public bool $isGenerated = FALSE,
-  ) {}
+    public ?int $maxLength = NULL,
+  ) {
+    $this->type = ColumnType::fromDataType($dataType);
+  }
+
+  /**
+   * Check if the column has text of any form.
+   */
+  public function isText(): bool {
+    return in_array($this->dataType, ['char', 'varchar', 'tinytext', 'text', 'mediumtext', 'longtext'], TRUE);
+  }
+
+  /**
+   * Check if the length of the text is limited in characters and not in bytes.
+   */
+  public function isCharacterLimited(): bool {
+    return in_array($this->dataType, ['char', 'varchar'], TRUE);
+  }
+
+  /**
+   * Check if the column has bytes of any form.
+   */
+  public function isBytes(): bool {
+    return in_array($this->dataType, ['binary', 'varbinary', 'tinyblob', 'blob', 'mediumblob', 'longblob'], TRUE);
+  }
+
+  /**
+   * Check if the column has a binary format that only the server can write.
+   */
+  public function isSpecialBinary(): bool {
+    return $this->type === ColumnType::Binary && !$this->isBytes();
+  }
 
 }

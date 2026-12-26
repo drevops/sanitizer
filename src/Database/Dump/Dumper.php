@@ -12,23 +12,22 @@ use DrevOps\Sanitizer\Database\ExportException;
  */
 class Dumper {
 
-  public function __construct(protected Connection $connection, protected RowTransformer $transformer = new RowTransformer()) {}
+  public function __construct(protected Connection $connection) {}
 
   /**
    * Write a dump.
    *
    * @throws \DrevOps\Sanitizer\Database\ExportException
-   *   When reading or writing fails. A file is not created or replaced then.
-   *   Standard output can have an incomplete dump.
+   *   When reading, replacing or writing fails. A file is not created or
+   *   replaced then. Standard output can have an incomplete dump.
    */
   public function dump(Plan $plan, DumpTarget $target): void {
-    // A failed write is only a warning in PHP.
-    set_error_handler(static fn(int $severity, string $message, string $file, int $line): never => throw new \ErrorException($message, 0, $severity, $file, $line));
+    // A failed write is only a warning in PHP. A deprecated function still
+    // works, and its message must not get into a dump on standard output.
+    set_error_handler(static fn(int $severity, string $message, string $file, int $line): bool => in_array($severity, [E_DEPRECATED, E_USER_DEPRECATED], TRUE) ?: throw new \ErrorException($message, 0, $severity, $file, $line));
 
     try {
-      $stream = fopen($target->open(), 'wb') ?: throw new \RuntimeException('Opening the dump failed.');
-      $this->write($plan, new SqlWriter($stream, $this->connection->getQuote()));
-      fclose($stream);
+      $this->write($plan, new SqlWriter($target->open(), $this->connection->getQuote()));
       $target->commit();
     }
     catch (\Throwable $exception) {
@@ -51,7 +50,9 @@ class Dumper {
       $writer->writeTable($table);
 
       if ($plan->hasRows($table)) {
-        $writer->writeRows($table, $this->transform($table, $reader->read($table)));
+        $rows = $reader->read($table, $plan->getCondition($table));
+        $replacers = $plan->getReplacers($table);
+        $writer->writeRows($table, $replacers === [] ? $rows : $this->transform($rows, new RowTransformer($replacers)));
       }
     }
 
@@ -65,19 +66,19 @@ class Dumper {
   }
 
   /**
-   * Transform the rows of a table.
+   * Transform rows.
    *
-   * @param \DrevOps\Sanitizer\Database\Dump\Table $table
-   *   The table.
    * @param iterable<list<string|null>> $rows
    *   The rows.
+   * @param \DrevOps\Sanitizer\Database\Dump\RowTransformer $transformer
+   *   The transformer of their table.
    *
    * @return \Generator<int, list<string|null>>
    *   The transformed rows.
    */
-  protected function transform(Table $table, iterable $rows): \Generator {
+  protected function transform(iterable $rows, RowTransformer $transformer): \Generator {
     foreach ($rows as $row) {
-      yield $this->transformer->transform($table, $row);
+      yield $transformer->transform($row);
     }
   }
 

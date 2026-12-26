@@ -29,7 +29,7 @@ final class SqlWriterTest extends UnitTestCase {
 
   #[DataProvider('dataProviderValue')]
   public function testValue(string $data_type, ?string $value, string $expected): void {
-    $table = new Table('member', '', [new Column('value', ColumnType::fromDataType($data_type))]);
+    $table = new Table('member', '', [new Column('value', $data_type)]);
 
     $sql = $this->write(static fn(SqlWriter $writer) => $writer->writeRows($table, [[$value]]));
 
@@ -60,7 +60,7 @@ final class SqlWriterTest extends UnitTestCase {
   }
 
   public function testRows(): void {
-    $table = new Table('me`mber', '', [new Column('id', ColumnType::Number), new Column('total', ColumnType::Number, TRUE), new Column('na`me', ColumnType::Text)]);
+    $table = new Table('me`mber', '', [new Column('id', 'int'), new Column('total', 'int', isGenerated: TRUE), new Column('na`me', 'varchar')]);
     $expected = <<<'SQL'
       LOCK TABLES `me``mber` WRITE;
       ALTER TABLE `me``mber` DISABLE KEYS;
@@ -85,7 +85,7 @@ final class SqlWriterTest extends UnitTestCase {
    */
   #[DataProvider('dataProviderInsertLength')]
   public function testInsertLength(array $lengths, array $expected): void {
-    $table = new Table('member', '', [new Column('note', ColumnType::Text)]);
+    $table = new Table('member', '', [new Column('note', 'text')]);
 
     $sql = $this->write(static fn(SqlWriter $writer) => $writer->writeRows($table, array_map(static fn(int $length): array => [str_repeat('a', $length)], $lengths)));
 

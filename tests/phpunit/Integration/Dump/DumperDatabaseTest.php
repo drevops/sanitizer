@@ -14,10 +14,12 @@ use DrevOps\Sanitizer\Database\Dump\RowReader;
 use DrevOps\Sanitizer\Database\Dump\RowTransformer;
 use DrevOps\Sanitizer\Database\Dump\Schema;
 use DrevOps\Sanitizer\Database\Dump\SqlWriter;
-use DrevOps\Sanitizer\Database\Dump\Table;
 use DrevOps\Sanitizer\Database\Dump\TableMode;
 use DrevOps\Sanitizer\Database\DumpTarget;
 use DrevOps\Sanitizer\Database\ExportException;
+use DrevOps\Sanitizer\Database\Replacement\ReplacementInterface;
+use DrevOps\Sanitizer\Database\Rule\ColumnReplacer;
+use DrevOps\Sanitizer\Database\Rule\ReplacementCase;
 use DrevOps\Sanitizer\Tests\Integration\FaithfulTestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -30,6 +32,7 @@ use PHPUnit\Framework\Attributes\Group;
 #[CoversClass(Dumper::class)]
 #[CoversClass(Plan::class)]
 #[CoversClass(RowReader::class)]
+#[CoversClass(RowTransformer::class)]
 #[CoversClass(Schema::class)]
 #[CoversClass(SqlWriter::class)]
 #[Group('database')]
@@ -130,7 +133,7 @@ final class DumperDatabaseTest extends FaithfulTestCase {
       SQL);
     $this->databaseExecute($this->databaseSource, 'CREATE TRIGGER excluded_insert BEFORE INSERT ON excluded FOR EACH ROW SET @a = 1');
 
-    $dump = $this->dump($this->connect(), modes: ['emptied' => TableMode::Structure, 'excluded' => TableMode::Exclude, 'excluded_view' => TableMode::Exclude]);
+    $dump = $this->dump($this->connect(), ['emptied' => TableMode::Structure, 'excluded' => TableMode::Exclude, 'excluded_view' => TableMode::Exclude]);
 
     $this->assertStringNotContainsString('excluded', $dump);
     $this->databaseLoad($this->databaseTarget, $dump);
@@ -138,30 +141,20 @@ final class DumperDatabaseTest extends FaithfulTestCase {
     $this->assertSame([], $this->databaseFetch($this->databaseTarget, 'SELECT * FROM emptied'));
   }
 
-  public function testTransformer(): void {
+  public function testReplacers(): void {
     $this->databaseExecute($this->databaseSource, "CREATE TABLE member (id INT PRIMARY KEY, name VARCHAR(50), picture BLOB); INSERT INTO member VALUES (1, 'Name', 0x00FF), (2, NULL, NULL)");
-    $transformer = new class() extends RowTransformer {
+    $calls = [];
+    $replacer = $this->createReplacer(static function (string $value, array $row) use (&$calls): string {
+      $calls[] = [$value, $row];
 
-      /**
-       * The rows that the transformer got.
-       */
-      public array $rows = [];
+      return "it's " . $row[0];
+    });
 
-      /**
-       * {@inheritdoc}
-       */
-      public function transform(Table $table, array $row): array {
-        $this->rows[$table->name][] = $row;
+    $this->databaseLoad($this->databaseTarget, $this->dump($this->connect(), replacers: ['member' => [1 => $replacer, 2 => $replacer]]));
 
-        return [$row[0], "it's " . $row[0], $row[2] === NULL ? NULL : 'new'];
-      }
-
-    };
-
-    $this->databaseLoad($this->databaseTarget, $this->dump($this->connect(), $transformer));
-
-    $this->assertSame(['member' => [['1', 'Name', "\x00\xFF"], ['2', NULL, NULL]]], $transformer->rows);
-    $this->assertSame([['id' => 1, 'name' => "it's 1", 'picture' => 'new'], ['id' => 2, 'name' => "it's 2", 'picture' => NULL]], $this->databaseFetch($this->databaseTarget, 'SELECT * FROM member'));
+    $row = ['1', 'Name', "\x00\xFF"];
+    $this->assertSame([['Name', $row], ["\x00\xFF", $row]], $calls);
+    $this->assertSame([['id' => 1, 'name' => "it's 1", 'picture' => "it's 1"], ['id' => 2, 'name' => NULL, 'picture' => NULL]], $this->databaseFetch($this->databaseTarget, 'SELECT * FROM member'));
   }
 
   public function testSnapshot(): void {
@@ -227,25 +220,17 @@ final class DumperDatabaseTest extends FaithfulTestCase {
     $connection = $this->connect();
     $connection_id = $connection->fetchAll('SELECT CONNECTION_ID() AS id')[0]['id'];
     $admin = $this->databaseAdmin;
-    $transformer = new class(static fn(): int|false => $admin->exec(sprintf('%s %s', $kill, $connection_id))) extends RowTransformer {
-
-      public function __construct(protected ?\Closure $interrupt) {}
-
-      /**
-       * {@inheritdoc}
-       */
-      public function transform(Table $table, array $row): array {
-        if ($this->interrupt instanceof \Closure) {
-          ($this->interrupt)();
-          $this->interrupt = NULL;
-        }
-
-        return $row;
+    $is_interrupted = FALSE;
+    $replacer = $this->createReplacer(static function (string $value) use (&$is_interrupted, $admin, $kill, $connection_id): string {
+      if (!$is_interrupted) {
+        $admin->exec(sprintf('%s %s', $kill, $connection_id));
+        $is_interrupted = TRUE;
       }
 
-    };
+      return $value;
+    });
 
-    $this->assertFailedDump(fn(string $file): string => $this->dump($connection, $transformer, $file), '');
+    $this->assertFailedDump(fn(string $file): string => $this->dump($connection, replacers: ['member' => [0 => $replacer]], file: $file), '');
   }
 
   public static function dataProviderInterruptedRead(): \Iterator {
@@ -328,19 +313,21 @@ final class DumperDatabaseTest extends FaithfulTestCase {
   }
 
   /**
-   * {@inheritdoc}
+   * Create a replacer that runs a callback for each value.
    */
-  protected function assertDump(string $dump): void {
-    $this->assertStringStartsWith("-- Sanitizer database dump\n", $dump);
-    $this->assertMatchesRegularExpression('/\n-- Dump completed on: [^\n]+\n$/D', $dump);
+  protected function createReplacer(\Closure $callback): ColumnReplacer {
+    $replacement = $this->createStub(ReplacementInterface::class);
+    $replacement->method('replace')->willReturnCallback($callback);
+
+    return new ColumnReplacer('member', new Column('name', 'varchar'), [new ReplacementCase($replacement)]);
   }
 
   /**
    * Write a dump of the source database and check that it is complete.
    */
-  protected function dump(Connection $connection, RowTransformer $transformer = new RowTransformer(), ?string $file = NULL, array $modes = []): string {
+  protected function dump(Connection $connection, array $modes = [], array $replacers = [], ?string $file = NULL): string {
     $file ??= self::$sut . '/dump-of-test.sql';
-    (new Dumper($connection, $transformer))->dump(new Plan(Schema::read($connection), $modes), new DumpTarget($file));
+    (new Dumper($connection))->dump(new Plan(Schema::read($connection), $modes, [], $replacers), new DumpTarget($file));
     $dump = File::read($file);
     $this->assertDump($dump);
 

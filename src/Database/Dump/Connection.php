@@ -144,6 +144,31 @@ class Connection {
   }
 
   /**
+   * Let the server parse a statement, without running it.
+   *
+   * @return string|null
+   *   The message of the server when the statement is wrong, or NULL.
+   *
+   * @throws \DrevOps\Sanitizer\Database\ExportException
+   *   When the connection fails.
+   */
+  public function findError(string $sql): ?string {
+    try {
+      // The prepared statements of the driver replace ":name" in the text.
+      $this->pdo->exec('PREPARE statement FROM ' . $this->pdo->quote($sql));
+      $this->pdo->exec('DEALLOCATE PREPARE statement');
+    }
+    catch (\PDOException $exception) {
+      $code = $exception->errorInfo[1] ?? 0;
+
+      // The codes from 2000 to 2999 are errors of the client.
+      return $code >= 1000 && ($code < 2000 || $code >= 3000) ? $exception->getMessage() : throw new ExportException($exception->getMessage(), 0, $exception);
+    }
+
+    return NULL;
+  }
+
+  /**
    * Get the function that quotes a value for the SQL mode and character set.
    *
    * @return \Closure(string): (string|false)

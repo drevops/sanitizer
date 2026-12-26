@@ -19,6 +19,13 @@ readonly class Table {
   public array $columns;
 
   /**
+   * The names of the generated columns.
+   *
+   * @var list<string>
+   */
+  public array $generatedColumns;
+
+  /**
    * Create a table.
    *
    * @param string $name
@@ -37,6 +44,14 @@ readonly class Table {
     public array $foreignKeys = [],
   ) {
     $this->columns = array_values(array_filter($columns, static fn(Column $column): bool => !$column->isGenerated));
+    $this->generatedColumns = array_column(array_filter($columns, static fn(Column $column): bool => $column->isGenerated), 'name');
+  }
+
+  /**
+   * Check if the table has a column, also a generated one.
+   */
+  public function hasColumn(string $name): bool {
+    return in_array($name, [...array_column($this->columns, 'name'), ...$this->generatedColumns], TRUE);
   }
 
 }

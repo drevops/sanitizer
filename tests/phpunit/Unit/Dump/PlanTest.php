@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace DrevOps\Sanitizer\Tests\Unit\Dump;
 
 use AlexSkrypnyk\PhpunitHelpers\UnitTestCase;
+use DrevOps\Sanitizer\Database\Dump\ForeignKey;
 use DrevOps\Sanitizer\Database\Dump\Plan;
-use DrevOps\Sanitizer\Database\Dump\RowTransformer;
 use DrevOps\Sanitizer\Database\Dump\Schema;
 use DrevOps\Sanitizer\Database\Dump\Table;
 use DrevOps\Sanitizer\Database\Dump\TableMode;
@@ -19,7 +19,6 @@ use PHPUnit\Framework\Attributes\DataProvider;
  * Unit test for the plan of a dump.
  */
 #[CoversClass(Plan::class)]
-#[CoversClass(RowTransformer::class)]
 final class PlanTest extends UnitTestCase {
 
   #[DataProvider('dataProviderPlan')]
@@ -50,10 +49,23 @@ final class PlanTest extends UnitTestCase {
     new Plan($this->createSchema(), ['log' => TableMode::Copy, 'missing' => TableMode::Exclude, '456' => TableMode::Copy]);
   }
 
-  public function testTransformerKeepsRow(): void {
-    $row = ['1', NULL, "\x00\xFF", ''];
+  #[DataProvider('dataProviderIncompleteForeignKeys')]
+  public function testIncompleteForeignKeys(array $modes, array $conditions, array $expected): void {
+    $schema = new Schema([
+      new Table('city', '', []),
+      new Table('member', '', [], [new ForeignKey('a', 'city', ['city_id' => 'id']), new ForeignKey('b', 'city', ['born_id' => 'id']), new ForeignKey('c', 'member', ['parent_id' => 'id'])]),
+      new Table('order', '', [], [new ForeignKey('d', 'member', ['member_id' => 'id'])]),
+    ]);
 
-    $this->assertSame($row, (new RowTransformer())->transform(new Table('log', '', []), $row));
+    $this->assertSame($expected, (new Plan($schema, $modes, $conditions))->getIncompleteForeignKeys());
+  }
+
+  public static function dataProviderIncompleteForeignKeys(): \Iterator {
+    yield 'all rows' => [[], [], []];
+    yield 'no rows' => [['city' => TableMode::Structure], [], ['member' => ['city']]];
+    yield 'excluded' => [['city' => TableMode::Exclude], [], ['member' => ['city']]];
+    yield 'some rows' => [[], ['member' => 'id = 1'], ['member' => ['member'], 'order' => ['member']]];
+    yield 'table without rows of its own' => [['city' => TableMode::Structure, 'member' => TableMode::Structure], [], ['order' => ['member']]];
   }
 
   /**

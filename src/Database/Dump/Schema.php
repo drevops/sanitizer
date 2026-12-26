@@ -40,8 +40,8 @@ readonly class Schema {
   public static function read(Connection $connection): self {
     $columns = [];
 
-    foreach ($connection->fetchAll("SELECT TABLE_NAME AS table_name, COLUMN_NAME AS name, DATA_TYPE AS type, COALESCE(GENERATION_EXPRESSION, '') <> '' AS is_generated FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() ORDER BY TABLE_NAME, ORDINAL_POSITION") as $row) {
-      $columns[$row['table_name']][] = new Column((string) $row['name'], ColumnType::fromDataType((string) $row['type']), $row['is_generated'] === '1');
+    foreach ($connection->fetchAll("SELECT TABLE_NAME AS table_name, COLUMN_NAME AS name, DATA_TYPE AS type, COLUMN_TYPE AS definition, IS_NULLABLE AS nullable, CHARACTER_MAXIMUM_LENGTH AS max_length, COALESCE(GENERATION_EXPRESSION, '') <> '' AS is_generated FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() ORDER BY TABLE_NAME, ORDINAL_POSITION") as $row) {
+      $columns[$row['table_name']][] = new Column((string) $row['name'], strtolower((string) $row['type']), (string) $row['definition'], $row['nullable'] === 'YES', $row['is_generated'] === '1', $row['max_length'] === NULL ? NULL : (int) $row['max_length']);
     }
 
     $foreign_keys = self::readForeignKeys($connection);
