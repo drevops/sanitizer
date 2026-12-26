@@ -8,6 +8,7 @@ use AlexSkrypnyk\File\File;
 use DrevOps\Sanitizer\Database\DumpTarget;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\Process\Process;
 
 /**
  * Integration test for writing a dump to a file.
@@ -135,6 +136,64 @@ final class DumpTargetTest extends IntegrationTestCase {
     $this->assertTrue(is_link($this->directory . '/dump.sql'));
     $this->assertFalse(is_link(self::$sut . '/other/real.sql'));
     $this->assertSame('dump', File::read(self::$sut . '/other/real.sql'));
+  }
+
+  #[DataProvider('dataProviderOtherOwner')]
+  public function testOtherOwner(string $type, int $permissions, bool $is_refused): void {
+    $file = $this->directory . '/dump.sql';
+    File::dump(self::$sut . '/real.sql', 'existing');
+
+    if ($type === 'pipe') {
+      (new Process(['mkfifo', $file]))->mustRun();
+    }
+    else {
+      symlink(self::$sut . '/' . ($type === 'link' ? 'real.sql' : 'missing.sql'), $file);
+    }
+
+    chmod($this->directory, $permissions);
+    $target = new class($file) extends DumpTarget {
+
+      /**
+       * {@inheritdoc}
+       */
+      #[\Override]
+      protected function getTrustedUsers(string $directory): array {
+        return [-1];
+      }
+
+    };
+
+    if ($is_refused) {
+      $this->expectException(\RuntimeException::class);
+      $this->expectExceptionMessage(sprintf('Cannot write "%s", because it is a link or a pipe of another user.', $file));
+    }
+
+    try {
+      fwrite($target->open(), 'dump');
+      $target->commit();
+    }
+    finally {
+      $target->close();
+      $this->assertSame($is_refused ? 'existing' : 'dump', File::read(self::$sut . '/real.sql'));
+    }
+  }
+
+  public static function dataProviderOtherOwner(): \Iterator {
+    yield 'pipe' => ['pipe', 0777, TRUE];
+    yield 'link' => ['link', 0777, TRUE];
+    yield 'link, directory of a group' => ['link', 0775, TRUE];
+    yield 'link to a missing file' => ['missing', 0777, TRUE];
+    yield 'link in a directory that others cannot write to' => ['link', 0755, FALSE];
+  }
+
+  public function testOwnLinkInSharedDirectory(): void {
+    File::dump(self::$sut . '/real.sql', 'existing');
+    symlink(self::$sut . '/real.sql', $this->directory . '/dump.sql');
+    chmod($this->directory, 0777);
+
+    $this->writeDump($this->directory . '/dump.sql');
+
+    $this->assertSame('dump', File::read(self::$sut . '/real.sql'));
   }
 
   public function testDevice(): void {

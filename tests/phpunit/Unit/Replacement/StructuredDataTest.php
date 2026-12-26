@@ -55,6 +55,9 @@ final class StructuredDataTest extends UnitTestCase {
     yield 'single value on the way' => [['b.c' => $new], '{"b":"real"}', '{}', 1];
     yield 'number on the way' => [['b.c' => $new], '{"b":61491570006}', '{}', 1];
     yield 'single value on the way with a rule of its own' => [['b' => $new, 'b.c' => new Keep()], '{"b":"real"}', '{"b":"new"}'];
+    yield 'single value at a path with "keep" on the way' => [['a' => new Keep(), 'a.b' => $new], '{"a":"real"}', '{}', 1];
+    yield 'single value below a path with "keep" on the way' => [['a' => new Keep(), 'a.b.c' => $new], '{"a":{"b":"real","d":"kept"}}', '{}', 1];
+    yield 'value below a path with "keep"' => [['a' => new Keep(), 'a.b.c' => $new], '{"a":{"b":{"c":"real"},"d":"kept"}}', '{"a":{"b":{"c":"new"},"d":"kept"}}'];
     yield 'empty maps and lists stay' => [['z' => $new], '{"a":{},"b":[]}', '{"a":{},"b":[]}'];
     yield 'numbers and characters stay' => [['z' => $new], '{"a":1.0,"b":"ž/\"","c":0.1}', '{"a":1.0,"b":"ž/\"","c":0.1}'];
     $numbers = '"b":18446744073709551615,"c":"18446744073709551615","d":[-9223372036854775809,0.12345678901234567890,1e400,-0],"e":"1.5 \" 12345678901234567890","f":9223372036854775807,"g":1.5';
@@ -116,6 +119,28 @@ final class StructuredDataTest extends UnitTestCase {
     yield 'reference to a replaced value' => [['a' => $new], 'a:2:{s:1:"a";s:4:"real";s:1:"b";R:2;}', 'a:2:{s:1:"a";s:3:"new";s:1:"b";R:2;}'];
     yield 'reference with 2 replacements' => [['a' => $new, 'b' => new Keep()], 'a:2:{s:1:"a";s:4:"real";s:1:"b";R:2;}', 'a:0:{}', 1];
     yield 'list inside itself' => [['a' => $new], 'a:1:{s:1:"a";a:1:{i:0;R:2;}}', 'a:0:{}', 1];
+  }
+
+  #[DataProvider('dataProviderSize')]
+  public function testSize(\Closure $create, string $value): void {
+    $new = new SetValue(str_repeat('x', 10));
+    // A column of 5 characters can have 20 bytes.
+    $fitting = $create([0 => $new, 1 => $new], 5);
+    $long = $create([0 => $new, 1 => $new, 2 => $new], 5);
+    $this->assertInstanceOf(StructuredData::class, $fitting);
+    $this->assertInstanceOf(StructuredData::class, $long);
+
+    $this->assertStringContainsString(str_repeat('x', 10), $fitting->replace($value, []));
+
+    $this->expectException(\UnexpectedValueException::class);
+    $this->expectExceptionMessage('The new value is too long for the column.');
+
+    $long->replace($value, []);
+  }
+
+  public static function dataProviderSize(): \Iterator {
+    yield 'json' => [static fn(array $replacements, int $max_length): JsonData => new JsonData($replacements, $max_length), '[1,2,3]'];
+    yield 'serialized' => [static fn(array $replacements, int $max_length): SerializedData => new SerializedData($replacements, $max_length), serialize([1, 2, 3])];
   }
 
   public function testNoObjectIsCreated(): void {

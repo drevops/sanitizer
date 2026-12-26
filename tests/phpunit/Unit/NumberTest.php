@@ -43,6 +43,23 @@ final class NumberTest extends UnitTestCase {
     yield 'infinite' => ['INF', 'INF'];
   }
 
+  #[DataProvider('dataProviderLongNumber')]
+  public function testLongNumber(string $number, string $expected): void {
+    $start = hrtime(TRUE);
+
+    $this->assertSame($expected, Number::normalize($number));
+    $this->assertLessThan(1, (hrtime(TRUE) - $start) / 1e9);
+  }
+
+  public static function dataProviderLongNumber(): \Iterator {
+    $zeros = str_repeat('0', 300000);
+
+    yield 'zeros in the fraction' => ['1.' . $zeros . '1', '1.' . $zeros . '1'];
+    yield 'zeros at the end' => ['1.5' . $zeros, '1.5'];
+    yield 'zeros at the start' => [$zeros . '1', '1'];
+    yield 'not a number' => ['1.' . $zeros . 'x', '1.' . $zeros . 'x'];
+  }
+
   #[DataProvider('dataProviderIsGreater')]
   public function testIsGreater(string $number, string $other, bool $expected): void {
     $this->assertSame($expected, Number::isGreater($number, $other));

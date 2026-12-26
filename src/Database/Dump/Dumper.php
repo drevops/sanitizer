@@ -6,6 +6,7 @@ namespace DrevOps\Sanitizer\Database\Dump;
 
 use DrevOps\Sanitizer\Database\DumpTarget;
 use DrevOps\Sanitizer\Database\ExportException;
+use DrevOps\Sanitizer\Report\Report;
 
 /**
  * Writes the dump that a plan describes.
@@ -37,7 +38,7 @@ class Dumper {
       $target->commit();
     }
     catch (\Throwable $exception) {
-      throw new ExportException($exception->getMessage(), 0, $exception);
+      throw new ExportException(Report::escapeControls($exception->getMessage()), 0, $exception);
     }
     finally {
       $target->close();

@@ -13,6 +13,14 @@ namespace DrevOps\Sanitizer\Report;
 class Report {
 
   /**
+   * Matches the characters that control a terminal or the order of a text.
+   *
+   * They are the control characters, the line and paragraph separators, and the
+   * marks that change the direction of a text.
+   */
+  protected const string CONTROLS = '/[\p{Cc}\x{061C}\x{200E}\x{200F}\x{2028}-\x{202E}\x{2066}-\x{2069}]/u';
+
+  /**
    * The lines of the report.
    *
    * @var list<string>
@@ -56,8 +64,22 @@ class Report {
    * false line to the report or send a command to the terminal.
    */
   public static function escapeControls(string $text): string {
-    // The second part matches the UTF-8 form of the characters 0x80 to 0x9F.
-    return (string) preg_replace_callback('/[\x00-\x1F\x7F]|\xC2[\x80-\x9F]/', static fn(array $matches): string => '\x' . strtoupper(bin2hex(substr($matches[0], -1))), $text);
+    $escape = static function (array $matches): string {
+      $code = strlen($matches[0]) === 1 ? ord($matches[0]) : mb_ord($matches[0], 'UTF-8');
+
+      return $code > 0xFF ? sprintf('\u{%X}', $code) : sprintf('\x%02X', $code);
+    };
+
+    // Some terminals read a byte that is not valid UTF-8 as a control
+    // character.
+    return preg_replace_callback(static::CONTROLS, $escape, $text) ?? (string) preg_replace_callback('/[^\x20-\x7E]/', $escape, $text);
+  }
+
+  /**
+   * Make control characters visible in a text of several lines.
+   */
+  public static function escapeLines(string $text): string {
+    return implode("\n", array_map(static::escapeControls(...), explode("\n", $text)));
   }
 
   /**

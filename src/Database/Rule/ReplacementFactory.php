@@ -103,13 +103,13 @@ class ReplacementFactory {
    */
   protected function findColumn(string $name, string $subject): array {
     foreach ($this->table->columns as $index => $column) {
-      if ($column->name === $name) {
+      if (Column::isSameName($column->name, $name)) {
         return [$index, $column];
       }
     }
 
     // The server fills it from other columns, which can have real data.
-    if (in_array($name, $this->table->generatedColumns, TRUE)) {
+    if ($this->table->hasColumn($name)) {
       throw new ConfigException(sprintf('%s uses the generated column "%s". Use the columns that the server fills it from.', $subject, $name));
     }
 
@@ -169,8 +169,8 @@ class ReplacementFactory {
       ReplacementName::RandomizeEmail => new RandomizeEmail($max_length, $is_binary),
       ReplacementName::RandomizeNumber => new RandomizeNumber($column?->type === ColumnType::Number ? $this->checker->getMaxNumber($column) : NULL),
       ReplacementName::Faker => $this->createFaker($rule, $subject),
-      ReplacementName::JsonData => new JsonData($this->createNested($rule, $subject)),
-      ReplacementName::SerializedData => new SerializedData($this->createNested($rule, $subject)),
+      ReplacementName::JsonData => new JsonData($this->createNested($rule, $subject), $max_length),
+      ReplacementName::SerializedData => new SerializedData($this->createNested($rule, $subject), $max_length),
     };
   }
 
@@ -243,7 +243,7 @@ class ReplacementFactory {
         throw new ConfigException(sprintf('%s has the binary column "%s" in its template.', $subject, $text));
       }
 
-      if ($this->hasReplacement($text)) {
+      if ($this->hasReplacement($other_column->name)) {
         throw new ConfigException(sprintf('%s has "{%s}" in its template, but that column has a rule of its own. The template would write its real value.', $subject, $text));
       }
 

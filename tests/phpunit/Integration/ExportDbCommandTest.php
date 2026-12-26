@@ -166,6 +166,13 @@ final class ExportDbCommandTest extends IntegrationTestCase {
     $this->assertSame(2, $tester->getStatusCode());
   }
 
+  public function testControlCharactersInError(): void {
+    $tester = $this->runExport('{}', ['--config' => self::$sut . "/a\e[2J.yml"]);
+
+    $this->assertStringContainsString('/a\x1B[2J.yml', $tester->getErrorOutput());
+    $this->assertStringNotContainsString("\e", $tester->getErrorOutput());
+  }
+
   public function testFailedConnection(): void {
     self::envSet('SANITIZER_DB_PASSWORD', 'secret-password');
     $handler = set_error_handler(NULL);

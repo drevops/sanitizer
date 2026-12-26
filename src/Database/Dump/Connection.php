@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DrevOps\Sanitizer\Database\Dump;
 
 use DrevOps\Sanitizer\Database\ExportException;
+use DrevOps\Sanitizer\Report\Report;
 use Pdo\Mysql;
 
 /**
@@ -98,7 +99,7 @@ class Connection {
       }
     }
     catch (\PDOException $exception) {
-      throw new ExportException($exception->getMessage(), 0, $exception);
+      throw new ExportException(Report::escapeControls($exception->getMessage()), 0, $exception);
     }
     finally {
       restore_error_handler();
@@ -127,7 +128,7 @@ class Connection {
       $rows = $this->query($sql, \PDO::FETCH_ASSOC)->fetchAll();
     }
     catch (\PDOException $exception) {
-      throw new ExportException($exception->getMessage(), 0, $exception);
+      throw new ExportException(Report::escapeControls($exception->getMessage()), 0, $exception);
     }
 
     return $rows;
@@ -164,7 +165,7 @@ class Connection {
 
       // The codes from 2000 to 2999 are errors of the client.
       if ($code < 1000 || ($code >= 2000 && $code < 3000)) {
-        throw new ExportException($exception->getMessage(), 0, $exception);
+        throw new ExportException(Report::escapeControls($exception->getMessage()), 0, $exception);
       }
 
       $reason = match ($code) {

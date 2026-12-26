@@ -82,6 +82,8 @@ final class ReplacementTest extends UnitTestCase {
     yield 'email, no name' => [new RandomizeEmail(), '@mail.example', '/^[0-9a-z]{3}@example\.(com|net|org)$/D'];
     yield 'email, long name in a short column' => [new RandomizeEmail(20), str_repeat('a', 30), '/^[0-9a-z]{8}@example\.(com|net|org)$/D'];
     yield 'number, text' => [new RandomizeNumber(), '+61 491 570 006', '/^\+\d\d \d{3} \d{3} \d{3}$/D'];
+    yield 'number, digits of other scripts' => [new RandomizeNumber(), '+٦١ ४९१ ５７０', '/^\+\d\d \d{3} \d{3}$/D'];
+    yield 'number, malformed UTF-8' => [new RandomizeNumber(), "\xFF123", '/^\xFF\d{3}$/D'];
     yield 'number, maximum' => [new RandomizeNumber('255'), '200', '/^([01]\d\d|2[0-4]\d|25[0-5])$/D'];
     yield 'number, negative' => [new RandomizeNumber('127'), '-100', '/^-(0\d\d|1[01]\d|12[0-7])$/D'];
     yield 'number, zeros at the start' => [new RandomizeNumber('4294967295'), '0000000042', '/^\d\d$/D'];

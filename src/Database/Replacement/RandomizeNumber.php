@@ -59,22 +59,28 @@ class RandomizeNumber implements ReplacementInterface {
   protected function replaceNumber(string $value, string $max): string {
     // Another exponent would make a very different number. Each zero at the
     // start would become a digit, and a "ZEROFILL" column has many of them.
-    if (preg_match('/^(-?)0*(\d[\d.]*)(e[+-]?\d+)?$/iD', $value, $matches) !== 1) {
+    if (preg_match('/^(-?)(\d[\d.]*+)(e[+-]?\d+)?$/iD', $value, $matches) !== 1) {
       return $this->replaceDigits($value);
     }
 
+    $digits = ltrim($matches[2], '0');
+    $digits = $digits === '' || $digits[0] === '.' ? '0' . $digits : $digits;
+
     do {
-      $number = $this->replaceDigits($matches[2]) . ($matches[3] ?? '');
+      $number = $this->replaceDigits($digits) . ($matches[3] ?? '');
     } while (Number::isGreater($number, $max));
 
     return $matches[1] . $number;
   }
 
   /**
-   * Replace each digit of a text.
+   * Replace each digit of a text, in any script.
    */
   protected function replaceDigits(string $value): string {
-    return (string) preg_replace_callback('/[0-9]+/', fn(array $matches): string => $this->randomizer->getBytesFromString('0123456789', strlen($matches[0])), $value);
+    $randomize = fn(array $matches): string => $this->randomizer->getBytesFromString('0123456789', max(1, mb_strlen($matches[0], 'UTF-8')));
+
+    // Bytes that are not valid UTF-8 can only be searched for ASCII digits.
+    return preg_replace_callback('/\p{Nd}+/u', $randomize, $value) ?? (string) preg_replace_callback('/[0-9]+/', $randomize, $value);
   }
 
 }

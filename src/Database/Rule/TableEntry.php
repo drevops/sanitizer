@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DrevOps\Sanitizer\Database\Rule;
 
+use DrevOps\Sanitizer\Database\Dump\Column;
 use DrevOps\Sanitizer\Database\Dump\TableMode;
 
 /**
@@ -36,6 +37,17 @@ readonly class TableEntry {
    */
   public function isPattern(): bool {
     return str_contains($this->pattern, '*');
+  }
+
+  /**
+   * Get the rules of a column.
+   *
+   * @return list<\DrevOps\Sanitizer\Database\Rule\Rule>|null
+   *   The rules, or NULL when the entry has none. A name with the same case as
+   *   the column wins over another one.
+   */
+  public function getRules(string $column): ?array {
+    return $this->columns[$column] ?? array_find($this->columns, static fn(array $rules, int|string $name): bool => Column::isSameName((string) $name, $column));
   }
 
   /**

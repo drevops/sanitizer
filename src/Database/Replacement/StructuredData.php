@@ -18,6 +18,18 @@ abstract class StructuredData implements ReplacementInterface {
   protected const int MAX_DEPTH = 512;
 
   /**
+   * The highest number of bytes that the replacements of 1 value can write.
+   *
+   * The server accepts no larger packet, so it can't load a larger value.
+   */
+  protected const int MAX_SIZE = 1024 * 1024 * 1024;
+
+  /**
+   * The highest number of bytes in a character.
+   */
+  protected const int CHARACTER_SIZE = 4;
+
+  /**
    * The start of the tree that has the paths.
    */
   protected PathNode $root;
@@ -42,13 +54,26 @@ abstract class StructuredData implements ReplacementInterface {
   protected array $references = [];
 
   /**
+   * The highest number of bytes to write for this column.
+   */
+  protected int $maxSize;
+
+  /**
+   * The number of bytes that the replacements wrote for the current value.
+   */
+  protected int $size = 0;
+
+  /**
    * Create a replacement.
    *
    * @param array<array-key, \DrevOps\Sanitizer\Database\Replacement\ReplacementInterface> $replacements
    *   The replacements, keyed by the path of the values. A path is the keys on
    *   the way to the value, with dots between them.
+   * @param int $max_length
+   *   The highest number of characters or bytes that the column can have.
    */
-  public function __construct(array $replacements) {
+  public function __construct(array $replacements, int $max_length = PHP_INT_MAX) {
+    $this->maxSize = min($max_length, intdiv(static::MAX_SIZE, static::CHARACTER_SIZE)) * static::CHARACTER_SIZE;
     $this->root = new PathNode();
 
     foreach ($replacements as $path => $replacement) {
@@ -88,6 +113,7 @@ abstract class StructuredData implements ReplacementInterface {
     try {
       $data = $this->read((string) $value);
       $this->references = [];
+      $this->size = 0;
       $data = $this->replaceIn($data, $this->root, NULL, $row, 1);
 
       return $this->encode($data);
@@ -180,16 +206,31 @@ abstract class StructuredData implements ReplacementInterface {
       if (is_array($item) || $item instanceof \stdClass) {
         $items[$key] = $this->replaceIn($item, $child, $replacement, $row, $depth + 1);
       }
-      elseif (is_scalar($item) && $replacement instanceof ReplacementInterface) {
-        $items[$key] = $replacement instanceof Keep ? $item : $replacement->replace($this->getValue($item), $row);
+      elseif (is_scalar($item) && $replacement instanceof ReplacementInterface && !$replacement instanceof Keep) {
+        $items[$key] = $replacement->replace($this->getValue($item), $row);
+        $this->addSize($items[$key]);
       }
-      elseif (is_object($item) || (is_scalar($item) && $item !== '' && $child?->children !== [])) {
-        // The path leads into the item, but it is not a list or a map.
+      elseif (is_object($item) || (is_scalar($item) && $item !== '' && ($child->children ?? []) !== [])) {
+        // A path leads into the item, but it is not a list or a map.
         throw new UnreadableDataException();
       }
     }
 
     return is_array($data) ? $items : (object) $items;
+  }
+
+  /**
+   * Count the size of a new item, and refuse one that can't fit the column.
+   *
+   * The same text can be written for every item, so the size is checked before
+   * the whole value is in memory.
+   */
+  protected function addSize(string|int|float|bool|null $item): void {
+    $this->size += strlen((string) $item);
+
+    if ($this->size > $this->maxSize) {
+      throw new \UnexpectedValueException('The new value is too long for the column.');
+    }
   }
 
   /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DrevOps\Sanitizer\Tests\Integration;
 
+use AlexSkrypnyk\File\File;
 use DrevOps\Sanitizer\Application;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -42,6 +43,15 @@ final class ApplicationTest extends IntegrationTestCase {
   public static function dataProviderHelp(): \Iterator {
     yield 'help command' => [['help', 'export', 'db']];
     yield 'help option' => [['export', 'db', '--help']];
+  }
+
+  public function testTracesHaveNoArguments(): void {
+    File::dump(self::$sut . '/prepend.php', "<?php\nregister_shutdown_function(static fn() => fwrite(STDERR, 'ignored: ' . ini_get('zend.exception_ignore_args')));\n");
+
+    $this->processRun('php', ['-d', 'auto_prepend_file=' . self::$sut . '/prepend.php', '-d', 'zend.exception_ignore_args=0', 'bin/sanitizer', 'list']);
+
+    $this->assertProcessSuccessful();
+    $this->assertProcessErrorOutputContains('ignored: 1');
   }
 
   #[DataProvider('dataProviderInvalidName')]
