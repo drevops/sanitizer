@@ -500,7 +500,9 @@ Key workflows:
 The `main` branch ruleset requires these checks by name:
 
 - `Lint`
+- `Unit tests, MySQL 8.4`
 - `Unit tests, MySQL 9.7`
+- `Unit tests, MariaDB 11.8`
 - `Unit tests, MariaDB 12.3`
 - `Unit tests, MySQL 9.7 without GD`
 - `Build PHAR`
