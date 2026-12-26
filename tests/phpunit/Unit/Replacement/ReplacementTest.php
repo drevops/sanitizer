@@ -155,6 +155,7 @@ final class ReplacementTest extends UnitTestCase {
 
     yield 'unknown' => ['other', [], 'is unknown'];
     yield 'protected method' => ['callFormatWithMatches', [], 'is unknown'];
+    yield 'private method of the base provider' => ['replaceWildcard', [], 'is unknown'];
     yield 'object' => ['dateTime', [], 'does not return a text or a number'];
     yield 'list' => ['words', [], 'does not return a text or a number'];
     yield 'item that is a list' => ['randomElement', [['a', 'b', 'c', 'd', []]], 'does not return a text or a number'];

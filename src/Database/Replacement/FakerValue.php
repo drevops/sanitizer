@@ -54,19 +54,7 @@ class FakerValue implements ReplacementInterface {
       throw new \InvalidArgumentException('is not a formatter that can be used');
     }
 
-    try {
-      $callback = static::findFormatter($formatter);
-    }
-    catch (\InvalidArgumentException $exception) {
-      throw new \InvalidArgumentException('is unknown', 0, $exception);
-    }
-
-    // The generator makes its protected methods callable too.
-    if (!is_array($callback) || !(new \ReflectionMethod(...$callback))->isPublic()) {
-      throw new \InvalidArgumentException('is unknown');
-    }
-
-    $this->callback = $callback(...);
+    $this->callback = static::findFormatter($formatter);
 
     try {
       $value = ($this->callback)(...$arguments);
@@ -110,14 +98,28 @@ class FakerValue implements ReplacementInterface {
    * @throws \InvalidArgumentException
    *   When Faker doesn't have the formatter.
    */
-  protected static function findFormatter(string $formatter): callable {
+  protected static function findFormatter(string $formatter): \Closure {
     if (method_exists(Base::class, $formatter)) {
-      return [Base::class, $formatter];
+      $method = new \ReflectionMethod(Base::class, $formatter);
+
+      return $method->isPublic() ? $method->getClosure() : throw new \InvalidArgumentException('is unknown');
     }
 
     static::$generator ??= Factory::create('en_US');
 
-    return static::$generator->getFormatter($formatter);
+    try {
+      $callback = static::$generator->getFormatter($formatter);
+    }
+    catch (\InvalidArgumentException $exception) {
+      throw new \InvalidArgumentException('is unknown', 0, $exception);
+    }
+
+    // The generator makes its protected methods callable too.
+    if (!is_array($callback) || !(new \ReflectionMethod(...$callback))->isPublic()) {
+      throw new \InvalidArgumentException('is unknown');
+    }
+
+    return $callback(...);
   }
 
   /**
