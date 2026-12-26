@@ -490,7 +490,8 @@ sanitizer <strong>export files</strong> &lt;source&gt; [&lt;directory&gt;]    wr
 sanitizer <strong>check db</strong>                               check the rules against the database
 sanitizer <strong>check files</strong> &lt;source&gt;                   show which files would be kept or replaced</pre>
 <p>Without a file or a directory, the result goes to standard output: SQL for a database, a tar archive for files. So it can be sent somewhere without being saved first:</p>
-<pre>sanitizer export db | gzip &gt; db.sql.gz</pre>
+<pre>sanitizer export db | gzip &gt; db.sql.gz
+sanitizer export files &lt;source&gt; | gzip &gt; files.tar.gz</pre>
 <table>
   <thead>
     <tr><th>Option</th><th>Variable</th><th>Used by</th><th>What it does</th></tr>
@@ -879,6 +880,10 @@ sanitizer export db --profile=migration --database=old_site</pre>
   <li><strong>Images and <code>pdf</code> can't show every character.</strong> A <code>pdf</code> has the Western European ones, and an image drawn with GD has the Central European ones. A question mark replaces any other character. A <code>pdf</code> has 1 page, so a text that's too long for it is cut off.</li>
   <li><strong>The type comes from the file's extension.</strong> The real content is opened only to read an image's size.</li>
   <li><strong>Files are copied 1 by 1</strong> and never collected first. A tar archive on standard output needs no space on disk, and the caller can upload each file as it arrives.</li>
+  <li><strong>The archive is in the GNU tar format</strong>, for long paths and files over 8 GB. Names are stored as they are, in any encoding. Unpacked, it's the same as a copy in a directory. Every entry has the time of the export and the owner 0.</li>
+  <li><strong>A file can change size while it's read.</strong> The archive has the size from before the read, so a longer file is cut there. A shorter one is filled with zero bytes and counted in the report.</li>
+  <li><strong>Only a complete archive has the 2 empty blocks at its end.</strong> A failed run leaves them out and exits with <code>1</code>. Some programs unpack an archive without them and give no error, so check the exit code.</li>
+  <li><strong>An archive is never written to a terminal.</strong> That's an error with exit code <code>2</code>.</li>
   <li><strong>The target directory has to be empty or new</strong>, and outside the source. A failed or interrupted run removes what it wrote. Until the copy is complete, the directory has a marker file, <code>.sanitizer-*.tmp</code>.</li>
   <li><strong>Files and directories keep their permissions</strong>, limited by the umask, so a private file stays private. Dates aren't copied, and neither are empty directories.</li>
   <li><strong>Links aren't followed.</strong> They're left out and counted. <code>&lt;source&gt;</code> itself can be a link.</li>

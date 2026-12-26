@@ -14,6 +14,7 @@ use DrevOps\Sanitizer\Files\FilesCounts;
 use DrevOps\Sanitizer\Files\FilesExporter;
 use DrevOps\Sanitizer\Files\FilesTarget;
 use DrevOps\Sanitizer\Files\FileWalker;
+use DrevOps\Sanitizer\Files\TarTarget;
 use DrevOps\Sanitizer\Process\CleanupProcess;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\CoversTrait;
@@ -21,6 +22,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\ApplicationTester;
+use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
 
 /**
@@ -33,6 +35,7 @@ use Symfony\Component\Process\Process;
 #[CoversClass(FilesExporter::class)]
 #[CoversClass(FilesTarget::class)]
 #[CoversClass(FileWalker::class)]
+#[CoversClass(TarTarget::class)]
 #[CoversTrait(FileCallTrait::class)]
 #[Group('command')]
 #[Group('files')]
@@ -172,7 +175,7 @@ final class ExportFilesCommandTest extends IntegrationTestCase {
   }
 
   #[DataProvider('dataProviderRefusedTarget')]
-  public function testRefusedTarget(?string $target, string $expected_error): void {
+  public function testRefusedTarget(string $target, string $expected_error): void {
     File::dump($this->source . '/a.txt', 'real-secret');
     File::dump($this->source . '/private/b.txt', 'real-secret');
     File::mkdir($this->source . '/empty');
@@ -182,7 +185,7 @@ final class ExportFilesCommandTest extends IntegrationTestCase {
     symlink(self::$sut . '/missing', self::$sut . '/broken-link');
     $before = $this->readTree(self::$sut);
 
-    $tester = $this->runCommand("{'**': keep}", ['directory' => $target === NULL || $target === '' || str_contains($target, '://') ? $target : self::$sut . '/' . $target]);
+    $tester = $this->runCommand("{'**': keep}", ['directory' => $target === '' || str_contains($target, '://') ? $target : self::$sut . '/' . $target]);
 
     $this->assertStringContainsString($expected_error, $tester->getErrorOutput());
     $this->assertSame(Command::INVALID, $tester->getStatusCode());
@@ -194,7 +197,6 @@ final class ExportFilesCommandTest extends IntegrationTestCase {
   }
 
   public static function dataProviderRefusedTarget(): \Iterator {
-    yield 'not set' => [NULL, 'No target directory is set.'];
     yield 'empty' => ['', 'The path to the target directory is empty.'];
     yield 'URL' => ['ftp://example.com/files', 'is a URL, not a path.'];
     yield 'file' => ['file', 'is not a directory.'];
@@ -315,6 +317,219 @@ final class ExportFilesCommandTest extends IntegrationTestCase {
     yield 'SIGINT, empty target' => [2, TRUE];
     yield 'SIGKILL, new target' => [9, FALSE];
     yield 'SIGKILL, empty target' => [9, TRUE];
+  }
+
+  public function testArchiveWithGnuTar(): void {
+    // On macOS, "tar" is BSD tar.
+    $this->assertArchiveMatchesDirectory(PHP_OS_FAMILY === 'Darwin' ? 'gtar' : 'tar');
+  }
+
+  #[Group('parser')]
+  public function testArchiveWithBsdTar(): void {
+    $this->assertArchiveMatchesDirectory('bsdtar');
+  }
+
+  /**
+   * Assert that an unpacked archive is the same as a directory export.
+   */
+  protected function assertArchiveMatchesDirectory(string $program): void {
+    if ((new ExecutableFinder())->find($program) === NULL) {
+      $this->markTestSkipped(sprintf('The "%s" command is not installed.', $program));
+    }
+
+    $names = [
+      '.htaccess',
+      '0',
+      '-dash.txt',
+      'große Datei.txt',
+      "line\nbreak.txt",
+      'back\\slash.txt',
+      'private/report.pdf',
+      'private/deep/er/text.txt',
+      'private/z.txt',
+      str_repeat('a', 100),
+      str_repeat('b', 101),
+      // The path is longer than the 255 bytes of the oldest tar format.
+      str_repeat(str_repeat('long', 30) . '/', 4) . 'ünï.txt',
+      str_repeat('日', 40) . '/' . str_repeat('本', 40) . '.txt',
+      'tmp/a.txt',
+    ];
+
+    foreach ($names as $name) {
+      File::dump($this->source . '/' . $name, 'content of ' . $name);
+    }
+
+    File::dump($this->source . '/empty.txt', '');
+    File::dump($this->source . '/block.bin', random_bytes(512));
+    File::dump($this->source . '/big.bin', random_bytes(2_500_000));
+    File::mkdir($this->source . '/empty');
+    symlink($this->source . '/0', $this->source . '/link');
+    chmod($this->source . '/0', 0600);
+    chmod($this->source . '/-dash.txt', 0777);
+    chmod($this->source . '/private/z.txt', 0440);
+    chmod($this->source . '/private/deep', 0777);
+    chmod($this->source . '/private', 0500);
+
+    try {
+      $tester = $this->runCommand("{'**': keep, '*.pdf': dummy, '**/*.pdf': dummy, 'tmp/**': exclude}");
+      $process = $this->startArchive();
+      $process->wait();
+    }
+    finally {
+      chmod($this->source . '/private', 0700);
+    }
+
+    $this->assertSame(Command::SUCCESS, $tester->getStatusCode());
+    $this->assertSame(Command::SUCCESS, $process->getExitCode(), $process->getErrorOutput());
+    $this->assertSame($tester->getErrorOutput() . "Files that got shorter during the run, filled with zero bytes: 0\n", $process->getErrorOutput());
+
+    $archive = $process->getOutput();
+    $this->assertStringEndsWith(str_repeat("\0", 1024), $archive);
+    $this->assertSame(0, strlen($archive) % 512);
+    $this->assertStringNotContainsString('content of private/report.pdf', $archive);
+
+    $unpacked = File::mkdir(self::$sut . '/unpacked');
+    $unpack = new Process([$program, '-xf', '-', '-C', $unpacked], input: $archive);
+    // The names have to survive without a locale.
+    $unpack->setEnv(['LC_ALL' => 'C']);
+    $unpack->run();
+
+    $this->assertSame('', $unpack->getErrorOutput());
+    $this->assertSame(0, $unpack->getExitCode());
+    $this->assertCount(16, $this->readTree($unpacked));
+    $this->assertSame($this->readTree($this->target), $this->readTree($unpacked));
+    $this->assertSame($this->readPermissions($this->target), $this->readPermissions($unpacked));
+  }
+
+  public function testArchiveOfEmptySource(): void {
+    $process = $this->startArchive('{}');
+
+    $this->assertSame(Command::SUCCESS, $process->wait());
+    $this->assertSame(str_repeat("\0", 1024), $process->getOutput());
+  }
+
+  #[DataProvider('dataProviderFailedArchive')]
+  public function testFailedArchive(string $locked): void {
+    if (posix_geteuid() === 0) {
+      $this->markTestSkipped('The root user can read every file.');
+    }
+
+    File::dump($this->source . '/b.txt', 'b');
+    File::dump($this->source . '/a.txt', 'real-secret');
+    File::dump($this->source . '/locked/c.txt', 'real-secret');
+    chmod($this->source . '/' . $locked, 0000);
+
+    $process = $this->startArchive();
+
+    $this->assertSame(Command::FAILURE, $process->wait());
+    $this->assertStringContainsString(sprintf('/files/%s" cannot be read.', $locked), $process->getErrorOutput());
+    $this->assertStringNotContainsString('Files kept', $process->getErrorOutput());
+    $this->assertStringEndsNotWith(str_repeat("\0", 1024), $process->getOutput());
+  }
+
+  public static function dataProviderFailedArchive(): \Iterator {
+    yield 'file' => ['a.txt'];
+    yield 'directory' => ['locked'];
+  }
+
+  #[DataProvider('dataProviderRefusedArchive')]
+  public function testRefusedArchive(string $source, string $map, int $expected_code): void {
+    $process = $this->startArchive($map, self::$sut . '/' . $source);
+
+    $this->assertSame($expected_code, $process->wait());
+    $this->assertNotSame('', $process->getErrorOutput());
+    $this->assertSame('', $process->getOutput());
+  }
+
+  public static function dataProviderRefusedArchive(): \Iterator {
+    yield 'missing source' => ['missing', '{}', Command::FAILURE];
+    yield 'wrong rule' => ['files', "{'a.txt': wrong}", Command::INVALID];
+  }
+
+  public function testArchiveToClosedPipe(): void {
+    File::dump($this->source . '/a.bin', random_bytes(2_500_000));
+    $this->writeConfig("{'**': keep}");
+
+    $process = Process::fromShellCommandline('{ "$PHP" "$APP" export files --config="$CONFIG" "$SOURCE"; echo "Exit code: $?" >&2; } | head -c 1', self::$sut, [
+      'PHP' => PHP_BINARY,
+      'APP' => self::$root . '/bin/sanitizer',
+      'CONFIG' => self::$sut . '/sanitizer.yml',
+      'SOURCE' => $this->source,
+    ]);
+    $process->run();
+
+    $this->assertStringContainsString('Cannot write the archive', $process->getErrorOutput());
+    $this->assertStringContainsString('Exit code: 1', $process->getErrorOutput());
+  }
+
+  public function testArchiveToTerminal(): void {
+    if (!Process::isPtySupported()) {
+      $this->markTestSkipped('This system has no pseudo terminals.');
+    }
+
+    File::dump($this->source . '/a.txt', 'real-secret');
+    $this->writeConfig("{'**': keep}");
+
+    // Only standard output is a terminal, so the error is read from a pipe.
+    $process = proc_open($this->getArchiveCommand($this->source), [['file', '/dev/null', 'r'], ['pty'], ['pipe', 'w']], $pipes);
+    $this->assertIsResource($process);
+    $error = (string) stream_get_contents($pipes[2]);
+    $output = (string) @stream_get_contents($pipes[1]);
+
+    $this->assertSame(Command::INVALID, proc_close($process));
+    $this->assertStringContainsString('Standard output is a terminal', $error);
+    $this->assertSame('', $output);
+  }
+
+  /**
+   * Start an export to standard output as a separate process.
+   *
+   * @param string|null $map
+   *   The files rules. Without them, the configuration file stays as it is.
+   * @param string|null $source
+   *   The directory to export, if it isn't the source of the test.
+   */
+  protected function startArchive(?string $map = NULL, ?string $source = NULL): Process {
+    if ($map !== NULL || !file_exists(self::$sut . '/sanitizer.yml')) {
+      $this->writeConfig($map ?? "{'**': keep}");
+    }
+
+    $process = new Process($this->getArchiveCommand($source ?? $this->source));
+    $process->start();
+
+    return $process;
+  }
+
+  /**
+   * Get the command that exports a directory to standard output.
+   *
+   * @return list<string>
+   *   The program and its arguments.
+   */
+  protected function getArchiveCommand(string $source): array {
+    return [PHP_BINARY, self::$root . '/bin/sanitizer', 'export', 'files', '--config=' . self::$sut . '/sanitizer.yml', $source];
+  }
+
+  /**
+   * Read the permissions of every file and directory, keyed by the path.
+   *
+   * @return array<string, string>
+   *   The permissions as octal numbers.
+   */
+  protected function readPermissions(string $directory): array {
+    clearstatcache();
+    $permissions = [];
+    $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::SELF_FIRST);
+
+    foreach ($iterator as $info) {
+      if ($info instanceof \SplFileInfo) {
+        $permissions[substr($info->getPathname(), strlen($directory) + 1)] = decoct($info->getPerms() & 07777);
+      }
+    }
+
+    ksort($permissions, SORT_STRING);
+
+    return $permissions;
   }
 
   /**
