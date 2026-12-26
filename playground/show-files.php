@@ -56,9 +56,9 @@ function read_text(string $path): string {
       return trim(html_entity_decode(strip_tags($xml), ENT_QUOTES | ENT_XML1));
 
     case 'pdf':
-      preg_match_all('/^(?:.* Td\n)?\((.*)\) Tj/m', $content, $matches);
+      preg_match_all('/^\((.*)\) Tj/m', $content, $matches);
 
-      return stripslashes(implode("\n", $matches[1]));
+      return mb_convert_encoding(stripslashes(implode("\n", $matches[1])), 'UTF-8', 'Windows-1252');
 
     case 'svg':
       return trim(html_entity_decode(strip_tags($content), ENT_QUOTES | ENT_XML1));
