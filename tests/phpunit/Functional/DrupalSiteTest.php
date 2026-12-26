@@ -12,7 +12,9 @@ use Symfony\Component\Process\Process;
 use Symfony\Component\Yaml\Yaml;
 
 /**
- * Tests that a dump of a real Drupal site has no personal data or credentials.
+ * Tests a sanitized copy of a real Drupal site.
+ *
+ * A dump has no personal data or credentials, and the site works with the copy.
  *
  * Every protected place of the site has its own mark, and the tests search for
  * the marks. The site is installed once, because an export only reads it.
@@ -55,6 +57,12 @@ final class DrupalSiteTest extends FunctionalTestCase {
       'users_data' => ['converters' => ['value' => ['converter' => 'serializedData', 'parameters' => ['converters' => ['contact.address' => ['converter' => 'setValue', 'parameters' => ['value' => 'new-address']]]]]]],
     ],
   ];
+
+  /**
+   * The colors of the original photo and of a dummy image.
+   */
+  protected const array RED = [255, 0, 0];
+  protected const array GREY = [204, 204, 204];
 
   /**
    * The name of the site's database. Empty until the site is installed.
@@ -206,6 +214,78 @@ final class DrupalSiteTest extends FunctionalTestCase {
     yield 'preset only' => [[]];
   }
 
+  /**
+   * Test that the pages of a sanitized site show the dummy images.
+   *
+   * @param string $map
+   *   The files rules of the project.
+   * @param bool $has_styles
+   *   Whether the copy has the images that Drupal made from the originals.
+   */
+  #[DataProvider('dataProviderPagesShowDummyImages')]
+  public function testPagesShowDummyImages(string $map, bool $has_styles): void {
+    $this->exportSite(self::STRUCTURED_RULES, FALSE);
+    $this->assertProcessSuccessful();
+    $this->databaseExecute($this->databaseTarget, $this->processGet()->getOutput());
+
+    $files = self::$siteDir . '/web/sites/default/files';
+    $copy = self::$sut . '/files';
+    $config = self::$sut . '/files.yml';
+    File::dump($config, sprintf('{sanitizer: {profile: site}, profiles: {site: {preset: drupal, files: {map: %s}}}}', $map));
+    $this->processRun(self::$root . '/' . self::PHAR, ['export', 'files', '--no-interaction', '--config=' . $config, '--cache-dir=' . self::$sut . '/cache', $files, $copy]);
+    $this->assertProcessSuccessful();
+
+    $photo = File::read($files . '/photo.png');
+    $dummy = File::read($copy . '/photo.png');
+    $this->assertStringContainsString(self::getMark('photo'), $photo);
+    $this->assertStringNotContainsString(self::getMark('photo'), $dummy);
+    $this->assertImage([300, 200], self::RED, $photo);
+
+    $styles = glob($files . '/styles/thumbnail/public/photo.png*') ?: [];
+    $this->assertCount(1, $styles);
+    $this->assertImage([100, 67], self::RED, File::read($styles[0]));
+    $style = substr($styles[0], strlen($files));
+    $this->assertSame($has_styles, file_exists($copy . $style));
+
+    $originals = self::$siteDir . '/original-files';
+    rename($files, $originals);
+    $server = NULL;
+
+    try {
+      File::copy($copy, $files);
+      [$server, $url] = $this->startServer();
+
+      $page = $this->fetch($server, $url . '/node/1');
+      $this->assertStringContainsString('Test article', $page);
+
+      if (!preg_match('/<a href="([^"]+)"[^>]*>\s*<img[^>]* src="([^"]+)"[^>]* alt="Test photo"/', $page, $matches)) {
+        $this->fail('The page does not show the photo: ' . $page);
+      }
+
+      $photo_path = html_entity_decode($matches[1]);
+      $style_path = html_entity_decode($matches[2]);
+      $this->assertStringContainsString($style, $style_path);
+
+      $served_photo = $this->fetch($server, $url . $photo_path);
+      $this->assertImage([300, 200], self::GREY, $served_photo);
+      $this->assertSame($dummy, $served_photo);
+
+      $served_style = $this->fetch($server, $url . $style_path);
+      $this->assertImage([100, 67], self::GREY, $served_style);
+      $this->assertSame(File::read(($has_styles ? $copy : $files) . $style), $served_style);
+    }
+    finally {
+      $server?->stop();
+      File::remove($files);
+      rename($originals, $files);
+    }
+  }
+
+  public static function dataProviderPagesShowDummyImages(): \Iterator {
+    yield 'preset only' => ['{}', TRUE];
+    yield 'Drupal makes the styles again' => ["{'styles/**': exclude}", FALSE];
+  }
+
   public function testPasswordStaysHidden(): void {
     // Drush can run this client, which saves its arguments. A real one can be
     // missing, or can end before the list of programs is read.
@@ -240,6 +320,65 @@ final class DrupalSiteTest extends FunctionalTestCase {
     $this->assertStringNotContainsString($this->databasePassword, $programs);
     $this->assertStringNotContainsString($this->databasePassword, $process->getOutput() . $process->getErrorOutput());
     $this->assertNoLeaksInFiles(['dump.sql'], self::STRUCTURED_COLUMNS);
+  }
+
+  /**
+   * Assert the size of an image and the color of its corner.
+   *
+   * @param array{int, int} $size
+   *   The width and height.
+   * @param array{int, int, int} $color
+   *   The red, green and blue.
+   * @param string $content
+   *   The content of the image.
+   */
+  protected function assertImage(array $size, array $color, string $content): void {
+    $image = imagecreatefromstring($content);
+    $this->assertInstanceOf(\GdImage::class, $image);
+    $this->assertSame($size, [imagesx($image), imagesy($image)]);
+    $corner = imagecolorsforindex($image, (int) imagecolorat($image, 0, 0));
+    // The formats of image styles change colors a little.
+    $this->assertEqualsWithDelta($color, [$corner['red'], $corner['green'], $corner['blue']], 5);
+  }
+
+  /**
+   * Serve the site from the database that a test loaded.
+   *
+   * @return array{\Symfony\Component\Process\Process, string}
+   *   The running server and its URL.
+   */
+  protected function startServer(): array {
+    // The system picks a free port.
+    $socket = stream_socket_server('tcp://127.0.0.1:0');
+    $this->assertIsResource($socket);
+    $address = (string) stream_socket_get_name($socket, FALSE);
+    fclose($socket);
+
+    $server = new Process([PHP_BINARY, '-S', $address, '.ht.router.php'], self::$siteDir . '/web', $this->getSiteVariables($this->databaseTarget, getenv('SANITIZER_TEST_DB_USER') ?: 'root', getenv('SANITIZER_TEST_DB_PASSWORD') ?: ''), NULL, NULL);
+    $server->start();
+
+    return [$server, 'http://' . $address];
+  }
+
+  /**
+   * Get a page or a file from the server, and wait until the server is ready.
+   */
+  protected function fetch(Process $server, string $url): string {
+    $context = stream_context_create(['http' => ['ignore_errors' => TRUE, 'timeout' => 60]]);
+    $content = FALSE;
+
+    for ($i = 0; $i < 100 && $content === FALSE && $server->isRunning(); $i++) {
+      $content = @file_get_contents($url, FALSE, $context);
+
+      if ($content === FALSE) {
+        usleep(100000);
+      }
+    }
+
+    $this->assertIsString($content, $server->getErrorOutput());
+    $this->assertStringContainsString(' 200 ', (http_get_last_response_headers() ?? [''])[0], $url . "\n" . $server->getErrorOutput());
+
+    return $content;
   }
 
   /**
@@ -380,8 +519,8 @@ final class DrupalSiteTest extends FunctionalTestCase {
     $this->copySettings();
     $this->runDrush($database, ['recipe', 'core/recipes/article_comment']);
     $this->runDrush($database, ['recipe', 'core/recipes/content_search']);
-    $this->runDrush($database, ['pm:install', '--yes', 'dblog,search_node,sanitizer_test']);
-    $this->runDrush($database, ['php:script', 'seed', '--script-path=' . $this->processCwd, '--', json_encode($marks, JSON_THROW_ON_ERROR)]);
+    $this->runDrush($database, ['pm:install', '--yes', 'dblog,image,search_node,sanitizer_test']);
+    $this->runDrush($database, ['php:script', 'seed', '--script-path=' . $this->processCwd, '--', json_encode($marks + ['photo' => self::getMark('photo')], JSON_THROW_ON_ERROR)]);
 
     foreach (self::PRESET_TABLES as $pattern) {
       $this->markTables($database, $pattern, $marks[$pattern]);

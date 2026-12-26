@@ -229,7 +229,7 @@ to read an image's size:
 - `TextFile` writes `txt`, `html`, `csv`, `json`, `xml`, `yml` and `rtf`.
 - `PdfDocument` writes `pdf`.
 - `ZipFile` and `TarFile` write the archives. `gz` needs only zlib.
-- `RasterImage` draws `png`, `jpg`, `gif` and `webp` with GD.
+- `RasterImage` draws `png`, `jpg`, `gif`, `webp` and `avif` with GD.
 - `SvgImage` writes `svg` and `svgz`.
 - `OfficeDocument` puts the text into the template of an Office file that is XML
   or an OpenDocument file.
@@ -390,6 +390,22 @@ the matrix of the `test-functional` CI job.
 marks. When you add a rule to the preset, add its column or table to the
 constants there, or `testEveryPresetRuleHasMark()` fails. If Drupal doesn't save
 a value there on its own, add it to `tests/phpunit/Fixtures/drupal/seed.php`.
+
+It also serves the site with sanitized files from PHP's web server, and checks that
+an article shows the dummy images.
+
+### Leak test of the files
+
+`FilesLeakTest` does the same for `export files`, with a mark in the name, the
+content and the metadata of every kind of file. The kinds come from
+`DummyGenerator`, `FileType` and the templates, so a new type is tested without a
+change:
+
+- `createOriginal()` stores the marks uncompressed, so the search can find them.
+  Every kind also has a `keep` rule, and the test fails if its marks aren't found.
+- `testOriginalsDoNotChangeResult()` finds what a search can't, such as a hash of a
+  name. It compares the copies and the caches of 2 sources that differ only in
+  their marks.
 
 ### Code coverage
 
