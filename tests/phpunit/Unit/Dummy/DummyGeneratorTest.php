@@ -109,8 +109,11 @@ final class DummyGeneratorTest extends UnitTestCase {
     yield 'side too long for gif' => ['a.gif', self::createPngHeader(65536, 1)];
     yield 'side too long for jpg' => ['a.jpg', self::createPngHeader(65501, 1)];
     yield 'side too long for webp' => ['a.webp', self::createPngHeader(16384, 1)];
+    yield 'area that needs too much memory for avif' => ['a.avif', self::createPngHeader(2700, 2700)];
     yield 'side too long for avif' => ['a.avif', self::createPngHeader(32769, 1)];
     yield 'large file without line breaks' => ['a.png', str_repeat('x', 8 * 1024 * 1024)];
+    yield 'avif with a wrong box size' => ['a.avif', "\0\0\0\x04ftypavif" . str_repeat('x', 8 * 1024 * 1024)];
+    yield 'compressed flash file with the type of avif' => ['a.avif', "CWS\x08ftypavif" . str_repeat('x', 8 * 1024 * 1024)];
     yield 'compressed flash file' => ['a.png', "CWS\x08" . pack('V', 1 << 30) . gzcompress(str_repeat("\0", 8 * 1024 * 1024))];
   }
 

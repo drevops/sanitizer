@@ -47,6 +47,11 @@ class RasterImage {
   protected const int ROW_OVERHEAD = 32;
 
   /**
+   * How much of an original to read for its size, in bytes, if it is AVIF.
+   */
+  protected const int MAX_AVIF_READ = 65536;
+
+  /**
    * Empty space to keep around the text, in pixels.
    */
   protected const int MARGIN = 4;
@@ -81,8 +86,13 @@ class RasterImage {
       return NULL;
     }
 
-    // A true color pixel takes 4 bytes, and the encoder makes its own copy.
-    $row_size = $width * ($is_true_color ? 8 : 1);
+    // A true color pixel takes 4 bytes, and the encoder makes its own copy. The
+    // AVIF encoder takes about 15 bytes more, which PHP's own limit misses.
+    $row_size = $width * match ($format) {
+      'avif' => 20,
+      'webp' => 8,
+      default => 1,
+    };
     // PHP allocates each row separately, and can round it up by almost a page
     // or, if it is smaller than a page, by less than its own size.
     $required_memory = $height * ($row_size + min($row_size, self::PAGE_SIZE) + self::ROW_OVERHEAD);
@@ -187,11 +197,13 @@ class RasterImage {
 
     // For content it does not recognize, getimagesize() falls back to formats
     // that it can only read by loading the whole file into memory.
-    if (!preg_match('/^(?:\xFF\xD8\xFF|\x89PNG\r\n\x1A\n|GIF8|RIFF.{4}WEBP|.{4}ftypavi[fs])/s', $header)) {
+    if (!preg_match('/^(?:\xFF\xD8\xFF|\x89PNG\r\n\x1A\n|GIF8|RIFF.{4}WEBP|\0{3}.ftypavi[fs])/s', $header)) {
       return [0, 0];
     }
 
-    $size = @getimagesize($path);
+    // A damaged AVIF image falls back to them too, but its size is always near
+    // the start.
+    $size = str_starts_with($header, "\0") ? @getimagesizefromstring((string) @file_get_contents($path, FALSE, NULL, 0, self::MAX_AVIF_READ)) : @getimagesize($path);
 
     return $size === FALSE ? [0, 0] : [$size[0], $size[1]];
   }
