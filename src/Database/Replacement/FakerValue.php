@@ -6,6 +6,7 @@ namespace DrevOps\Sanitizer\Database\Replacement;
 
 use Faker\Factory;
 use Faker\Generator;
+use Faker\Provider\Base;
 
 /**
  * Writes a made-up value that looks real, from a formatter of Faker.
@@ -26,9 +27,14 @@ class FakerValue implements ReplacementInterface {
   ];
 
   /**
-   * The generator that all formatters share.
+   * The generator with the providers of all formatters.
    */
   protected static ?Generator $generator = NULL;
+
+  /**
+   * The generator with only the base provider.
+   */
+  protected static ?Generator $baseGenerator = NULL;
 
   /**
    * Runs the formatter.
@@ -48,15 +54,13 @@ class FakerValue implements ReplacementInterface {
    *   arguments, or doesn't return a text or a number.
    */
   public function __construct(protected string $formatter, protected array $arguments = []) {
-    static::$generator ??= Factory::create('en_US');
-
     // Faker also accepts "Class->method", which would get around the list.
     if (preg_match('/^[a-z]\w*$/iD', $formatter) !== 1 || in_array(strtolower($formatter), static::REFUSED, TRUE)) {
       throw new \InvalidArgumentException('is not a formatter that can be used');
     }
 
     try {
-      $callback = static::$generator->getFormatter($formatter);
+      $callback = static::getGenerator($formatter)->getFormatter($formatter);
     }
     catch (\InvalidArgumentException $exception) {
       throw new \InvalidArgumentException('is unknown', 0, $exception);
@@ -100,6 +104,25 @@ class FakerValue implements ReplacementInterface {
     }
 
     return $result;
+  }
+
+  /**
+   * Get a generator that has a formatter, if Faker has it.
+   *
+   * All providers together use almost 2 MB of memory, so a formatter of the base
+   * provider gets a generator without the others.
+   */
+  protected static function getGenerator(string $formatter): Generator {
+    if (!method_exists(Base::class, $formatter)) {
+      return static::$generator ??= Factory::create('en_US');
+    }
+
+    if (!static::$baseGenerator instanceof Generator) {
+      static::$baseGenerator = new Generator();
+      static::$baseGenerator->addProvider(new Base(static::$baseGenerator));
+    }
+
+    return static::$baseGenerator;
   }
 
   /**

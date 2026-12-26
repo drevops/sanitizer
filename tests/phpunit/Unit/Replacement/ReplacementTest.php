@@ -14,8 +14,10 @@ use DrevOps\Sanitizer\Database\Replacement\ReplacementInterface;
 use DrevOps\Sanitizer\Database\Replacement\SetNull;
 use DrevOps\Sanitizer\Database\Replacement\SetValue;
 use DrevOps\Sanitizer\Database\Replacement\Template;
+use Faker\Factory;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 
 /**
  * Unit test for the replacements of a whole value.
@@ -117,6 +119,15 @@ final class ReplacementTest extends UnitTestCase {
     $this->assertIsInt((new FakerValue('numberBetween', [1, 9]))->replace('', []));
     $this->assertContains((new FakerValue('randomElement', [['a', 1]]))->replace('', []), ['a', 1]);
     $this->assertStringContainsString('@', (string) (new FakerValue('safeEmail'))->replace('a', []));
+  }
+
+  #[RunInSeparateProcess]
+  public function testFakerLoadsOtherProvidersOnlyWhenNeeded(): void {
+    $this->assertMatchesRegularExpression('/^[a-z]{8}$/D', (string) (new FakerValue('regexify', ['[a-z]{8}']))->replace('a', []));
+    $this->assertFalse(class_exists(Factory::class, FALSE));
+
+    $this->assertStringContainsString('@', (string) (new FakerValue('safeEmail'))->replace('a', []));
+    $this->assertTrue(class_exists(Factory::class, FALSE));
   }
 
   /**
