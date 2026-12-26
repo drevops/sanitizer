@@ -5,5 +5,5 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-docker compose down --volumes
+docker compose --file compose.yml down --volumes
 rm -rf output
