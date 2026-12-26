@@ -98,7 +98,7 @@ class CompareCommand extends Command {
     $reference_table = $comparison->getReferenceTable();
 
     if ($reference_table !== []) {
-      $lines = [...$lines, '', '**The same data without Sanitizer**, which replaces nothing:', '', ...$reference_table];
+      $lines = [...$lines, '', '**Compared with a copy without Sanitizer.** Each time in a row is for the same rows or files:', '', ...$reference_table];
     }
 
     $output->writeln(['', ...$lines], OutputInterface::OUTPUT_RAW);

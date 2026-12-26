@@ -7,6 +7,6 @@ profiles:
       map:
         '**': keep
 
-  drupal:
-    preset: drupal
+  # A file without a rule gets a dummy.
+  replace-all:
     files: {map: {}}

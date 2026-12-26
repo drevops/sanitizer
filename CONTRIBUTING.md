@@ -109,7 +109,7 @@ The job fails when a benchmark is more than 10% slower or uses more than 5% more
 - **Small** shows the fixed cost of a run, **medium** an ordinary site and **large** the cost per row.
 - **1,000 files**, **5,000 files** and **10,000 files** are the sizes of the copied directories.
 
-A second table shows the times of `mysqldump` and `cp -R` on the same data, next to the times of the pull request. For example, `(1.5x)` means that Sanitizer took 1.5 times as long. These 2 programs replace nothing, and their times never fail the job.
+A second table shows the times of `mysqldump` and `cp -R` on the same data, next to the times of the pull request. For example, `(1.5x)` means that Sanitizer took 1.5 times as long. In 1 row, every time is for the same rows or files. **Data replaced** means that Sanitizer replaces the personal data in the users, comments and form submissions, or replaces every file with a dummy. The times of the 2 programs never fail the job.
 
 If you accept a regression, merge the pull request. The next one is compared with the new `main`.
 

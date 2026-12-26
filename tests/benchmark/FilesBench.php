@@ -99,14 +99,14 @@ class FilesBench {
   }
 
   /**
-   * Measure an export with the Drupal preset, which creates the dummies.
+   * Measure an export that replaces every file with a dummy.
    *
    * @param array{source: string} $parameters
    *   The parameters.
    */
   #[Groups(['revision'])]
-  public function benchExportFilesWithDrupalPreset(array $parameters): void {
-    $this->runExport('drupal', $parameters['source']);
+  public function benchExportFilesWithDummies(array $parameters): void {
+    $this->runExport('replace-all', $parameters['source']);
   }
 
   /**

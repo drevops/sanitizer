@@ -25,11 +25,11 @@ class Comparison {
    * The benchmarks that copy the same data, keyed by the one without Sanitizer.
    *
    * Each one has the name of the program, and the benchmarks of the exports
-   * that replace nothing and that use the Drupal preset.
+   * that replace nothing and that replace data. All copy every row or file.
    */
   protected const array REFERENCES = [
-    'Dump with mysqldump' => ['mysqldump', 'Export without rules', 'Export with Drupal preset'],
-    'Copy with cp' => ['cp', 'Export files without changes', 'Export files with Drupal preset'],
+    'Dump with mysqldump' => ['mysqldump', 'Export without rules', 'Export with replacements'],
+    'Copy with cp' => ['cp', 'Export files without changes', 'Export files with dummies'],
   ];
 
   /**
@@ -122,17 +122,17 @@ class Comparison {
 
     foreach ($this->references->getNames() as $name) {
       [$method, $data] = explode(': ', $name, 2);
-      [$program, $without_changes, $with_preset] = static::REFERENCES[$method];
+      [$program, $without_changes, $with_changes] = static::REFERENCES[$method];
       $reference = $this->references->getTime($name);
       $lines[] = '| ' . implode(' | ', [
         $data,
         sprintf('`%s`: %s', $program, $this->formatTime($reference)),
         $this->formatRatio($reference, $this->head->getTime($without_changes . ': ' . $data)),
-        $this->formatRatio($reference, $this->head->getTime($with_preset . ': ' . $data)),
+        $this->formatRatio($reference, $this->head->getTime($with_changes . ': ' . $data)),
       ]) . ' |';
     }
 
-    return $lines === [] ? [] : ['| Data | Without Sanitizer | Sanitizer, nothing replaced | Sanitizer, `drupal` preset |', '|---|--:|--:|--:|', ...$lines];
+    return $lines === [] ? [] : ['| Data | Without Sanitizer | Sanitizer, nothing replaced | Sanitizer, data replaced |', '|---|--:|--:|--:|', ...$lines];
   }
 
   /**

@@ -29,7 +29,8 @@ class MeasureCommand extends Command {
   protected const array DUMPS = [
     'mysqldump' => '`mysqldump`',
     'no-rules' => '`export db` without rules',
-    'drupal' => '`export db` with the `drupal` preset',
+    'replace' => '`export db` that copies every row and replaces data',
+    'drupal' => '`export db` with the `drupal` preset, which empties some tables',
     'table-random' => '1 table, random emails',
     'table-faker' => '1 table, emails from Faker',
     'table-row-id' => '1 table, emails with the row ID',
@@ -43,7 +44,7 @@ class MeasureCommand extends Command {
   protected const array COPIES = [
     'cp' => '`cp -R`',
     'keep-all' => '`export files` that keeps every file',
-    'drupal' => '`export files` with the `drupal` preset',
+    'replace-all' => '`export files` that replaces every file',
   ];
 
   /**

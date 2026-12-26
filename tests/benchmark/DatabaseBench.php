@@ -86,7 +86,18 @@ class DatabaseBench {
   }
 
   /**
-   * Measure an export with the Drupal preset.
+   * Measure an export of every row that replaces the personal data.
+   *
+   * @param array{database: string} $parameters
+   *   The parameters.
+   */
+  #[Groups(['revision'])]
+  public function benchExportWithReplacements(array $parameters): void {
+    $this->runApplication(['export', 'db', '--config=' . $this->getConfig('sanitizer.yml'), '--profile=replace', '--database=' . $parameters['database'], '/dev/null']);
+  }
+
+  /**
+   * Measure an export with the Drupal preset, which empties some tables.
    *
    * @param array{database: string} $parameters
    *   The parameters.

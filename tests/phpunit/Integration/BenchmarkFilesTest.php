@@ -43,7 +43,7 @@ final class BenchmarkFilesTest extends IntegrationTestCase {
 
   public static function dataProviderProfiles(): \Iterator {
     yield 'keep' => ['keep-all', "Files kept: 40\nFiles replaced with a dummy: 0\n"];
-    yield 'preset' => ['drupal', "Files kept: 0\nFiles replaced with a dummy: 36\n"];
+    yield 'replace' => ['replace-all', "Files kept: 0\nFiles replaced with a dummy: 40\n"];
   }
 
   /**

@@ -472,7 +472,8 @@ them on 2 revisions in turns and fails on a regression. The
 - `CompareCommand` runs the benchmarks of 2 groups. `revision` measures the code of
   a revision. `reference` copies the same data without Sanitizer, 1 time in each
   round, and never fails the comparison. Give each new benchmark 1 of these groups,
-  and add a new reference to `Comparison::REFERENCES`.
+  and add a new reference to `Comparison::REFERENCES`. The exports there copy every
+  row or file. The `drupal` preset doesn't, because it empties some tables.
 - The thresholds are in `Comparison`. They are above the difference between 2
   measurements of the same code on a GitHub runner.
 - Only the `report` job can write to GitHub, and it runs no code of the project.

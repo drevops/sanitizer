@@ -62,18 +62,18 @@ final class BenchmarkComparisonTest extends IntegrationTestCase {
   }
 
   public static function dataProviderReferenceTable(): \Iterator {
-    $header = ['| Data | Without Sanitizer | Sanitizer, nothing replaced | Sanitizer, `drupal` preset |', '|---|--:|--:|--:|'];
-    $database = ['benchExportWithoutRules' => ['small, 10 MB' => 3000000], 'benchExportWithDrupalPreset' => ['small, 10 MB' => 500000]];
+    $header = ['| Data | Without Sanitizer | Sanitizer, nothing replaced | Sanitizer, data replaced |', '|---|--:|--:|--:|'];
+    $database = ['benchExportWithoutRules' => ['small, 10 MB' => 3000000], 'benchExportWithReplacements' => ['small, 10 MB' => 500000]];
 
     yield 'no references' => [NULL, $database, []];
     yield 'empty references' => [[], $database, []];
     yield 'database' => [['benchDumpWithMysqldump' => ['small, 10 MB' => 1000000]], $database, [...$header, '| small, 10 MB | `mysqldump`: 1.00 s | 3.00 s (3.0x) | 500.0 ms (0.5x) |']];
     yield 'files' => [
       ['benchCopyWithCp' => ['1,000 files' => 200000, '5,000 files' => 1000000]],
-      ['benchExportFilesWithoutChanges' => ['1,000 files' => 300000, '5,000 files' => 1500000], 'benchExportFilesWithDrupalPreset' => ['1,000 files' => 400000, '5,000 files' => 2000000]],
+      ['benchExportFilesWithoutChanges' => ['1,000 files' => 300000, '5,000 files' => 1500000], 'benchExportFilesWithDummies' => ['1,000 files' => 400000, '5,000 files' => 2000000]],
       [...$header, '| 1,000 files | `cp`: 200.0 ms | 300.0 ms (1.5x) | 400.0 ms (2.0x) |', '| 5,000 files | `cp`: 1.00 s | 1.50 s (1.5x) | 2.00 s (2.0x) |'],
     ];
-    yield 'failed export' => [['benchCopyWithCp' => ['1,000 files' => 200000]], ['benchExportFilesWithoutChanges' => ['1,000 files' => 200000], 'benchExportFilesWithDrupalPreset' => ['1,000 files' => NULL]], [...$header, '| 1,000 files | `cp`: 200.0 ms | 200.0 ms (1.0x) | - |']];
+    yield 'failed export' => [['benchCopyWithCp' => ['1,000 files' => 200000]], ['benchExportFilesWithoutChanges' => ['1,000 files' => 200000], 'benchExportFilesWithDummies' => ['1,000 files' => NULL]], [...$header, '| 1,000 files | `cp`: 200.0 ms | 200.0 ms (1.0x) | - |']];
     yield 'failed reference' => [['benchCopyWithCp' => ['1,000 files' => NULL]], [], []];
   }
 
