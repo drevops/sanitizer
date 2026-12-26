@@ -146,17 +146,30 @@ Use `AlexSkrypnyk\File\File` from `alexskrypnyk/file` for file operations in
 
 ### Dummy files
 
-`src/Dummy/DummyGenerator.php` returns the dummy content for an original file. It
-picks the type by extension and opens the original only to read an image's size:
+`src/Dummy/DummyGenerator.php` returns the dummy content for an original file, with
+the text that it gets. It picks the type by extension and opens the original only
+to read an image's size:
 
+- `TextFile` writes `txt`, `html`, `csv`, `json`, `xml`, `yml` and `rtf`.
+- `PdfDocument` writes `pdf`.
+- `ZipFile` and `TarFile` write the archives. `gz` needs only zlib.
 - `RasterImage` draws `png`, `jpg`, `gif` and `webp` with GD.
 - `SvgImage` writes `svg` and `svgz`.
-- Every other type is a template, `resources/dummies/dummy.<extension>`. The
-  small images for a PHP without GD are templates too.
+- `OfficeDocument` puts the text into the template of an Office file that is XML
+  or an OpenDocument file.
+- Every other type is a template, `resources/dummies/dummy.<extension>`, and
+  ignores the text. The small images for a PHP without GD are templates too.
 
-To add a type, add its template and a test that opens it with a real parser. To
-share a template, add the extension to `DummyGenerator::ALIASES`. Keep templates
-small and free of personal metadata, because each one is copied many times.
+`DummyText` cleans the text and escapes it for XML. Every other format escapes it
+in its own class. A template for `OfficeDocument` has `DummyText::DEFAULT` in it
+exactly 1 time, because that is what the text replaces.
+
+To add a type, write it with a small class or add its template, and add a test that
+opens it with a real parser. If it has a text, add it to `dataProviderCustomText()`.
+If not, add it to `dataProviderTypeWithoutText()` and to section 7 of the
+specification. To share a dummy, add the extension to `DummyGenerator::ALIASES`.
+Keep templates small and free of personal metadata and preview pictures, because
+each one is copied many times.
 
 ### Namespace Structure
 

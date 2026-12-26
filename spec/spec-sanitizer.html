@@ -791,7 +791,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
   </tbody>
 </table>
 <ul>
-  <li><strong>A text is plain text.</strong> It's escaped for each type, so <code>&lt;b&gt;</code> in an HTML dummy shows as those 3 characters. A type that can't show a text, such as audio, ignores it. An empty text is an error.</li>
+  <li><strong>A text is plain text.</strong> It's escaped for each type, so <code>&lt;b&gt;</code> in an HTML dummy shows as those 3 characters. A type that can't show a text, such as audio, ignores it. <a href="#s-files">Section 7</a> lists those types. An empty text is an error.</li>
   <li><strong>A path in <code>file</code> starts from the folder of <code>sanitizer.yml</code></strong>. An absolute path works too.</li>
   <li><strong>A replacement file is used only for its own type.</strong> With <code>'forms/**': {file: dummies/form.pdf}</code>, <code>forms/leave.pdf</code> gets the project's file and <code>forms/leave.docx</code> gets a generated dummy. Case doesn't count, and <code>jpeg</code> is the same as <code>jpg</code>.</li>
   <li><strong>A line that can never use its file is an error</strong>, such as <code>'forms/*.docx': {file: dummies/form.pdf}</code>.</li>
@@ -857,21 +857,25 @@ sanitizer export db --profile=migration --database=old_site</pre>
 
 <h2 id="s-files">7. Exporting files</h2>
 <p class="lead">Every file is still there, under its own name, private files included, so pages keep working. The only ones missing are links and the files that a rule leaves out. A file has its real content only if a <code>keep</code> line says so (section 5). Every other one has dummy content.</p>
-<p>A generated dummy depends on the kind of file:</p>
+<p>The text of a dummy comes from the configuration (section 5). What a dummy looks like depends on the kind of file:</p>
 <table>
   <thead>
     <tr><th>Kind</th><th>Dummy</th></tr>
   </thead>
   <tbody>
-    <tr><td>Images: <code>png</code>, <code>jpg</code>, <code>gif</code>, <code>webp</code></td><td>A plain image of the same width and height, or a small one when PHP has no GD</td></tr>
-    <tr><td><code>svg</code></td><td>An empty drawing of the same size</td></tr>
-    <tr><td>Documents: <code>pdf</code>, Office, OpenDocument</td><td>A valid 1-page document that says it's a dummy</td></tr>
-    <tr><td>Audio, video, archives</td><td>A short, valid file of the same type</td></tr>
-    <tr><td>Text, <code>csv</code>, <code>json</code>, <code>xml</code></td><td>A valid file with almost nothing in it</td></tr>
+    <tr><td>Images: <code>png</code>, <code>jpg</code>, <code>gif</code>, <code>webp</code></td><td>A plain image of the same width and height, with the text in the middle if it fits. A small image without the text when PHP has no GD or can't read the original's size</td></tr>
+    <tr><td><code>svg</code>, <code>svgz</code></td><td>A drawing of the same size, with the text</td></tr>
+    <tr><td>Documents: <code>pdf</code>, <code>rtf</code>, Office files that are XML, such as <code>docx</code>, and OpenDocument</td><td>A valid document with the text</td></tr>
+    <tr><td>Older Office files: <code>doc</code>, <code>xls</code>, <code>ppt</code></td><td>A valid document that always says "This is a dummy file."</td></tr>
+    <tr><td>Archives: <code>zip</code>, <code>tar</code>, <code>gz</code>, <code>tar.gz</code></td><td>A valid archive with the text in it</td></tr>
+    <tr><td>Other archives: <code>7z</code>, <code>rar</code>, <code>xz</code>, <code>bz2</code>, <code>tar.xz</code>, <code>tar.bz2</code></td><td>A valid archive that always has "This is a dummy file." in it</td></tr>
+    <tr><td>Audio and video</td><td>A short, valid file of the same type, without a text</td></tr>
+    <tr><td><code>txt</code>, <code>html</code>, <code>csv</code>, <code>json</code>, <code>xml</code>, <code>yml</code></td><td>A valid file with the text and almost nothing else</td></tr>
     <tr><td>Anything else</td><td>An empty file</td></tr>
   </tbody>
 </table>
 <ul>
+  <li><strong>Images and <code>pdf</code> can't show every character.</strong> A <code>pdf</code> has the Western European ones, and an image drawn with GD has the Central European ones. A question mark replaces any other character. A <code>pdf</code> has 1 page, so a text that's too long for it is cut off.</li>
   <li><strong>The type comes from the file's extension.</strong> The real content is opened only to read an image's size.</li>
   <li><strong>Files are copied 1 by 1</strong> and never collected first. A tar archive on standard output needs no space on disk, and the caller can upload each file as it arrives.</li>
   <li><strong>The target directory has to be empty or new</strong>, and outside the source. A failed run removes what it wrote.</li>
