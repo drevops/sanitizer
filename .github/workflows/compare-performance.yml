@@ -14,7 +14,7 @@ on:
       - 'composer.json'
       - 'composer.lock'
       - 'phpbench.json'
-      - 'resources/presets/**'
+      - 'resources/**'
       - 'src/**'
       - 'tests/benchmark/**'
   workflow_dispatch:
@@ -92,7 +92,7 @@ jobs:
       - name: Start the database server
         run: docker compose --file tool/tests/benchmark/compose.yml up --detach --wait database
 
-      - name: Fill the databases
+      - name: Create the databases and the files
         run: php tool/tests/benchmark/benchmark.php prepare
         env: &connection
           SANITIZER_DB_HOST: 127.0.0.1

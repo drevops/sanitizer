@@ -4,15 +4,16 @@ declare(strict_types=1);
 
 namespace DrevOps\Sanitizer\Tests\Benchmark;
 
-use DrevOps\Sanitizer\Application;
 use PhpBench\Attributes\BeforeMethods;
 use PhpBench\Attributes\Groups;
 use PhpBench\Attributes\Iterations;
 use PhpBench\Attributes\ParamProviders;
 use PhpBench\Attributes\Revs;
 use PhpBench\Attributes\Timeout;
-use Symfony\Component\Console\Input\ArgvInput;
-use Symfony\Component\Console\Output\BufferedOutput;
+
+// The autoloader belongs to the measured revision, which may lack these traits.
+require_once __DIR__ . '/ApplicationTrait.php';
+require_once __DIR__ . '/ConnectionTrait.php';
 
 /**
  * Measures the database commands on the databases that "prepare" fills.
@@ -29,6 +30,9 @@ use Symfony\Component\Console\Output\BufferedOutput;
 #[Timeout(600)]
 class DatabaseBench {
 
+  use ApplicationTrait;
+  use ConnectionTrait;
+
   /**
    * The sizes of the databases in gigabytes, keyed by their name.
    */
@@ -40,19 +44,11 @@ class DatabaseBench {
   public const string DEFAULT_PREFIX = 'benchmark';
 
   /**
-   * Path to the configuration file with the profiles.
-   */
-  protected string $config;
-
-  /**
-   * Use the configuration of the measured revision, if it has one.
+   * Use the same settings of PHP as the app.
    */
   public function setUp(): void {
     // PHPBench turns this off, but the app runs with it.
     gc_enable();
-
-    $config = dirname((string) (new \ReflectionClass(Application::class))->getFileName(), 2) . '/tests/benchmark/sanitizer.yml';
-    $this->config = is_file($config) ? $config : __DIR__ . '/sanitizer.yml';
   }
 
   /**
@@ -63,8 +59,19 @@ class DatabaseBench {
    */
   public function provideDatabases(): \Iterator {
     foreach (static::SIZES as $name => $size) {
-      yield sprintf('%s, %s', $name, $size < 1 ? $size * 1000 . ' MB' : $size . ' GB') => ['database' => (getenv('SANITIZER_DB_DATABASE') ?: static::DEFAULT_PREFIX) . '_' . $name];
+      yield sprintf('%s, %s', $name, $size < 1 ? $size * 1000 . ' MB' : $size . ' GB') => ['database' => $this->getVariable('DATABASE', static::DEFAULT_PREFIX) . '_' . $name];
     }
+  }
+
+  /**
+   * Measure a dump without Sanitizer.
+   *
+   * @param array{database: string} $parameters
+   *   The parameters.
+   */
+  #[Groups(['reference'])]
+  public function benchDumpWithMysqldump(array $parameters): void {
+    $this->runProgram($this->createDumpCommand($parameters['database'], '/dev/null'), ['MYSQL_PWD' => $this->getVariable('PASSWORD')]);
   }
 
   /**
@@ -73,8 +80,9 @@ class DatabaseBench {
    * @param array{database: string} $parameters
    *   The parameters.
    */
+  #[Groups(['revision'])]
   public function benchExportWithoutRules(array $parameters): void {
-    $this->run(['export', 'db', '--profile=no-rules', '--database=' . $parameters['database'], '/dev/null']);
+    $this->runApplication(['export', 'db', '--config=' . $this->getConfig('sanitizer.yml'), '--profile=no-rules', '--database=' . $parameters['database'], '/dev/null']);
   }
 
   /**
@@ -83,8 +91,9 @@ class DatabaseBench {
    * @param array{database: string} $parameters
    *   The parameters.
    */
+  #[Groups(['revision'])]
   public function benchExportWithDrupalPreset(array $parameters): void {
-    $this->run(['export', 'db', '--profile=drupal', '--database=' . $parameters['database'], '/dev/null']);
+    $this->runApplication(['export', 'db', '--config=' . $this->getConfig('sanitizer.yml'), '--profile=drupal', '--database=' . $parameters['database'], '/dev/null']);
   }
 
   /**
@@ -93,25 +102,9 @@ class DatabaseBench {
    * @param array{database: string} $parameters
    *   The parameters.
    */
+  #[Groups(['revision'])]
   public function benchCheckWithDrupalPreset(array $parameters): void {
-    $this->run(['check', 'db', '--profile=drupal', '--database=' . $parameters['database']]);
-  }
-
-  /**
-   * Run a command of the application in this process.
-   *
-   * @param list<string> $arguments
-   *   The command and its arguments.
-   */
-  protected function run(array $arguments): void {
-    $application = new Application();
-    $application->setAutoExit(FALSE);
-    $output = new BufferedOutput();
-    $exit_code = $application->run(new ArgvInput(['sanitizer', ...$arguments, '--config=' . $this->config, '--no-interaction']), $output);
-
-    if ($exit_code !== 0) {
-      throw new \RuntimeException(sprintf('The command "%s" failed with the exit code %d: %s', implode(' ', $arguments), $exit_code, $output->fetch()));
-    }
+    $this->runApplication(['check', 'db', '--config=' . $this->getConfig('sanitizer.yml'), '--profile=drupal', '--database=' . $parameters['database']]);
   }
 
 }

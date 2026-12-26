@@ -1,0 +1,12 @@
+sanitizer:
+  profile: keep-all
+
+profiles:
+  keep-all:
+    files:
+      map:
+        '**': keep
+
+  drupal:
+    preset: drupal
+    files: {map: {}}

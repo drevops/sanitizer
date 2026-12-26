@@ -56,13 +56,14 @@ final class BenchmarkDatabaseTest extends DatabaseTestCase {
     $variables = [
       'SANITIZER_DB_USER' => getenv('SANITIZER_TEST_DB_USER') ?: 'root',
       'SANITIZER_DB_PASSWORD' => getenv('SANITIZER_TEST_DB_PASSWORD') ?: '',
+      'SANITIZER_BENCHMARK_DIR' => self::$sut . '/files',
     ] + $this->getVariables();
     array_push($this->databaseNames, ...array_map(fn(string $name): string => $this->databaseSource . '_' . $name, array_keys(DatabaseBench::SIZES)));
 
     $this->processRun('php', ['tests/benchmark/benchmark.php', 'prepare', '--scale=0.001'], [], $variables);
     $this->assertProcessSuccessful();
 
-    $this->processRun('php', ['tests/benchmark/benchmark.php', 'compare', '--rounds=1'], [], $variables, 120);
+    $this->processRun('php', ['tests/benchmark/benchmark.php', 'compare', '--rounds=1'], [], $variables, 240, 120);
     $this->assertProcessSuccessful();
     $output = $this->processGet()->getOutput();
 
@@ -70,6 +71,13 @@ final class BenchmarkDatabaseTest extends DatabaseTestCase {
       $this->assertStringContainsString('| Export without rules: ' . $size . ' |', $output);
       $this->assertStringContainsString('| Export with Drupal preset: ' . $size . ' |', $output);
       $this->assertStringContainsString('| Check with Drupal preset: ' . $size . ' |', $output);
+      $this->assertStringContainsString('| ' . $size . ' | `mysqldump`: ', $output);
+    }
+
+    foreach (['1,000 files', '5,000 files', '10,000 files'] as $count) {
+      $this->assertStringContainsString('| Export files without changes: ' . $count . ' |', $output);
+      $this->assertStringContainsString('| Export files with Drupal preset: ' . $count . ' |', $output);
+      $this->assertStringContainsString('| ' . $count . ' | `cp`: ', $output);
     }
 
     $this->assertStringContainsString('| Replace column: email of a user |', $output);

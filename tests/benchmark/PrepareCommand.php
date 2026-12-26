@@ -10,7 +10,7 @@ use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
- * Creates and fills the databases that the PHPBench benchmarks read.
+ * Creates the databases and the files that the PHPBench benchmarks read.
  */
 class PrepareCommand extends Command {
 
@@ -26,8 +26,8 @@ class PrepareCommand extends Command {
    */
   protected function configure(): void {
     $this->setName('prepare');
-    $this->setDescription('Create and fill the databases for "compare" and "composer benchmark"');
-    $this->addOption('scale', NULL, InputOption::VALUE_REQUIRED, 'Multiply the size of each database, such as 0.1 for a quick trial', '1');
+    $this->setDescription('Create the databases and the files for "compare" and "composer benchmark"');
+    $this->addOption('scale', NULL, InputOption::VALUE_REQUIRED, 'Multiply the size of each database and the number of files, such as 0.1 for a quick trial', '1');
   }
 
   /**
@@ -50,6 +50,12 @@ class PrepareCommand extends Command {
     }
 
     $this->flush($server);
+
+    foreach (FilesBench::COUNTS as $count) {
+      $directory = FilesBench::getDirectory() . '/' . $count;
+      $output->writeln(sprintf('Directory %s', $directory));
+      (new FileFiller())->fill($directory, max(1, (int) round($count * (float) $scale)));
+    }
 
     return Command::SUCCESS;
   }

@@ -67,7 +67,7 @@ The `Playground` CI job runs every scenario and fails if one of them ends with a
 
 ### Run the benchmark
 
-The benchmark compares the time and the peak memory of `export db` and `mysqldump` on a 10 GB database. It runs in Docker and needs about 25 GB of free disk space and 4 GB of free memory. Stop other programs first, because they change the times.
+The benchmark measures the time and the peak memory of copies made with and without Sanitizer. It compares `export db` with `mysqldump` on a 10 GB database, and `export files` with `cp -R` on 10,000 files. It runs in Docker and needs about 25 GB of free disk space and 4 GB of free memory. Stop other programs first, because they change the times.
 
 To run the benchmark:
 
@@ -79,27 +79,27 @@ To run the benchmark:
 
    For a quick trial, add `--size=0.5` to create about 0.5 GB.
 
-2. Make each dump 3 times and print the median results as a table:
+2. Make each dump and each copy of the files 3 times, and print the median results as 2 tables:
 
    ```bash
    docker compose --file tests/benchmark/compose.yml run --rm benchmark measure
    ```
 
-3. Remove the database:
+3. Remove the database and the files:
 
    ```bash
    docker compose --file tests/benchmark/compose.yml down --volumes
    ```
 
-The `Benchmark` workflow runs `fill` and `measure` on a GitHub-hosted runner in about 15 minutes. It runs on every pull request that changes the benchmark. To start it yourself, open **Actions > Benchmark** and click **Run workflow**. The table is in the summary of the run.
+The `Benchmark` workflow runs `fill` and `measure` on a GitHub-hosted runner in about 15 minutes. It runs on every pull request that changes the benchmark. To start it yourself, open **Actions > Benchmark** and click **Run workflow**. The tables are in the summary of the run.
 
 When the numbers change, update them in `README.md` and in `spec/spec-sanitizer.html`.
 
 ### Compare the performance of a change
 
-The `Compare performance` workflow shows whether a pull request makes `export db` or `check db` faster or slower. It runs when a pull request changes the code, the presets, the dependencies or the benchmarks.
+The `Compare performance` workflow shows whether a pull request makes `export db`, `check db` or `export files` faster or slower. It runs when a pull request changes the code, the presets, the dummy templates, the dependencies or the benchmarks.
 
-The workflow measures the base and the pull request in turns, on the same machine and the same databases. It measures both with the PHPBench benchmarks of the pull request. The table is in the summary of the run and in a comment on the pull request. A pull request from a fork gets only the summary.
+The workflow measures the base and the pull request in turns, on the same machine, databases and files. It measures both with the PHPBench benchmarks of the pull request. The results are in the summary of the run and in a comment on the pull request. A pull request from a fork gets only the summary.
 
 The job fails when a benchmark is more than 10% slower or uses more than 5% more memory. To read a row of the table:
 
@@ -107,6 +107,9 @@ The job fails when a benchmark is more than 10% slower or uses more than 5% more
 - **Peak memory** is almost the same in every run, so even a small change is real.
 - **`new`** means that the benchmark has no result on the base, for example because the base doesn't have the code that it measures.
 - **Small** shows the fixed cost of a run, **medium** an ordinary site and **large** the cost per row.
+- **1,000 files**, **5,000 files** and **10,000 files** are the sizes of the copied directories.
+
+A second table shows the times of `mysqldump` and `cp -R` on the same data, next to the times of the pull request. For example, `(1.5x)` means that Sanitizer took 1.5 times as long. These 2 programs replace nothing, and their times never fail the job.
 
 If you accept a regression, merge the pull request. The next one is compared with the new `main`.
 
@@ -130,13 +133,13 @@ To compare your change with `main` on your own machine:
    export SANITIZER_DB_HOST=127.0.0.1 SANITIZER_DB_PORT=33470 SANITIZER_DB_USER=root SANITIZER_DB_PASSWORD=root
    ```
 
-3. Create databases of 10 MB, 200 MB and 1 GB:
+3. Create databases of 10 MB, 200 MB and 1 GB, and directories of 1,000, 5,000 and 10,000 files:
 
    ```bash
    php tests/benchmark/benchmark.php prepare
    ```
 
-   For a quick trial, add `--scale=0.1` to make each one 10 times smaller.
+   For a quick trial, add `--scale=0.1` to make each one 10 times smaller. The files are in `.logs/benchmark-files`. To use another directory, set `SANITIZER_BENCHMARK_DIR` for this step and step 5.
 
 4. Check out `main` next to your clone and install its dependencies:
 
@@ -153,11 +156,14 @@ To compare your change with `main` on your own machine:
 
    To run only some benchmarks, add a part of their class or method name, such as `--filter=ReplacementBench`. The replacements need no database.
 
-6. Remove the checkout and the databases:
+   Without `mysqldump` on your machine, the second table has no rows for the databases.
+
+6. Remove the checkout, the databases and the files:
 
    ```bash
    git worktree remove ../sanitizer-base
    docker compose --file tests/benchmark/compose.yml down --volumes
+   rm -r .logs/benchmark-files
    ```
 
 To measure only your own code, run `composer benchmark` after step 3.
@@ -174,7 +180,7 @@ The checks come from these workflows:
 
 - `Test PHP`
 - `Audit`, which scans the code with CodeQL
-- `Compare performance`, which runs when a change can affect the speed of the database commands
+- `Compare performance`, which runs when a change can affect the speed of the commands
 
 To report a security issue, follow [`SECURITY.md`](SECURITY.md) instead of opening a pull request.
 
