@@ -169,9 +169,23 @@ final class DrushConnectionTest extends IntegrationTestCase {
     $this->assertSame(['name' => 'site'], (new DrushConnection())->find([self::$sut]));
   }
 
+  public function testFailureOfOlderDrushNextToDrupalLauncher(): void {
+    $this->drushCreateVersion15(self::$sut, ['driver' => 'mysql', 'database' => 'other_site']);
+    $this->drushCreateScript(self::$sut, 'fwrite(STDERR, "secret"); exit(1);');
+
+    try {
+      (new DrushConnection())->find([self::$sut]);
+      $this->fail('No exception was thrown.');
+    }
+    catch (ExportException $exception) {
+      $this->assertStringStartsWith('Drush failed with the exit code 1,', $exception->getMessage());
+      $this->assertFileDoesNotExist(self::$sut . '/dr.json');
+    }
+  }
+
   #[DataProvider('dataProviderFailureVersion15')]
   public function testFailureVersion15(string $code, string $expected_problem): void {
-    $this->drushCreateScript(self::$sut, 'exit(3);');
+    $this->drushCreateScript(self::$sut, 'fwrite(STDERR, "Instead of calling drush, call dr."); exit(3);');
     $this->drushCreateScript(self::$sut, $code, 'dr');
 
     $this->expectException(ExportException::class);

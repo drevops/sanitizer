@@ -28,6 +28,11 @@ class DrushConnection {
   protected const string DR = 'vendor/bin/dr';
 
   /**
+   * A part of the message that the "drush" of Drush 15 fails with.
+   */
+  protected const string DR_NOTICE = 'call dr';
+
+  /**
    * The arguments that make Drush 13 and 14 print all connections.
    *
    * Without "--all", Drush runs the "mysql" client with the password as an
@@ -112,9 +117,9 @@ class DrushConnection {
       return is_array($targets) ? $targets['default'] ?? NULL : NULL;
     }
 
-    // The launcher of Drush 15 always fails. Other versions of Drush can be
-    // next to Drupal's launcher too, which then has no such command.
-    if (File::exists($directory . '/' . static::DR)) {
+    // Drush 14 has commands for Drupal's launcher too. After another failure,
+    // that launcher could return the connection of another site.
+    if (str_contains($drush->getErrorOutput(), static::DR_NOTICE) && File::exists($directory . '/' . static::DR)) {
       $dr = $this->run($directory, static::DR, static::DR_ARGUMENTS);
 
       if ($dr->isSuccessful()) {

@@ -56,6 +56,7 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
   - I18 (retired)
   - I19 `drush` and `dr` are run only from `vendor/bin` in the directory of the configuration file or in the current directory, never from a parent directory, and without a shell. Enforced: `src/Database/DrushConnection.php` `find`, `read`, `run`.
   - I20 No message has any of Drush's output, because the password is in it. Enforced: `src/Database/DrushConnection.php` `createException`.
+  - I52 `dr` is run only after `drush` fails with the message of Drush 15, and its connection is refused when `DRUSH_OPTIONS_URI` or `DRUPAL_URI` selects a site of a multisite without `DRUPAL_DEV_SITE_PATH`, because `dr` then returns the default site. Enforced: `src/Database/DrushConnection.php` `read`, `checkSite`.
   - I29 `drush` is run with `--all`, because without it Drush runs the `mysql` client with the password as an argument, which every user of the machine can see. `dr sql:connect --format=json` starts no client. Enforced: `src/Database/DrushConnection.php` `read`.
   - I21 A connection from Drush is never mixed with values from the options or the variables, so the site's password does not go to another server. Enforced: `src/Database/DatabaseExporter.php` `connect`.
   - I22 The TLS options of a connection from Drush are passed on, so the export is not less protected than the site. Enforced: `src/Database/DrushConnection.php` `parse`, and `src/Database/Dump/Connection.php` `__construct`.

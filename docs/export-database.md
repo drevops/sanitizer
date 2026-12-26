@@ -86,7 +86,7 @@ For a Drupal site with Drush 13, 14 or 15, set no part of the connection:
 ./sanitizer.phar export db dump.sql
 ```
 
-Sanitizer then asks Drush for the connection that Drupal uses, by host or by socket, with its TLS options. It looks for `vendor/bin/drush` in the directory of `sanitizer.yml`, then in the current directory. Drush 15 runs its commands with Drupal's `vendor/bin/dr`, so Sanitizer runs that when `drush` fails.
+Sanitizer then asks Drush for the connection that Drupal uses, by host or by socket, with its TLS options. It looks for `vendor/bin/drush` in the directory of `sanitizer.yml`, then in the current directory. Drush 15 runs its commands with Drupal's `vendor/bin/dr`, so Sanitizer runs that when `drush` says to use it.
 
 If you set any part of the connection, Sanitizer doesn't ask Drush, so set all the parts that the server needs. This way, the password of the site never goes to another server.
 

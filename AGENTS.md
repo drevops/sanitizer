@@ -36,7 +36,8 @@ build the same plan in the same way, so they can't disagree. `check()` stops the
 - `DrushConnection` supports Drush 13, 14 and 15. It runs the project's
   `vendor/bin/drush sql:conf --all` as a separate process. Keep `--all`: without
   it, Drush runs the `mysql` client with the password as an argument. The `drush`
-  of Drush 15 always fails, so `vendor/bin/dr sql:connect` runs after a failure.
+  of Drush 15 always fails with a message to call `dr`, and only then
+  `vendor/bin/dr sql:connect` runs.
   `dr` ignores the address of a site and returns the default site, so
   `checkSite()` refuses an address on a multisite.
 - An error before the dump is a `ConfigException` (exit code 2), unless the
