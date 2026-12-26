@@ -435,7 +435,7 @@
 </ul>
 <h3 id="what-not">What it doesn't do</h3>
 <ul>
-  <li>Have rules of its own for databases yet. It passes the configuration to gdpr-dump and runs it. Its own export (section 6) will take the place of gdpr-dump.</li>
+  <li>Apply database rules itself yet. It passes the configuration to gdpr-dump and runs it. Its own export (section 6) will take the place of gdpr-dump, with the format in section 5.</li>
   <li>Change a database. To sanitize one that's already loaded, export it and load the result.</li>
   <li>Upload, compress, schedule, or name copies. The caller does that.</li>
   <li>Promise that data is anonymous. It replaces what the rules name, and nothing else. A column without a rule is exported as it is.</li>
@@ -463,12 +463,14 @@
   <li>Used as a library from its source, inside another PHP program, it took a profile's rules as an array, added its own <code>drupal8</code> rules, checked the result and went on to connect. <code>export db</code> makes complete dumps this way, and its tests load them into every supported MySQL and MariaDB version.</li>
 </ul>
 <h3 id="gdpr-dump-limits">What to know about it</h3>
+<p>The points about its rules hold until the app's own export applies the rules in section 5.</p>
 <ul>
   <li><strong>MySQL and MariaDB only.</strong> The supported versions are MySQL 8.0, 8.4 and 9.7, and MariaDB 10.6, 10.11, 11.4, 11.8 and 12.3. Every change is tested on each of them.</li>
   <li><strong>It's slower than <code>mysqldump</code></strong>, because it's written in PHP. On a 10 GB database, an export without rules took 55 seconds and 42 MB of memory. <code>mysqldump</code> took 48 seconds and 14 MB.</li>
   <li><strong>The app adds no kinds of replacement.</strong> It has the ones gdpr-dump has.</li>
   <li><strong>When a table matches 2 entries</strong>, such as <code>user__*</code> and <code>user__field_phone</code>, only the first one's replacements are used. The preset's entries come before the profile's.</li>
   <li><strong><code>disabled: true</code> switches off 1 replacement</strong>, so a profile can use it to remove one of the preset's. In gdpr-dump 5.0.7 it also switches off the replacements after it in that table. Our fork fixes that.</li>
+  <li><strong>A rule for a binary column needs <code>hex_blob: false</code></strong>, except <code>setNull</code>. gdpr-dump gives a converter the hexadecimal text, where it can't find the real value to replace, so the app refuses such a rule.</li>
 </ul>
 <h3 id="own-export">What replaces it</h3>
 <p>The app has its own streaming export, which makes a faithful copy without rules. It keeps gdpr-dump's approach and none of its code. <code>export db</code> and <code>check db</code> use gdpr-dump until the rules work in the new code. Section 6 describes its parts.</p>
@@ -496,7 +498,9 @@ sanitizer <strong>check files</strong> &lt;source&gt;                   show whi
   <tbody>
     <tr><td><code>--config</code></td><td><code>SANITIZER_CONFIG</code></td><td>All</td><td>The configuration file. Default: <code>sanitizer.yml</code> in the current directory</td></tr>
     <tr><td><code>--profile</code></td><td><code>SANITIZER_PROFILE</code></td><td>All</td><td>Which profile's rules to use. Default: <code>profile</code> in the <code>sanitizer</code> section</td></tr>
-    <tr><td><code>--host</code>, <code>--port</code>, <code>--user</code>, <code>--database</code></td><td><code>SANITIZER_DB_HOST</code>, <code>_PORT</code>, <code>_USER</code>, <code>_DATABASE</code></td><td><code>db</code></td><td>The connection. Default: <code>database</code> in the profile's <code>gdpr_dump</code>, or else asked from Drupal (section 6)</td></tr>
+    <tr><td><code>--host</code>, <code>--port</code>, <code>--user</code>, <code>--database</code></td><td><code>SANITIZER_DB_HOST</code>, <code>_PORT</code>, <code>_USER</code>, <code>_DATABASE</code></td><td><code>db</code></td><td>The connection. Default: asked from Drupal (section 6)</td></tr>
+    <tr><td><code>--socket</code></td><td><code>SANITIZER_DB_SOCKET</code></td><td><code>db</code></td><td>The path of a Unix socket, in place of a host and a port</td></tr>
+    <tr><td><code>--ssl-ca</code></td><td><code>SANITIZER_DB_SSL_CA</code></td><td><code>db</code></td><td>The path of a CA certificate. The connection then has to use TLS, and the server's certificate is checked</td></tr>
     <tr><td>None</td><td><code>SANITIZER_DB_PASSWORD</code></td><td><code>db</code></td><td>A variable only, so it isn't in a command's arguments</td></tr>
     <tr><td><code>--structure-tables</code></td><td><code>SANITIZER_DB_STRUCTURE_TABLES</code></td><td><code>db</code></td><td>More tables to write without their data, comma separated, <code>*</code> allowed</td></tr>
     <tr><td><code>--exclude-tables</code></td><td><code>SANITIZER_DB_EXCLUDE_TABLES</code></td><td><code>db</code></td><td>More tables to leave out completely</td></tr>
@@ -507,10 +511,12 @@ sanitizer <strong>check files</strong> &lt;source&gt;                   show whi
 <p><code>check db</code> runs the same checks as <code>export db</code> and stops before the dump, so the 2 always agree. It exits with <code>0</code> for good rules, <code>2</code> for bad ones and <code>1</code> when it can't connect. It lists the rules for tables that don't exist, and reads no rows.</p>
 <p><code>check files</code> shows what happens to each file and which line of <code>files.map</code> decided it. At the end it lists the lines and the <code>--exclude</code> paths that match no file, so a typo shows up.</p>
 <p>An empty variable counts as not set. An empty option isn't skipped, so <code>--profile=</code> is an error and never falls back to another profile.</p>
-<p>The table options are passed on as gdpr-dump's own <code>truncate</code> and <code>tables_blacklist</code>.</p>
+<p>The table options win over the profile, and can only leave more out. When a table matches both, it's left out.</p>
+<p><code>--socket</code> and <code>--ssl-ca</code> come with the format in section 5, which has no connection in it.</p>
 
 <h2 id="s-configuration">5. Configuration</h2>
 <p class="lead">1 file, <code>sanitizer.yml</code>, in the project's repository and reviewed like code. It covers every database and files directory the project has: each <strong>profile</strong> is a set of rules, and each run uses 1 of them.</p>
+<p class="note"><strong>The code doesn't read the <code>db</code> format below yet.</strong> It comes with the rules in the app's own export. Until then, <code>db</code> has a <code>gdpr_dump</code> section with an ordinary gdpr-dump configuration, as the <a href="https://github.com/drevops/sanitizer#readme">README</a> describes. After the switch, <code>gdpr_dump</code> is an error that says what to write in its place.</p>
 <pre>sanitizer:                                      <span class="c"># the app itself</span>
   profile: site                                 <span class="c"># used when a run doesn't name one</span>
 
@@ -518,17 +524,13 @@ profiles:
   site:                                         <span class="c"># any name</span>
     preset: drupal                              <span class="c"># section 8</span>
     db:
-      gdpr_dump:                                <span class="c"># exactly what a gdpr-dump file has in it</span>
-        tables:
-          customer:
-            converters:
-              email:
-                converter: randomizeEmail
-              full_name:
-                converter: faker
-                parameters: {formatter: name}
-          legacy_import_*:
-            truncate: true
+      tables:
+        customer:
+          columns:
+            email: randomizeEmail               <span class="c"># a rule that needs only a name</span>
+            full_name: {replace: faker, formatter: name}
+        legacy_import_*: structure              <span class="c"># no rows</span>
+        old_backup_*: exclude                   <span class="c"># left out</span>
     files:
       dummy:
         text: 'This is a dummy file.'           <span class="c"># the text in every dummy</span>
@@ -543,58 +545,194 @@ profiles:
 
   migration:                                    <span class="c"># another database, with its own rules</span>
     db:
-      gdpr_dump:
-        tables:
-          members:
-            converters:
-              email:
-                converter: randomizeEmail</pre>
+      tables:
+        members:
+          columns:
+            email: randomizeEmail</pre>
 <p>A run names the profile it needs:</p>
 <pre>sanitizer export db                             <span class="c"># the site profile</span>
 sanitizer export db --profile=migration --database=old_site</pre>
+<p>The second run connects to another database, so <code>SANITIZER_DB_USER</code>, <code>SANITIZER_DB_PASSWORD</code> and the host have to be set too. Drush is only asked when nothing is set.</p>
+<p>Nothing is shared between profiles. Here, <code>migration</code> has no preset and doesn't know the rule for <code>customer</code>.</p>
 <table>
   <thead>
-    <tr><th>Section</th><th>What's in it</th></tr>
+    <tr><th>Key</th><th>What's in it</th></tr>
   </thead>
   <tbody>
-    <tr><td><code>sanitizer</code></td><td>Settings for the whole app. <code>profile</code> is the one to use when a run doesn't name one</td></tr>
-    <tr><td><code>profiles.&lt;name&gt;</code></td><td>1 set of rules, with a <code>db</code> section, a <code>files</code> section or both. Nothing is shared between profiles</td></tr>
+    <tr><td><code>sanitizer.profile</code></td><td>The profile to use when a run doesn't name one</td></tr>
+    <tr><td><code>profiles.&lt;name&gt;</code></td><td>1 set of rules, with a <code>db</code> section, a <code>files</code> section or both</td></tr>
     <tr><td><code>preset</code></td><td>The set of rules that the profile starts from. Without it, only the profile's own rules count</td></tr>
-    <tr><td><code>db.gdpr_dump</code></td><td>gdpr-dump's own configuration, word for word, so there's nothing new to learn: <a href="https://github.com/Smile-SA/gdpr-dump/wiki/Configuration-File">its documentation</a> applies, and an existing file can be pasted in</td></tr>
+    <tr><td><code>db.tables</code></td><td>The rules for the database, by table. A profile without database rules of its own has <code>db: {}</code></td></tr>
     <tr><td><code>files.map</code></td><td>What happens to each file, by path, with wildcards and regular expressions: <code>keep</code>, <code>dummy</code>, <code>exclude</code>, or a replacement file from the repository. <a href="#s-files-map">How <code>files.map</code> works</a> has the details</td></tr>
     <tr><td><code>files.dummy</code></td><td>Settings for the generated dummies. <code>text</code> is the text that they show. Without it, they say that the file is a dummy</td></tr>
   </tbody>
 </table>
 <ul>
-  <li><strong>The profile's rules win over the preset's</strong>, column by column. gdpr-dump merges them itself, as it does with <code>extends</code>.</li>
-  <li><strong><code>gdpr_dump</code> is passed on as it is.</strong> gdpr-dump checks it, and its error messages are shown unchanged, except that a database URL and a value from the database are hidden.</li>
-  <li><strong>The app adds 2 things to it</strong>: the connection, and where the dump goes, which comes from the command line.</li>
-  <li><strong>The app checks its own keys</strong>, in every profile and not only in the one a run uses. An unknown key or preset is an error. <code>db</code> has to have <code>gdpr_dump</code> in it, and <code>files</code> has to have <code>map</code>. Without any rules, they are written as <code>{}</code>. <code>files.dummy</code> is optional.</li>
-  <li><strong>The <code>dump</code> settings have starting values</strong>, such as <code>utf8mb4</code> and no <code>DEFINER</code> (section 6). A value in <code>gdpr_dump</code> wins over them.</li>
-  <li><strong>A path in <code>gdpr_dump.extends</code></strong> starts from the folder of <code>sanitizer.yml</code>.</li>
-  <li><strong>gdpr-dump stops at a rule for a column that doesn't exist</strong>, and ignores a table that doesn't, so 1 profile works for sites with different modules.</li>
-  <li><strong>It holds no secrets.</strong> A <code>condition</code> in <code>gdpr_dump</code> is PHP that gets run, so changes to it need the same care as code.</li>
+  <li><strong>The app checks every key</strong>, in every profile and not only in the one a run uses. An unknown key, preset or replacement is an error, and so is a key with nothing after it. <code>files</code> has to have <code>map</code>, which is written as <code>{}</code> without any lines. <code>files.dummy</code> is optional.</li>
+  <li><strong>It holds no secrets.</strong> The connection comes from the options, the variables or Drush (section 6), never from this file.</li>
+  <li><strong>Nothing in it runs as PHP.</strong> <code>where</code> is SQL that runs on the source database, in a read-only transaction. A change to any rule still needs a careful review, because it can expose real data.</li>
 </ul>
 
-<h3 id="s-replacements">Replacements worth knowing</h3>
-<p>gdpr-dump <a href="https://github.com/Smile-SA/gdpr-dump/wiki/Data-Converters">documents all of them</a>. These cover most rules:</p>
+<h3 id="s-tables">Tables</h3>
+<p>A key under <code>tables</code> is the name of a table, or a pattern where <code>*</code> stands for any characters. No other character is special, and upper and lower case differ. YAML needs quotes around a pattern that starts with <code>*</code>. The value is 1 word or a map:</p>
+<pre>tables:
+  '*_log': structure                            <span class="c"># 1 word: only the mode</span>
+  payment:                                      <span class="c"># a map: any of these 3 keys</span>
+    mode: keep
+    where: "status &lt;&gt; 'failed'"
+    columns:
+      card_holder: {replace: setValue, value: Test Customer}</pre>
 <table>
   <thead>
-    <tr><th>To get</th><th>Use</th></tr>
+    <tr><th>Key</th><th>What it does</th><th>Example</th></tr>
   </thead>
   <tbody>
-    <tr><td>The same value in every row</td><td><code>setValue</code>, <code>setNull</code></td></tr>
-    <tr><td>Random characters</td><td><code>randomizeText</code>, <code>randomizeNumber</code>, <code>randomizeEmail</code></td></tr>
-    <tr><td>A made-up value that looks real</td><td><code>faker</code>, with a formatter such as <code>name</code> or <code>phoneNumber</code></td></tr>
-    <tr><td>A value with the row's ID in it, such as <code>user_12</code></td><td><code>chain</code> of <code>fromContext</code> and <code>prependText</code></td></tr>
-    <tr><td>Single values inside JSON or serialized PHP</td><td><code>jsonData</code>, <code>serializedData</code></td></tr>
+    <tr><td><code>mode: keep</code></td><td>Writes the table with its rows. This is the default, so it's only needed to undo another entry</td><td><code>watchdog: keep</code></td></tr>
+    <tr><td><code>mode: structure</code></td><td>Writes the table without its rows</td><td><code>cache_*: structure</code></td></tr>
+    <tr><td><code>mode: exclude</code></td><td>Leaves the table or view out completely, with its triggers. A view that uses the table then fails to load, so leave that out too</td><td><code>old_backup_*: exclude</code></td></tr>
+    <tr><td><code>where</code></td><td>Writes only the rows that match an SQL condition</td><td><code>where: created &gt; NOW() - INTERVAL 90 DAY</code></td></tr>
+    <tr><td><code>columns</code></td><td>The rules for the columns, by name. A column without a rule is exported as it is</td><td><code>columns: {email: randomizeEmail}</code></td></tr>
   </tbody>
 </table>
 <ul>
-  <li><strong>The <code>anonymize</code> kinds keep part of the real value</strong>: "John Doe" becomes "J*** D**". The preset doesn't use them.</li>
-  <li><strong><code>unique</code> and <code>cache_key</code> use memory for every value</strong>: <code>unique</code> took 660 MB for 5 million emails. For large tables, a value with the row's ID in it is unique without that.</li>
-  <li><strong><code>NULL</code> stays <code>NULL</code>.</strong> An empty text isn't <code>NULL</code>, so it can be replaced.</li>
+  <li><strong>1 word is short for <code>mode</code>.</strong> It says nothing about columns: with <code>users_field_data: keep</code>, the preset's column rules still apply.</li>
+  <li><strong>A map without <code>mode</code> doesn't change the mode.</strong> To get the rows of a table that the preset leaves empty, with 1 column replaced, write both: <code>watchdog: {mode: keep, columns: {hostname: setNull}}</code>.</li>
+  <li><strong>To export only some tables</strong>, leave out the rest: <code>'*': exclude</code>, with <code>mode: keep</code> for each table by its exact name.</li>
+  <li><strong>The rows of a table depend only on its own entry.</strong> Rows in other tables that point to a missing row with a foreign key stay. The dump still loads, because it switches the checks off. <code>check db</code> lists these foreign keys. To leave such rows out too, give their table its own <code>where</code>, which can have a subquery.</li>
 </ul>
+
+<h3 id="s-overlaps">When a table matches 2 entries</h3>
+<p>All matching entries count, and their columns add up. The order of the lines never matters. When 2 entries set the same column, <code>mode</code> or <code>where</code>:</p>
+<ol>
+  <li>The profile wins over its preset.</li>
+  <li>Inside the profile, or inside the preset, an exact name wins over a pattern.</li>
+  <li>2 patterns that disagree are an error, which names the table and both patterns. An entry with the exact name of the table settles it.</li>
+</ol>
+<p>This isn't how <code>files.map</code> works, where the last line that matches wins. A file gets 1 action, but the rules of a table can come from several entries.</p>
+<pre>tables:
+  user__*:
+    columns:
+      langcode: {replace: setValue, value: en}
+  user__field_phone:                            <span class="c"># gets both rules</span>
+    columns:
+      field_phone_value: randomizeNumber</pre>
+<p><code>--structure-tables</code> and <code>--exclude-tables</code> win over every entry. They can only leave more out: a table that's already left out stays that way.</p>
+
+<h3 id="s-override">Changing 1 rule of the preset</h3>
+<p>A rule for a column takes the place of the preset's whole rule for it, conditions included. The 2 are never mixed. <code>keep</code> switches a rule off:</p>
+<pre>profiles:
+  site:
+    preset: drupal
+    db:
+      tables:
+        users_field_data:
+          columns:
+            mail: randomizeEmail                <span class="c"># another rule</span>
+            init: keep                          <span class="c"># no rule: the real value</span>
+        watchdog: keep                          <span class="c"># with its rows</span></pre>
+<p>The preset's other rules, such as the one for <code>pass</code>, stay. No single key removes them all.</p>
+
+<h3 id="s-replacements">Rules for columns</h3>
+<p>A rule is the name of a replacement. When it needs more, it's a map with the name in <code>replace</code> and the rest beside it. These are all the replacements:</p>
+<table>
+  <thead>
+    <tr><th>Replacement</th><th>What it writes</th><th>Example</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>keep</code></td><td>The real value</td><td><code>init: keep</code></td></tr>
+    <tr><td><code>setNull</code></td><td><code>NULL</code>. An error for a column that can't be <code>NULL</code></td><td><code>notes: setNull</code></td></tr>
+    <tr><td><code>setValue</code></td><td>The same text or number in every row, from <code>value</code></td><td><code>card_holder: {replace: setValue, value: Test Customer}</code></td></tr>
+    <tr><td><code>template</code></td><td><code>text</code>, with each <code>{column}</code> in it replaced by the value of that column in the same row. <code>{{</code> and <code>}}</code> write a brace</td><td><code>mail: {replace: template, text: 'user+{uid}@localhost.localdomain'}</code></td></tr>
+    <tr><td><code>randomizeText</code></td><td>Random letters and digits, as many as the value has characters, but at least 3 if the column has room</td><td><code>pass: randomizeText</code></td></tr>
+    <tr><td><code>randomizeNumber</code></td><td>A random digit for each digit. The rest stays, so <code>+61 491 570 006</code> keeps its spaces. In a number column, the result stays in the range of the column</td><td><code>phone: randomizeNumber</code></td></tr>
+    <tr><td><code>randomizeEmail</code></td><td>A random name, like <code>randomizeText</code>, at <code>example.com</code>, <code>example.net</code> or <code>example.org</code></td><td><code>email: randomizeEmail</code></td></tr>
+    <tr><td><code>faker</code></td><td>A made-up value that looks real, from a <code>formatter</code> of <a href="https://fakerphp.org/formatters/">Faker</a>. <code>arguments</code> is an optional list for the formatter</td><td><code>born: {replace: faker, formatter: date, arguments: ['Y-m-d', '2005-12-31']}</code></td></tr>
+    <tr><td><code>jsonData</code></td><td>The same JSON, with the <code>values</code> in it replaced</td><td><code>data: {replace: jsonData, values: {customer.email: randomizeEmail}}</code></td></tr>
+    <tr><td><code>serializedData</code></td><td>The same serialized PHP, with the <code>values</code> in it replaced</td><td><code>data: {replace: serializedData, values: {contact.phone: randomizeNumber}}</code></td></tr>
+  </tbody>
+</table>
+<ul>
+  <li><strong><code>NULL</code> stays <code>NULL</code></strong> with every replacement. An empty text stays empty with the random ones, <code>jsonData</code> and <code>serializedData</code>. The others replace it.</li>
+  <li><strong><code>template</code> refuses a column that has a rule of its own</strong>, unless that rule is <code>keep</code>. The template would write its real value into the dump. It refuses binary columns too.</li>
+  <li><strong>For a column with a unique index, use <code>template</code></strong> with the row's ID. Random and made-up values can repeat, and the dump then fails to load.</li>
+  <li><strong>Rules work on <code>BINARY</code> and <code>BLOB</code> columns.</strong> The replacement gets the real bytes. Spatial and vector columns take only <code>setNull</code> and <code>keep</code>.</li>
+  <li><strong>The random ones and the 2 for structured data need a text or binary column</strong>, except <code>randomizeNumber</code>, which works on numbers too. <code>jsonData</code> works on <code>JSON</code> columns.</li>
+  <li><strong>A replacement has to fit its column.</strong> A <code>value</code> that is too long or out of range is an error before the dump. A <code>template</code> or <code>faker</code> result that is ends the run with an error, which names the column and not the value.</li>
+  <li><strong>A generated column can't have a rule</strong>, because the server fills it from other columns. Put the rule on those.</li>
+  <li><strong><code>faker</code> refuses the formatters <code>file</code> and <code>image</code></strong>, which copy and download files, and the ones that don't return a text or a number, such as <code>dateTime</code>.</li>
+</ul>
+
+<h4 id="s-when">Rules for only some rows</h4>
+<p>A column can have a list of rules. Each row gets the first one that fits. <code>when</code> names columns and the values they need to have:</p>
+<pre>columns:
+  mail:
+    - {replace: keep, when: {uid: 0}}
+    - {replace: template, text: 'user+{uid}@localhost.localdomain'}
+  name:
+    - {replace: keep, when: {status: [staff, bot], blocked: 0}}
+    - {replace: faker, formatter: name}</pre>
+<ul>
+  <li><strong>The last rule has no <code>when</code>, and every other one has it.</strong> A rule outside a list can't have it. So each row has a rule, and a real value stays only where the file says <code>keep</code>.</li>
+  <li><strong>A list of values means any of them</strong>, and several columns mean all of them. In the example, staff and bots that aren't blocked keep their names.</li>
+  <li><strong>It compares and nothing else.</strong> There are no other operators, and nothing in it runs as code. Numbers are compared as numbers and text exactly, upper and lower case included. <code>null</code> fits only <code>NULL</code>.</li>
+  <li><strong>It compares the real values</strong>, before any replacement. It can't use a binary column.</li>
+</ul>
+
+<h4 id="s-structured">Values inside JSON and serialized PHP</h4>
+<p><code>values</code> has a rule for each path. A path is the keys on the way to the value, with dots between them. This one replaces the addresses that Drupal notifies about updates:</p>
+<pre>config:
+  columns:
+    data:
+      - replace: serializedData
+        when: {name: update.settings}
+        values:
+          notification.emails: {replace: setValue, value: admin@example.com}
+      - keep</pre>
+<ul>
+  <li><strong>A path to a list or a map replaces every value in it</strong>, at any depth. The keys stay. A key with a dot in its name can't be reached, so use the path above it.</li>
+  <li><strong>The longest path wins</strong>, in any order of the lines. With rules for <code>contact</code> and <code>contact.email</code>, the second one replaces the email, and the first one replaces everything else under <code>contact</code>.</li>
+  <li><strong>A rule in <code>values</code> can be any replacement</strong> except another <code>jsonData</code> or <code>serializedData</code>. It can't be a list, because <code>when</code> belongs to the column. <code>{column}</code> in a template is still a column of the row.</li>
+  <li><strong>A path that a value doesn't have is skipped.</strong> After an export, the report lists the paths that no row had, because one could be a typo.</li>
+  <li><strong>A value that can't be read is emptied</strong>, to <code>{}</code> or <code>a:0:{}</code>. That covers damaged data, a single value in place of a list or a map, and a path that leads into a PHP object. The report counts these for each column. PHP objects are never created.</li>
+</ul>
+
+<h3 id="s-rule-checks">What's checked before a dump</h3>
+<p><code>check db</code> and <code>export db</code> check all of this before they read a row, and exit with <code>2</code> when something is wrong:</p>
+<ul>
+  <li><strong>A column has to exist</strong>: in the table that an entry names, or in at least 1 of the tables that its pattern matches. The columns in <code>when</code> and in a template have to exist in every table where the rule is used.</li>
+  <li><strong>A table doesn't have to exist</strong>, so 1 profile works for sites with different modules. <code>check db</code> lists the entries that match no table.</li>
+  <li><strong>Each replacement has to fit its column</strong> and have the parameters it needs, and no others.</li>
+  <li><strong><code>where</code> has to be valid SQL.</strong> The server parses it, and <code>check db</code> doesn't run it.</li>
+</ul>
+
+<h3 id="s-left-out">What's left out of gdpr-dump</h3>
+<table>
+  <thead>
+    <tr><th>gdpr-dump</th><th>In its place</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>converters</code>, <code>converter</code>, <code>parameters</code></td><td><code>columns</code>, <code>replace</code>, and the parameters beside it</td></tr>
+    <tr><td><code>truncate</code>, <code>tables_blacklist</code></td><td><code>structure</code>, <code>exclude</code></td></tr>
+    <tr><td><code>tables_whitelist</code></td><td><code>'*': exclude</code>, and <code>mode: keep</code> for each table</td></tr>
+    <tr><td><code>disabled</code></td><td><code>keep</code></td></tr>
+    <tr><td><code>condition</code>, <code>skip_conversion_if</code>, <code>conditional</code></td><td>A list of rules with <code>when</code>. The originals run PHP from the configuration</td></tr>
+    <tr><td><code>chain</code>, <code>fromContext</code>, <code>prependText</code>, <code>appendText</code></td><td><code>template</code></td></tr>
+    <tr><td><code>unique</code>, <code>cache_key</code></td><td><code>template</code> with the row's ID, which is unique, and the same wherever a table has that ID. The originals keep every value in memory: 660 MB for 5 million emails</td></tr>
+    <tr><td><code>anonymizeText</code>, <code>anonymizeEmail</code>, <code>anonymizeNumber</code>, <code>anonymizeDate</code>, <code>anonymizeDateTime</code></td><td>A random or made-up value. The originals keep a part of the real one: "John Doe" becomes "J*** D**"</td></tr>
+    <tr><td><code>randomText</code>, <code>randomEmail</code>, <code>randomDate</code>, <code>randomDateTime</code>, <code>numberBetween</code></td><td>The <code>randomize</code> kinds, or <code>faker</code> with <code>date</code> or <code>numberBetween</code></td></tr>
+    <tr><td><code>hash</code></td><td>Nothing. The hash of an email or a phone number can be guessed</td></tr>
+    <tr><td><code>replace</code>, <code>regexReplace</code>, <code>toLower</code>, <code>toUpper</code></td><td>Nothing. They keep a part of the real value, or all of it</td></tr>
+    <tr><td>Parameters of the random kinds, such as <code>min_length</code> and <code>domains</code></td><td>Nothing. The behavior is fixed</td></tr>
+    <tr><td><code>database</code>, and <code>%env()%</code> in values</td><td>The options and variables of section 4, or Drush</td></tr>
+    <tr><td><code>dump</code></td><td>Fixed settings (section 6). To compress a dump, send it to <code>gzip</code></td></tr>
+    <tr><td><code>limit</code>, <code>order_by</code></td><td><code>where</code>, for fewer rows</td></tr>
+    <tr><td><code>filter_propagation</code></td><td>A <code>where</code> of its own for each table</td></tr>
+    <tr><td><code>variables</code></td><td>A subquery in <code>where</code></td></tr>
+    <tr><td><code>extends</code></td><td><code>preset</code>. Nothing else is shared</td></tr>
+    <tr><td><code>version</code>, <code>requires_version</code>, <code>if_version</code></td><td>Nothing. An entry for a table that doesn't exist is ignored</td></tr>
+    <tr><td><code>faker.locale</code></td><td>Nothing. Made-up values are in US English</td></tr>
+  </tbody>
+</table>
 
 <h3 id="s-files-map">How <code>files.map</code> works</h3>
 <p>Each line has a path pattern and an action. A file that no line matches gets a generated dummy, so a forgotten line hides a file and never leaks it.</p>
@@ -654,7 +792,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
 </table>
 <ul>
   <li><strong>A text is plain text.</strong> It's escaped for each type, so <code>&lt;b&gt;</code> in an HTML dummy shows as those 3 characters. A type that can't show a text, such as audio, ignores it. An empty text is an error.</li>
-  <li><strong>A path in <code>file</code> starts from the folder of <code>sanitizer.yml</code></strong>, as in <code>gdpr_dump.extends</code>. An absolute path works too.</li>
+  <li><strong>A path in <code>file</code> starts from the folder of <code>sanitizer.yml</code></strong>. An absolute path works too.</li>
   <li><strong>A replacement file is used only for its own type.</strong> With <code>'forms/**': {file: dummies/form.pdf}</code>, <code>forms/leave.pdf</code> gets the project's file and <code>forms/leave.docx</code> gets a generated dummy. Case doesn't count, and <code>jpeg</code> is the same as <code>jpg</code>.</li>
   <li><strong>A line that can never use its file is an error</strong>, such as <code>'forms/*.docx': {file: dummies/form.pdf}</code>.</li>
 </ul>
@@ -681,14 +819,14 @@ sanitizer export db --profile=migration --database=old_site</pre>
 <h2 id="s-database">6. Exporting a database</h2>
 <ol>
   <li>Read and check the configuration, and take the rules of the run's profile.</li>
-  <li>Find the connection: the options and variables, then <code>database</code> in <code>gdpr_dump</code>, or else Drupal's own, from <code>drush sql:conf</code>. That's right on Acquia, Lagoon and locally, where the credentials come from different places. Drush is asked only when no part of the connection is set, so the site's password never goes to another server.</li>
-  <li>Give gdpr-dump the preset, the profile's <code>gdpr_dump</code> and the connection. They're passed in PHP, inside the same program, so the credentials are never on a command line or in a file.</li>
-  <li>gdpr-dump checks them, reads the database and writes the dump to the file or to standard output. Its last line, <code>-- Dump completed</code>, shows that it's complete.</li>
+  <li>Find the connection: the options and variables, or else Drupal's own, from <code>drush sql:conf</code>. That's right on Acquia, Lagoon and locally, where the credentials come from different places. Drush is asked only when no part of the connection is set, so the site's password never goes to another server.</li>
+  <li>Read the structure of the database. Build the plan from it, the preset, the profile and the table options, and check it (section 5). <code>check db</code> stops here.</li>
+  <li>Read the rows, apply the rules and write the dump to the file or to standard output. Its last line, <code>-- Dump completed</code>, shows that it's complete.</li>
 </ol>
+<p>Until the app's own export applies the rules, gdpr-dump does the last 2 steps, in the same process, with the profile's <code>gdpr_dump</code>. A connection in its <code>database</code> section then comes before Drupal's.</p>
 <ul>
   <li><strong>All tables are from the same moment</strong>, and the site keeps working: 1 transaction with a consistent snapshot covers the whole export. That holds for InnoDB tables only.</li>
-  <li><strong>The dump loads anywhere.</strong> It has no <code>DEFINER</code>, uses <code>utf8mb4</code>, and has binary data as hexadecimal.</li>
-  <li><strong>A rule for a binary column needs <code>hex_blob: false</code></strong>, except <code>setNull</code>. gdpr-dump gives a converter the hexadecimal text, where it can't find the real value to replace, so the app refuses such a rule.</li>
+  <li><strong>The dump loads anywhere.</strong> It has no <code>DEFINER</code>, uses <code>utf8mb4</code>, and has binary data as hexadecimal. These settings are fixed.</li>
   <li><strong>Triggers need the <code>TRIGGER</code> privilege.</strong> Without it, the server hides them and the dump leaves them out.</li>
   <li><strong>Procedures and events aren't exported</strong>, and neither are MariaDB sequences and system-versioned tables.</li>
   <li><strong>A file is written under a temporary name</strong> with access for its owner only, and renamed when it's complete. A failed or interrupted run removes it and leaves an existing file unchanged. On standard output, a missing last line and the exit code show a failure.</li>
@@ -743,7 +881,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
 </ul>
 
 <h2 id="s-drupal">8. The Drupal preset</h2>
-<p class="lead">Rules for a Drupal site that ship with the app. The ones for the database are an ordinary gdpr-dump configuration. They cover what <code>drush sql:sanitize</code> does, except fields added to users: gdpr-dump can't look up their types, so the project writes those rules. gdpr-dump has <code>drupal8</code> rules too, but they leave out comments.</p>
+<p class="lead">Rules for a Drupal site that ship with the app. The ones for the database cover what <code>drush sql:sanitize</code> does, except fields added to users: the app doesn't look up their types, so the project writes those rules.</p>
 <table>
   <thead>
     <tr><th>Data</th><th>Drush 13</th><th>Preset</th></tr>
@@ -759,10 +897,48 @@ sanitizer export db --profile=migration --database=old_site</pre>
     <tr><td><code>search_dataset</code>, <code>search_index</code>, <code>search_total</code></td><td>Kept</td><td>No data. Drupal fills the index again on cron</td></tr>
   </tbody>
 </table>
+<p>These are all its database rules in the format of section 5:</p>
+<pre>tables:
+  users_field_data:
+    columns:
+      mail:
+        - {replace: keep, when: {uid: 0}}
+        - {replace: template, text: 'user+{uid}@localhost.localdomain'}
+      init:
+        - {replace: keep, when: {uid: 0}}
+        - {replace: template, text: 'user+{uid}@localhost.localdomain'}
+      pass: randomizeText
+
+  comment_field_data:
+    columns:
+      name:
+        - {replace: setValue, value: Anonymous, when: {uid: 0}}
+        - {replace: template, text: 'User{uid}'}
+      mail:
+        - {replace: setValue, value: '', when: {uid: 0}}
+        - {replace: template, text: 'user+{uid}@localhost.localdomain'}
+      homepage: {replace: setValue, value: 'http://example.com'}
+
+  <span class="c"># Drupal copies the name of the last commenter here. It is NULL when that is a
+  # registered user.</span>
+  comment_entity_statistics:
+    columns:
+      last_comment_name: {replace: setValue, value: Anonymous}
+
+  sessions: structure
+  cache_*: structure
+  flood: structure
+  watchdog: structure
+
+  <span class="c"># The search index has the names of commenters. Drupal fills it again on cron.
+  # A pattern would also match the tables of the Search API module.</span>
+  search_dataset: structure
+  search_index: structure
+  search_total: structure</pre>
 <ul>
   <li><strong>Secrets in configuration aren't found.</strong> API keys in Drupal's <code>config</code> table stay, unless the project adds a rule. So does the address of the first user, which Drupal copies there for notifications about updates.</li>
   <li><strong>Everything else needs a rule from the project</strong>: user names, webform submissions, page text, the IP addresses of comment authors, and every field with personal data, on users too.</li>
-  <li><strong>An empty key that would remove a rule of the preset is refused</strong>, such as <code>tables:</code> with nothing under it. gdpr-dump's merge removes everything under such a key.</li>
+  <li><strong>A profile switches off 1 rule at a time</strong>, with <code>keep</code> (section 5). An empty key, such as <code>tables:</code> with nothing under it, is refused and removes nothing.</li>
   <li><strong>A database without <code>users_field_data</code> is refused.</strong> The preset has the table names without a prefix, so a site with a table prefix needs its own rules.</li>
   <li><strong>A change to the preset that protects less is a breaking change</strong> of the app.</li>
 </ul>
@@ -780,15 +956,15 @@ sanitizer export db --profile=migration --database=old_site</pre>
 </ul>
 
 <h2 id="s-output">9. Messages and exit codes</h2>
-<p>Messages go to standard error, so they never mix with the dump. At the end it lists the tables without data, the tables and columns with rules, and how many files were kept, replaced and left out. It shows names and numbers, never values. A failed run shows only its error, and <code>--quiet</code> hides everything except errors.</p>
+<p>Messages go to standard error, so they never mix with the dump. At the end it lists the tables without data, the tables and columns with rules, and how many files were kept, replaced and left out. It also counts the JSON and serialized values that it emptied, and lists the paths in them that no row had (section 5). It shows names and numbers, never values. A failed run shows only its error, and <code>--quiet</code> hides everything except errors.</p>
 <table>
   <thead>
     <tr><th>Exit code</th><th>Meaning</th></tr>
   </thead>
   <tbody>
     <tr><td><code>0</code></td><td>Complete</td></tr>
-    <tr><td><code>1</code></td><td>Failed: Drush, the connection, the disk, or gdpr-dump</td></tr>
-    <tr><td><code>2</code></td><td>An option is wrong, or gdpr-dump refused the configuration. Nothing was written</td></tr>
+    <tr><td><code>1</code></td><td>Failed: Drush, the connection, the disk, or the export</td></tr>
+    <tr><td><code>2</code></td><td>An option or the configuration is wrong. Nothing was written</td></tr>
     <tr><td>Over <code>128</code></td><td>Stopped by a signal, such as <code>130</code> for Ctrl-C</td></tr>
   </tbody>
 </table>
@@ -809,14 +985,14 @@ sanitizer export db --profile=migration --database=old_site</pre>
   <tbody>
     <tr><td><strong>Nothing leaks</strong></td><td>A Drupal site is filled with marked values in every column with a rule, inside JSON and serialized data, and in files. None of the marks is in the dump, the files or the messages, and the same holds after a run that fails halfway</td></tr>
     <tr><td><strong>Profiles stay apart</strong></td><td>2 databases are sanitized from 1 file with 2 profiles, and each gets only its own profile's rules</td></tr>
-    <tr><td><strong>It passes everything on</strong></td><td>A profile gives the same dump as gdpr-dump does on its own with the same configuration</td></tr>
+    <tr><td><strong>The rules do what they say</strong></td><td>Every example in section 5 gives the values it describes. The Drupal preset gives the same dump as it did with gdpr-dump, for every rule that isn't random</td></tr>
     <tr><td><strong>Nothing breaks</strong></td><td>Without any rules, the loaded copy has the same data as the original, emoji and binary data included, on each MySQL and MariaDB version we support</td></tr>
     <tr><td><strong>The site works</strong></td><td>Drupal starts from a sanitized copy, its database updates run, and its pages show the dummy images</td></tr>
     <tr><td><strong>Nothing changes</strong></td><td>Exporting works with a user that can only read</td></tr>
     <tr><td><strong>Credentials stay hidden</strong></td><td>The password isn't in the list of running programs, the messages or any file</td></tr>
     <tr><td><strong>It stops</strong></td><td>A rule with a typo, a full disk and a lost connection each give the right exit code and no finished copy</td></tr>
     <tr><td><strong>It runs on hosting</strong></td><td>A Lagoon and an Acquia project each make a sanitized dump in Production. Acquia hasn't been tried yet</td></tr>
-    <tr><td><strong>It's fast enough</strong></td><td>On a 10 GB database, <code>export db</code> takes at most twice as long as <code>mysqldump</code> on the same machine, and at most 128 MB of memory. That holds without rules and with the Drupal preset. Rules with <code>unique</code> or <code>cache_key</code> are left out, because their memory grows with the table</td></tr>
+    <tr><td><strong>It's fast enough</strong></td><td>On a 10 GB database, <code>export db</code> takes at most twice as long as <code>mysqldump</code> on the same machine, and at most 128 MB of memory. That holds without rules and with the Drupal preset.</td></tr>
   </tbody>
 </table>
 <p>The database and files are tested separately.</p>
