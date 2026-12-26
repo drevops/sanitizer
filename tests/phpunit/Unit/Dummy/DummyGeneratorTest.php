@@ -536,7 +536,14 @@ final class DummyGeneratorTest extends UnitTestCase {
     return $zip;
   }
 
+  /**
+   * Create an original, or skip the test if this build of GD can't.
+   */
   protected static function createImage(string $format, int $width, int $height): string {
+    if (!function_exists('image' . $format)) {
+      self::markTestSkipped(sprintf('GD cannot create "%s" images.', $format));
+    }
+
     $image = imagecreatetruecolor(max(1, $width), max(1, $height));
     ob_start();
     match ($format) {
