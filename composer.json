@@ -21,7 +21,7 @@
         "ext-pdo_mysql": "*",
         "ext-zlib": "*",
         "alexskrypnyk/file": "^1.6.0",
-        "smile/gdpr-dump": "5.x-dev#a3b4c0291703eba8627e09a62b540da2679d0759",
+        "fakerphp/faker": "^1.24",
         "symfony/console": "^7.4.26",
         "symfony/polyfill-mbstring": "^1.44.1",
         "symfony/process": "^7.4.27",
@@ -50,13 +50,6 @@
     "suggest": {
         "ext-gd": "Keeps the width and height of an image in its dummy"
     },
-    "repositories": [
-        {
-            "name": "gdpr-dump",
-            "type": "vcs",
-            "url": "https://github.com/AlexSkrypnyk/gdpr-dump"
-        }
-    ],
     "minimum-stability": "stable",
     "prefer-stable": true,
     "autoload": {
