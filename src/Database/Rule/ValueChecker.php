@@ -73,7 +73,7 @@ class ValueChecker {
     $scale = (int) ($matches[2] ?? 0);
 
     return match ($column->dataType) {
-      'bit' => $size >= 64 ? static::INTEGERS['bigint'][1] : (string) ((1 << max($size, 1)) - 1),
+      'bit' => $size >= 64 ? static::INTEGERS['bigint'][1] : (string) (PHP_INT_MAX >> (63 - max($size, 1))),
       'decimal' => rtrim('0' . str_repeat('9', max($size, 1) - $scale) . '.' . str_repeat('9', $scale), '.'),
       'float' => '3.402823466E+38',
       default => Number::format(PHP_FLOAT_MAX),
@@ -100,9 +100,16 @@ class ValueChecker {
       return 'is out of the range of the column';
     }
 
-    // The server rounds the digits after the last one that a decimal has.
     $max = $this->getMaxNumber($column);
-    $size = $column->dataType === 'decimal' ? explode('.', $size)[0] : $size;
+
+    if ($column->dataType === 'decimal') {
+      // The server rounds to the digits that a decimal has. From this number,
+      // the result has 1 digit too many.
+      $limit = $max . (str_contains($max, '.') ? '5' : '.5');
+
+      return Number::isGreater($limit, $size) ? NULL : 'is out of the range of the column';
+    }
+
     $is_lowest = $is_negative && isset(static::INTEGERS[$column->dataType]) && $size === substr_replace($max, (string) ((int) substr($max, -1) + 1), -1);
 
     return Number::isGreater($size, $max) && !$is_lowest ? 'is out of the range of the column' : NULL;
@@ -118,9 +125,14 @@ class ValueChecker {
    */
   protected function hasMembers(Column $column, array $members): bool {
     preg_match_all("/'((?:[^']|'')*)'/", $column->definition, $matches);
-    $known = array_map(static fn(string $member): string => mb_strtolower(strtr($member, ["''" => "'", '\\\\' => '\\']), 'UTF-8'), $matches[1]);
+    $known = array_map(static fn(string $member): string => strtr($member, ["''" => "'", '\\\\' => '\\']), $matches[1]);
 
-    return array_all($members, static fn(string $member): bool => in_array(mb_strtolower($member, 'UTF-8'), $known, TRUE));
+    if (!$column->isCaseSensitive()) {
+      $known = array_map(mb_strtolower(...), $known);
+      $members = array_map(mb_strtolower(...), $members);
+    }
+
+    return array_all($members, static fn(string $member): bool => in_array($member, $known, TRUE));
   }
 
   /**

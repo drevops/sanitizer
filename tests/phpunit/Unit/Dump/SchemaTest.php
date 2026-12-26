@@ -27,10 +27,10 @@ final class SchemaTest extends UnitTestCase {
   public function testRead(): void {
     $schema = Schema::read($this->createConnection([
       'INFORMATION_SCHEMA.COLUMNS' => [
-        ['table_name' => '123', 'name' => 'id', 'type' => 'INT', 'definition' => 'int unsigned', 'nullable' => 'NO', 'max_length' => NULL, 'is_generated' => '0'],
-        ['table_name' => '123', 'name' => 'total', 'type' => 'int', 'definition' => 'int', 'nullable' => 'YES', 'max_length' => NULL, 'is_generated' => '1'],
-        ['table_name' => '123', 'name' => '456', 'type' => 'longblob', 'definition' => 'longblob', 'nullable' => 'YES', 'max_length' => '4294967295', 'is_generated' => '0'],
-        ['table_name' => 'names', 'name' => 'name', 'type' => 'varchar', 'definition' => 'varchar(9)', 'nullable' => 'YES', 'max_length' => '9', 'is_generated' => '0'],
+        ['table_name' => '123', 'name' => 'id', 'type' => 'INT', 'definition' => 'int unsigned', 'nullable' => 'NO', 'max_length' => NULL, 'collation' => NULL, 'is_generated' => '0'],
+        ['table_name' => '123', 'name' => 'total', 'type' => 'int', 'definition' => 'int', 'nullable' => 'YES', 'max_length' => NULL, 'collation' => NULL, 'is_generated' => '1'],
+        ['table_name' => '123', 'name' => '456', 'type' => 'longblob', 'definition' => 'longblob', 'nullable' => 'YES', 'max_length' => '4294967295', 'collation' => NULL, 'is_generated' => '0'],
+        ['table_name' => 'names', 'name' => 'name', 'type' => 'varchar', 'definition' => 'varchar(9)', 'nullable' => 'YES', 'max_length' => '9', 'collation' => 'utf8mb4_bin', 'is_generated' => '0'],
       ],
       'INFORMATION_SCHEMA.KEY_COLUMN_USAGE' => [
         ['table_name' => '123', 'name' => 'first', 'column_name' => 'id', 'referenced_table' => 'other', 'referenced_column' => 'a'],

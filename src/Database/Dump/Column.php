@@ -30,6 +30,9 @@ readonly class Column {
    * @param int|null $maxLength
    *   The highest number of characters of a text, or of bytes for a binary
    *   column and for the "TEXT" types. NULL for the other types.
+   * @param string|null $collation
+   *   The collation of a text, "ENUM" or "SET" column. NULL for the other
+   *   types.
    */
   public function __construct(
     public string $name,
@@ -38,6 +41,7 @@ readonly class Column {
     public bool $isNullable = TRUE,
     public bool $isGenerated = FALSE,
     public ?int $maxLength = NULL,
+    public ?string $collation = NULL,
   ) {
     $this->type = ColumnType::fromDataType($dataType);
   }
@@ -47,6 +51,13 @@ readonly class Column {
    */
   public function isText(): bool {
     return in_array($this->dataType, ['char', 'varchar', 'tinytext', 'text', 'mediumtext', 'longtext'], TRUE);
+  }
+
+  /**
+   * Check if the server compares the text with the case of its letters.
+   */
+  public function isCaseSensitive(): bool {
+    return preg_match('/(^|_)(binary|bin|cs)(_|$)/', (string) $this->collation) === 1;
   }
 
   /**

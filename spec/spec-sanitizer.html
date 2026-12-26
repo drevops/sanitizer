@@ -675,7 +675,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
   <li><strong>A column has to exist</strong>: in the table that an entry names, or in at least 1 of the tables that its pattern matches. The columns in <code>when</code> and in a template have to exist in every table where the rule is used.</li>
   <li><strong>A table doesn't have to exist</strong>, so 1 profile works for sites with different modules. <code>check db</code> lists the entries that match no table.</li>
   <li><strong>Each replacement has to fit its column</strong> and have the parameters it needs, and no others.</li>
-  <li><strong><code>where</code> has to be valid SQL.</strong> The server parses it, and <code>check db</code> doesn't run it.</li>
+  <li><strong><code>where</code> has to be valid SQL.</strong> The server parses it, and <code>check db</code> doesn't run it. The error message has the number of the server's error, and never a part of the condition.</li>
 </ul>
 
 <h3 id="s-left-out">What's left out of gdpr-dump</h3>
@@ -690,7 +690,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
     <tr><td><code>disabled</code></td><td><code>keep</code></td></tr>
     <tr><td><code>condition</code>, <code>skip_conversion_if</code>, <code>conditional</code></td><td>A list of rules with <code>when</code>. The originals run PHP from the configuration</td></tr>
     <tr><td><code>chain</code>, <code>fromContext</code>, <code>prependText</code>, <code>appendText</code></td><td><code>template</code></td></tr>
-    <tr><td><code>unique</code>, <code>cache_key</code></td><td><code>template</code> with the row's ID, which is unique, and the same wherever a table has that ID. The originals keep every value in memory: 660 MB for 5 million emails</td></tr>
+    <tr><td><code>unique</code>, <code>cache_key</code></td><td><code>template</code> with the row's ID, which is unique, and the same wherever a table has that ID. The originals keep every value in memory</td></tr>
     <tr><td><code>anonymizeText</code>, <code>anonymizeEmail</code>, <code>anonymizeNumber</code>, <code>anonymizeDate</code>, <code>anonymizeDateTime</code></td><td>A random or made-up value. The originals keep a part of the real one: "John Doe" becomes "J*** D**"</td></tr>
     <tr><td><code>randomText</code>, <code>randomEmail</code>, <code>randomDate</code>, <code>randomDateTime</code>, <code>numberBetween</code></td><td>The <code>randomize</code> kinds, or <code>faker</code> with <code>date</code> or <code>numberBetween</code></td></tr>
     <tr><td><code>hash</code></td><td>Nothing. The hash of an email or a phone number can be guessed</td></tr>

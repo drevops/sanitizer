@@ -16,6 +16,8 @@ use DrevOps\Sanitizer\Database\Rule\ColumnReplacer;
 use DrevOps\Sanitizer\Database\Rule\Condition;
 use DrevOps\Sanitizer\Database\Rule\ReplacementCase;
 use DrevOps\Sanitizer\Database\Rule\ReplacementFactory;
+use DrevOps\Sanitizer\Database\Rule\ReplacementName;
+use DrevOps\Sanitizer\Database\Rule\Rule;
 use DrevOps\Sanitizer\Database\Rule\RuleParser;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -73,6 +75,8 @@ final class ReplacementFactoryTest extends UnitTestCase {
     $when = static fn(string $when): string => '{name: [{replace: setNull, when: ' . $when . '}, keep]}';
     yield 'number' => [$when('{id: 7}'), ['name' => NULL]];
     yield 'number as text' => [$when('{id: "7.0"}'), ['name' => NULL]];
+    yield 'number with an exponent' => [$when('{id: "70e-1"}'), ['name' => NULL]];
+    yield 'template with a column that has only "keep"' => ['{mail: keep, name: {replace: template, text: "{status}{id}"}, status: [{replace: keep, when: {id: 7}}, keep]}', ['name' => 'On7']];
     yield 'other number' => [$when('{id: 8}'), []];
     yield 'decimal' => [$when('{price: 10.5}'), ['name' => NULL]];
     yield 'text' => [$when('{status: On}'), ['name' => NULL]];
@@ -125,6 +129,8 @@ final class ReplacementFactoryTest extends UnitTestCase {
     yield 'serialized PHP in a JSON column' => ['{data: {replace: serializedData, values: {a: setNull}}}', 'which does not work on a column of the type "json".'];
     yield 'email in a short column' => ['{status: randomizeEmail}', 'The rule for "member.status" is "randomizeEmail", but the column is too short for an address.'];
     yield 'missing column in a condition' => ['{name: [{replace: setNull, when: {other: 1}}, keep]}', 'The rule for "member.name" uses the column "other"'];
+    yield 'binary column in a condition of "keep"' => ['{name: [{replace: keep, when: {bytes: a}}, keep]}', 'The rule for "member.name" has the binary column "bytes" in "when".'];
+    yield 'generated column in a condition of "keep"' => ['{name: [{replace: keep, when: {total: 1}}, keep]}', 'The rule for "member.name" uses the generated column "total".'];
     yield 'binary column in a condition' => ['{name: [{replace: setNull, when: {bytes: a}}, keep]}', 'The rule for "member.name" has the binary column "bytes" in "when".'];
     yield 'text in a condition for a number' => ['{name: [{replace: setNull, when: {id: text}}, keep]}', 'The rule for "member.name" compares the number column "id" with a text.'];
     yield 'missing column in a template' => ['{name: {replace: template, text: "{other}"}}', 'The rule for "member.name" uses the column "other"'];
@@ -150,6 +156,15 @@ final class ReplacementFactoryTest extends UnitTestCase {
     yield 'long template' => ['{name: {replace: template, text: "{mail}"}}', 'The rule for "member.name" gives a value that is too long for the column.'];
     yield 'made-up value' => ['{id: {replace: faker, formatter: name}}', 'The rule for "member.id" gives a value that is not a number.'];
     yield 'template in a date column' => ['{born: {replace: template, text: "{name}"}}', 'The rule for "member.born" gives a value that is not a date such as "2026-12-31".'];
+  }
+
+  public function testRefusedFormatter(): void {
+    $rules = ['name' => [new Rule(ReplacementName::Faker, ['formatter' => 'words', 'arguments' => []])]];
+
+    $this->expectException(ConfigException::class);
+    $this->expectExceptionMessage('The rule for "member.name" has the formatter "words", which does not return a text or a number.');
+
+    (new ReplacementFactory($this->createTable(), $rules))->create();
   }
 
   public function testFailedReplacement(): void {
@@ -180,8 +195,7 @@ final class ReplacementFactoryTest extends UnitTestCase {
    */
   protected function transform(string $rules): array {
     $entries = (new RuleParser())->parse(['member' => ['columns' => Yaml::parse($rules)]], 'tables');
-    $rules = array_filter($entries[0]->columns, static fn(array $column_rules): bool => array_any($column_rules, static fn(object $rule): bool => $rule->name->value !== 'keep'));
-    $row = (new RowTransformer((new ReplacementFactory($this->createTable(), $rules))->create()))->transform(array_values(self::ROW));
+    $row = (new RowTransformer((new ReplacementFactory($this->createTable(), $entries[0]->columns))->create()))->transform(array_values(self::ROW));
 
     return array_combine(array_keys(self::ROW), $row);
   }

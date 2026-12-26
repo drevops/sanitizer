@@ -33,6 +33,7 @@ final class RuleParserTest extends UnitTestCase {
     yield 'empty' => ['{}', []];
     yield 'words' => ['{a: keep, "b*": structure, 5: exclude}', [new TableEntry('a', TableMode::Copy), new TableEntry('b*', TableMode::Structure), new TableEntry('5', TableMode::Exclude)]];
     yield 'empty map' => ['{a: {}}', [new TableEntry('a')]];
+    yield 'question mark in comments' => ['{a: {where: "b = 1 /* why? */ # why?\nAND c = 2 -- why?"}}', [new TableEntry('a', NULL, "b = 1 /* why? */ # why?\nAND c = 2 -- why?")]];
     yield 'complete map' => ['{a: {mode: keep, where: id > 1, columns: {b: setNull}}}', [new TableEntry('a', TableMode::Copy, 'id > 1', ['b' => [new Rule(ReplacementName::SetNull)]])]];
     yield 'question mark in quotes' => ["{a: {where: \"b = 'it''s ?' OR c = '\\\\\\\\'\"}}", [new TableEntry('a', NULL, "b = 'it''s ?' OR c = '\\\\'")]];
   }
@@ -58,6 +59,7 @@ final class RuleParserTest extends UnitTestCase {
     yield 'faker' => ['{replace: faker, formatter: name}', [new Rule(ReplacementName::Faker, ['formatter' => 'name', 'arguments' => []])]];
     yield 'faker with arguments' => ['{replace: faker, formatter: numberBetween, arguments: [1, 5]}', [new Rule(ReplacementName::Faker, ['formatter' => 'numberBetween', 'arguments' => [1, 5]])]];
     yield 'list' => ['[{replace: setNull, when: {c: [x, 1, 1.5, null], 5: y}}, keep]', [new Rule(ReplacementName::SetNull, [], [], ['5' => ['y'], 'c' => [NULL, '1', '1.5', 'x']]), new Rule(ReplacementName::Keep)]];
+    yield 'null and empty text' => ['[{replace: setNull, when: {c: ["", null, a]}}, keep]', [new Rule(ReplacementName::SetNull, [], [], ['c' => [NULL, '', 'a']]), new Rule(ReplacementName::Keep)]];
     yield 'list of 1 rule' => ['[keep]', [new Rule(ReplacementName::Keep)]];
     yield 'values' => ['{replace: jsonData, values: {d.e: setNull, c: {replace: setValue, value: x}}}', [new Rule(ReplacementName::JsonData, [], ['c' => new Rule(ReplacementName::SetValue, ['value' => 'x']), 'd.e' => new Rule(ReplacementName::SetNull)])]];
     yield 'value of the first item' => ['{replace: serializedData, values: {0: setNull}}', [new Rule(ReplacementName::SerializedData, [], ['0' => new Rule(ReplacementName::SetNull)])]];
@@ -80,7 +82,10 @@ final class RuleParserTest extends UnitTestCase {
     yield 'empty mode' => ['{a: {mode: }}', '"tables.a.mode" must be 1 of the words'];
     yield 'empty condition' => ['{a: {where: }}', '"tables.a.where" must be a text value.'];
     yield 'condition with only spaces' => ['{a: {where: " "}}', '"tables.a.where" must be a text value.'];
-    yield 'place for a value in a condition' => ['{a: {where: "b = ?"}}', '"tables.a.where" has a "?" outside quotes.'];
+    yield 'place for a value in a condition' => ['{a: {where: "b = ?"}}', '"tables.a.where" has a "?" outside quotes and comments.'];
+    yield 'place for a value between comments with quotes' => ['{a: {where: "b = /* \' */ ? /* \' */"}}', '"tables.a.where" has a "?" outside quotes and comments.'];
+    yield 'place for a value in a comment that runs' => ['{a: {where: "b = /*!80000 ? */"}}', '"tables.a.where" has a "?" outside quotes and comments.'];
+    yield 'place for a value after 2 minus signs' => ['{a: {where: "b = 1--?"}}', '"tables.a.where" has a "?" outside quotes and comments.'];
     yield 'empty columns' => ['{a: {columns: }}', '"tables.a.columns" must be a map of columns.'];
     yield 'columns as a list' => ['{a: {columns: [b]}}', '"tables.a.columns" must be a map of columns.'];
     yield 'truncate of gdpr-dump' => ['{a: {truncate: true}}', '"truncate" is a key of gdpr-dump. Write "structure" as the mode of the table.'];

@@ -8,6 +8,7 @@ use AlexSkrypnyk\PhpunitHelpers\UnitTestCase;
 use DrevOps\Sanitizer\Database\Replacement\JsonData;
 use DrevOps\Sanitizer\Database\Replacement\Keep;
 use DrevOps\Sanitizer\Database\Replacement\PathNode;
+use DrevOps\Sanitizer\Database\Replacement\RandomizeNumber;
 use DrevOps\Sanitizer\Database\Replacement\SerializedData;
 use DrevOps\Sanitizer\Database\Replacement\SetNull;
 use DrevOps\Sanitizer\Database\Replacement\SetValue;
@@ -56,6 +57,12 @@ final class StructuredDataTest extends UnitTestCase {
     yield 'single value on the way with a rule of its own' => [['b' => $new, 'b.c' => new Keep()], '{"b":"real"}', '{"b":"new"}'];
     yield 'empty maps and lists stay' => [['z' => $new], '{"a":{},"b":[]}', '{"a":{},"b":[]}'];
     yield 'numbers and characters stay' => [['z' => $new], '{"a":1.0,"b":"ž/\"","c":0.1}', '{"a":1.0,"b":"ž/\"","c":0.1}'];
+    $numbers = '"b":18446744073709551615,"c":"18446744073709551615","d":[-9223372036854775809,0.12345678901234567890,1e400,-0],"e":"1.5 \" 12345678901234567890","f":9223372036854775807,"g":1.5';
+    yield 'numbers that PHP has no type for stay' => [['a' => $new], '{"a":"real",' . $numbers . '}', '{"a":"new",' . $numbers . '}'];
+    yield 'large number with "keep"' => [['a' => $new, 'a.b' => new Keep()], '{"a":{"b":18446744073709551615,"c":18446744073709551615}}', '{"a":{"b":18446744073709551615,"c":"new"}}'];
+    $long = str_repeat('\"1.5e3\n', 500000);
+    yield 'long text beside a large number' => [['a' => $new], '{"a":"real","b":18446744073709551615,"c":"' . $long . '"}', '{"a":"new","b":18446744073709551615,"c":"' . $long . '"}'];
+    yield 'damaged large number' => [['a' => $new], '{"a":"real","b":018446744073709551615}', '{}', 1];
     yield 'empty key' => [['a' => $new], '{"":"x","a":"real"}', '{"":"x","a":"new"}'];
     yield 'empty text as the value' => [['a' => $new], '', ''];
     yield 'damaged' => [['a' => $new], '{"a":"real"', '{}', 1];
@@ -64,6 +71,12 @@ final class StructuredDataTest extends UnitTestCase {
     yield 'null' => [['a' => $new], 'null', '{}', 1];
     yield 'too deep' => [['a' => $new], str_repeat('[', 600) . '"real"' . str_repeat(']', 600), '{}', 1];
     yield 'result that is not text' => [['a' => new SetValue("\xFF")], '{"a":"real"}', '{}', 1];
+  }
+
+  public function testLargeNumberIsReplaced(): void {
+    $replacement = new JsonData(['a' => new RandomizeNumber()]);
+
+    $this->assertMatchesRegularExpression('/^\{"a":"\d{20}"\}$/D', $replacement->replace('{"a":18446744073709551615}', []));
   }
 
   #[DataProvider('dataProviderSerialized')]

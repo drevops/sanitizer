@@ -32,7 +32,15 @@ final class NumberTest extends UnitTestCase {
     yield 'negative' => ['-3.10', '-3.1'];
     yield 'more digits than a float has' => ['18446744073709551615.10', '18446744073709551615.1'];
     yield 'exponent' => ['1e3', '1000'];
-    yield 'very large' => ['1.5e30', '1.5E+30'];
+    yield 'large exponent' => ['1.5e30', '15' . str_repeat('0', 29)];
+    yield 'exponent with more digits than a float has' => ['9007199254740993e0', '9007199254740993'];
+    yield 'exponent inside the fraction' => ['-1.2345E+2', '-123.45'];
+    yield 'negative exponent' => ['125e-2', '1.25'];
+    yield 'negative exponent before the first digit' => ['1.5e-3', '0.0015'];
+    yield 'exponent above the limit of a float' => ['1e309', '1' . str_repeat('0', 309)];
+    yield 'zero with an exponent' => ['0e99', '0'];
+    yield 'endless exponent' => ['1e999999999', '1' . str_repeat('0', 5000)];
+    yield 'infinite' => ['INF', 'INF'];
   }
 
   #[DataProvider('dataProviderIsGreater')]
@@ -51,6 +59,7 @@ final class NumberTest extends UnitTestCase {
     yield 'less fraction' => ['9.45', '9.5', FALSE];
     yield 'fraction above an integer' => ['9.1', '9', TRUE];
     yield 'exponent' => ['4e38', '3.4e38', TRUE];
+    yield 'exponent and digits' => ['9007199254740993', '9007199254740992e0', TRUE];
   }
 
 }

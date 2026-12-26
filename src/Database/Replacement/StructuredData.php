@@ -181,7 +181,7 @@ abstract class StructuredData implements ReplacementInterface {
         $items[$key] = $this->replaceIn($item, $child, $replacement, $row, $depth + 1);
       }
       elseif (is_scalar($item) && $replacement instanceof ReplacementInterface) {
-        $items[$key] = $replacement->replace($item, $row);
+        $items[$key] = $replacement instanceof Keep ? $item : $replacement->replace($this->getValue($item), $row);
       }
       elseif (is_object($item) || (is_scalar($item) && $item !== '' && $child?->children !== [])) {
         // The path leads into the item, but it is not a list or a map.
@@ -190,6 +190,13 @@ abstract class StructuredData implements ReplacementInterface {
     }
 
     return is_array($data) ? $items : (object) $items;
+  }
+
+  /**
+   * Get the real value of an item for its replacement.
+   */
+  protected function getValue(string|int|float|bool $item): string|int|float|bool {
+    return $item;
   }
 
   /**

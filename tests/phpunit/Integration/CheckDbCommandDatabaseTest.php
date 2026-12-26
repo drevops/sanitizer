@@ -28,8 +28,8 @@ final class CheckDbCommandDatabaseTest extends DatabaseTestCase {
     $this->databaseExecute($this->databaseSource, <<<'SQL'
       CREATE TABLE customer (id INT PRIMARY KEY, email VARCHAR(255), name VARCHAR(255), details LONGBLOB) CHARACTER SET utf8mb4;
       INSERT INTO customer VALUES (1, 'real-secret@example.com', 'Real Secret', '{}');
-      CREATE TABLE customer_address (id INT PRIMARY KEY, customer_id INT, city VARCHAR(255), FOREIGN KEY (customer_id) REFERENCES customer (id)) CHARACTER SET utf8mb4;
-      INSERT INTO customer_address VALUES (1, 1, 'Real City');
+      CREATE TABLE customer_address (id INT PRIMARY KEY, customer_id INT, city VARCHAR(255), type ENUM('home', 'work'), exact_type ENUM('home', 'work') CHARACTER SET utf8mb4 COLLATE utf8mb4_bin, FOREIGN KEY (customer_id) REFERENCES customer (id)) CHARACTER SET utf8mb4;
+      INSERT INTO customer_address VALUES (1, 1, 'Real City', 'home', 'home');
       SQL);
   }
 
@@ -56,6 +56,7 @@ final class CheckDbCommandDatabaseTest extends DatabaseTestCase {
     yield 'pattern' => ['tables: {"customer*": {columns: {id: {replace: setValue, value: 1}}}}', $valid . "0\n"];
     yield 'rows that other tables point to' => ['tables: {customer: {where: "name = \"Real Secret\" AND id IN (SELECT customer_id FROM customer_address)"}}', $valid . "1\n  customer_address: customer\n"];
     yield 'text with a colon and a comment in a condition' => ['tables: {customer: {where: "name <> \":name\" -- comment"}}', $valid . "1\n  customer_address: customer\n"];
+    yield 'member of a list in another case' => ['tables: {customer_address: {columns: {type: {replace: setValue, value: HOME}, exact_type: {replace: setValue, value: work}}}}', $valid . "0\n"];
     yield 'missing tables' => [
       'tables: {missing: {columns: {any: setNull}, where: any = 1}, "cache_*": structure, "<info>": exclude, customer: keep}',
       "The rules are valid.\nRules that match no table: 3\n  <info>\n  cache_*\n  missing\nTables with foreign keys to rows that are left out: 0\n",
@@ -84,9 +85,13 @@ final class CheckDbCommandDatabaseTest extends DatabaseTestCase {
     yield 'unknown formatter' => ['tables: {customer: {columns: {email: {replace: faker, formatter: other}}}}', 'The formatter "other" in "profiles.site.db.tables.customer.columns.email" is unknown.'];
     yield 'required column' => ['tables: {customer: {columns: {id: setNull}}}', 'The rule for "customer.id" is "setNull", but the column cannot be NULL.'];
     yield 'value that does not fit' => ['tables: {customer: {columns: {id: {replace: setValue, value: 3000000000}}}}', 'The rule for "customer.id" has a value that is out of the range of the column.'];
+    yield 'member of a list with an exact collation in another case' => ['tables: {customer_address: {columns: {exact_type: {replace: setValue, value: HOME}}}}', 'The rule for "customer_address.exact_type" has a value that '];
     yield 'patterns that disagree' => ['tables: {"cust*": {columns: {email: setNull}}, "*": {columns: {email: randomizeEmail}}}', 'The patterns "cust*" and "*" have different rules for the column "email" of "customer".'];
-    yield 'missing column in a filter' => ['tables: {customer: {where: mail = 1}}', '"where" of the table "customer" is not valid: '];
-    yield 'syntax of a filter' => ['tables: {"customer_*": {where: city = = 1}}', '"where" of the table "customer_address" is not valid: '];
+    yield 'missing column in a filter' => ['tables: {customer: {where: mail = 1}}', '"where" of the table "customer" is not valid: it uses a column that does not exist (server error 1054).'];
+    yield 'syntax of a filter' => ['tables: {"customer_*": {where: city = = 1}}', '"where" of the table "customer_address" is not valid: it has a syntax error (server error 1064).'];
+    yield 'syntax of a filter with a value' => ['tables: {customer: {where: "name = = \"Real Secret\""}}', '"where" of the table "customer" is not valid: it has a syntax error (server error 1064).'];
+    yield 'missing table in a filter' => ['tables: {customer: {where: "id IN (SELECT id FROM missing)"}}', 'it uses a table that does not exist (server error 1146).'];
+    yield 'missing function in a filter' => ['tables: {customer: {where: "missing_function(id)"}}', 'the server refuses it (server error '];
     yield 'other statement in a filter' => ['tables: {customer: {where: "1 = 1); SELECT (1"}}', '"where" of the table "customer" is not valid: '];
   }
 

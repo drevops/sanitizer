@@ -76,7 +76,10 @@ class FakerValue implements ReplacementInterface {
       throw new \InvalidArgumentException('does not accept its arguments', 0, $exception);
     }
 
-    if (!$this->isSupported($value)) {
+    // This formatter returns 1 of the items at random.
+    $values = strtolower($formatter) === 'randomelement' && is_array($arguments[0] ?? NULL) ? $arguments[0] : [$value];
+
+    if (!array_all($values, $this->isSupported(...))) {
       throw new \InvalidArgumentException('does not return a text or a number');
     }
   }

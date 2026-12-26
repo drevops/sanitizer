@@ -93,6 +93,7 @@ final class PlanBuilderTest extends UnitTestCase {
     yield 'pattern for tables with different columns' => ['{"*": {columns: {name: ' . $value('a') . '}}}', '{}', ['member.name' => 'a']];
     yield 'patterns with the same rule' => ['{memb*: {columns: {name: setNull}}, "*ber": {columns: {name: setNull}}}', '{}', ['member.name' => NULL]];
     yield 'same conditions in another order' => ['{memb*: {columns: {name: [{replace: setNull, when: {id: [1, 2], mail: real}}, keep]}}, "*ber": {columns: {name: [{replace: setNull, when: {mail: real, id: [2, 1]}}, keep]}}}', '{}', ['member.name' => NULL]];
+    yield 'null and empty text in another order' => ['{memb*: {columns: {name: [{replace: setNull, when: {mail: [null, "", real]}}, keep]}}, "*ber": {columns: {name: [{replace: setNull, when: {mail: ["", real, null]}}, keep]}}}', '{}', ['member.name' => NULL]];
     yield 'template uses a column with "keep"' => ['{member: {columns: {name: {replace: template, text: "{mail}!"}, mail: keep}}}', '{member: {columns: {mail: setNull}}}', ['member.name' => 'real!']];
   }
 
@@ -132,6 +133,7 @@ final class PlanBuilderTest extends UnitTestCase {
     yield 'structure of a view' => ['{names: structure}', '{}', '"names" is a view, so it can only have the mode "keep" or "exclude".'];
     yield 'columns of a view' => ['{names: {columns: {name: setNull}}}', '{}', '"names" is a view'];
     yield 'condition of a view' => ['{names: {where: id = 1}}', '{}', '"names" is a view'];
+    yield 'missing column in a condition of "keep"' => ['{member: {columns: {name: [{replace: keep, when: {missing: 1}}, keep]}}}', '{}', 'The rule for "member.name" uses the column "missing", which the table does not have.'];
     yield 'rule that does not fit its column' => ['{member: {columns: {id: setNull}}}', '{}', 'The rule for "member.id" is "setNull", but the column cannot be NULL.'];
   }
 

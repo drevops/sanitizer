@@ -36,13 +36,14 @@ final class ValueCheckerTest extends UnitTestCase {
     yield 'text' => ['tinytext', 'tinytext', 5, ['abcde', 'žž'], ['žžž']];
     yield 'binary' => ['varbinary', 'varbinary(2)', 2, ["\x00\xFF"], ["\x00\xFF\x00"]];
     yield 'tinyint' => ['tinyint', 'tinyint(4)', NULL, ['127', '-128', '0', '1e2', '5.0'], ['128', '-129', '1.5', '', 'text']];
-    yield 'unsigned' => ['int', 'int(10) unsigned', NULL, ['4294967295', '0'], ['4294967296', '-1']];
+    yield 'unsigned' => ['int', 'int(10) unsigned', NULL, ['4294967295', '0'], ['4294967296', '-1', '1e309']];
     yield 'bigint' => ['bigint', 'bigint', NULL, ['9223372036854775807', '-9223372036854775808'], ['9223372036854775808', '-9223372036854775809']];
     yield 'unsigned bigint' => ['bigint', 'bigint unsigned', NULL, ['18446744073709551615'], ['18446744073709551616']];
     yield 'bit' => ['bit', 'bit(3)', NULL, ['7'], ['8', '-1', '0.5']];
+    yield 'bit as large as a PHP integer' => ['bit', 'bit(63)', NULL, ['1', '9223372036854775807'], ['9223372036854775808']];
     yield 'wide bit' => ['bit', 'bit(64)', NULL, ['18446744073709551615'], ['18446744073709551616']];
-    yield 'decimal' => ['decimal', 'decimal(5,2)', NULL, ['999.99', '-999.99', '0.123'], ['1000', '-1000']];
-    yield 'decimal without a fraction' => ['decimal', 'decimal(2,0)', NULL, ['99'], ['100']];
+    yield 'decimal' => ['decimal', 'decimal(5,2)', NULL, ['999.99', '-999.99', '0.123', '999.994'], ['1000', '-1000', '999.995', '-999.995']];
+    yield 'decimal without a fraction' => ['decimal', 'decimal(2,0)', NULL, ['99', '99.4'], ['100', '99.5']];
     yield 'float' => ['float', 'float', NULL, ['3.4e38', '0.5'], ['3.5e38', 'text']];
     yield 'double' => ['double', 'double', NULL, ['1.7e308', '-5'], ['']];
     yield 'json' => ['json', 'json', NULL, ['{}', '"a"', 'null'], ['', 'text', '{']];
@@ -56,6 +57,23 @@ final class ValueCheckerTest extends UnitTestCase {
     yield 'unknown type' => ['inet6', 'inet6', NULL, ['anything'], []];
   }
 
+  #[DataProvider('dataProviderCollation')]
+  public function testCollation(string $collation, bool $expected): void {
+    foreach ([['enum', 'STAFF'], ['set', 'guest,STAFF']] as [$data_type, $value]) {
+      $column = new Column('a', $data_type, $data_type . "('staff','guest')", TRUE, FALSE, NULL, $collation);
+
+      $this->assertSame($expected, (new ValueChecker())->getProblem($column, $value) === NULL);
+      $this->assertNull((new ValueChecker())->getProblem($column, 'staff'));
+    }
+  }
+
+  public static function dataProviderCollation(): \Iterator {
+    yield 'any case' => ['utf8mb4_0900_ai_ci', TRUE];
+    yield 'bytes' => ['utf8mb4_bin', FALSE];
+    yield 'case' => ['utf8mb4_0900_as_cs', FALSE];
+    yield 'binary' => ['binary', FALSE];
+  }
+
   #[DataProvider('dataProviderMaxNumber')]
   public function testMaxNumber(string $data_type, string $definition, string $expected): void {
     $this->assertSame($expected, (new ValueChecker())->getMaxNumber(new Column('a', $data_type, $definition)));
@@ -65,6 +83,9 @@ final class ValueCheckerTest extends UnitTestCase {
     yield 'integer' => ['smallint', 'smallint', '32767'];
     yield 'zerofill' => ['mediumint', 'mediumint(8) unsigned zerofill', '16777215'];
     yield 'bit without a size' => ['bit', 'bit', '1'];
+    yield 'bit below a PHP integer' => ['bit', 'bit(62)', '4611686018427387903'];
+    yield 'bit as large as a PHP integer' => ['bit', 'bit(63)', '9223372036854775807'];
+    yield 'bit above a PHP integer' => ['bit', 'bit(64)', '18446744073709551615'];
     yield 'decimal' => ['decimal', 'decimal(4,1) unsigned', '0999.9'];
     yield 'decimal with only a fraction' => ['decimal', 'decimal(2,2)', '0.99'];
     yield 'decimal without a fraction' => ['decimal', 'decimal(2,0)', '099'];

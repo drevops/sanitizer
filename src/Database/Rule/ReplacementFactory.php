@@ -45,7 +45,7 @@ class ReplacementFactory {
    * @param \DrevOps\Sanitizer\Database\Dump\Table $table
    *   The table.
    * @param array<array-key, list<\DrevOps\Sanitizer\Database\Rule\Rule>> $rules
-   *   The rules that change a value, keyed by column.
+   *   The rules, keyed by column.
    * @param \DrevOps\Sanitizer\Database\Rule\ValueChecker $checker
    *   Checks the values.
    */
@@ -65,6 +65,15 @@ class ReplacementFactory {
 
     foreach ($this->rules as $name => $rules) {
       $subject = sprintf('The rule for "%s.%s"', $this->table->name, $name);
+
+      if (!$this->hasReplacement($name)) {
+        foreach ($rules as $rule) {
+          $this->createConditions($rule, $subject);
+        }
+
+        continue;
+      }
+
       [$index, $column] = $this->findColumn((string) $name, $subject);
       $cases = [];
 
@@ -77,6 +86,13 @@ class ReplacementFactory {
     }
 
     return $replacers;
+  }
+
+  /**
+   * Check if a column has a rule that can change its value.
+   */
+  protected function hasReplacement(int|string $name): bool {
+    return array_any($this->rules[$name] ?? [], static fn(Rule $rule): bool => $rule->name !== ReplacementName::Keep);
   }
 
   /**
@@ -152,7 +168,7 @@ class ReplacementFactory {
       ReplacementName::RandomizeText => new RandomizeText($max_length, $is_binary),
       ReplacementName::RandomizeEmail => new RandomizeEmail($max_length, $is_binary),
       ReplacementName::RandomizeNumber => new RandomizeNumber($column?->type === ColumnType::Number ? $this->checker->getMaxNumber($column) : NULL),
-      ReplacementName::Faker => $this->createFaker($rule),
+      ReplacementName::Faker => $this->createFaker($rule, $subject),
       ReplacementName::JsonData => new JsonData($this->createNested($rule, $subject)),
       ReplacementName::SerializedData => new SerializedData($this->createNested($rule, $subject)),
     };
@@ -227,7 +243,7 @@ class ReplacementFactory {
         throw new ConfigException(sprintf('%s has the binary column "%s" in its template.', $subject, $text));
       }
 
-      if (isset($this->rules[$text])) {
+      if ($this->hasReplacement($text)) {
         throw new ConfigException(sprintf('%s has "{%s}" in its template, but that column has a rule of its own. The template would write its real value.', $subject, $text));
       }
 
@@ -248,11 +264,16 @@ class ReplacementFactory {
   /**
    * Create the replacement that writes made-up values.
    */
-  protected function createFaker(Rule $rule): FakerValue {
+  protected function createFaker(Rule $rule, string $subject): FakerValue {
     /** @var array{formatter: string, arguments: list<mixed>} $parameters */
     $parameters = $rule->parameters;
 
-    return new FakerValue($parameters['formatter'], $parameters['arguments']);
+    try {
+      return new FakerValue($parameters['formatter'], $parameters['arguments']);
+    }
+    catch (\InvalidArgumentException $exception) {
+      throw new ConfigException(sprintf('%s has the formatter "%s", which %s.', $subject, $parameters['formatter'], $exception->getMessage()), 0, $exception);
+    }
   }
 
   /**

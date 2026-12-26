@@ -161,7 +161,7 @@ class PlanBuilder {
   }
 
   /**
-   * Get the rules of a table that change a value.
+   * Get the rules of the columns of a table.
    *
    * @return array<array-key, list<\DrevOps\Sanitizer\Database\Rule\Rule>>
    *   The rules, keyed by column.
@@ -183,11 +183,7 @@ class PlanBuilder {
         continue;
       }
 
-      $column_rules = $this->resolve($table->name, sprintf('rules for the column "%s"', $column), static fn(TableEntry $entry): ?array => $entry->columns[$column] ?? NULL) ?? [];
-
-      if (array_any($column_rules, static fn(Rule $rule): bool => $rule->name !== ReplacementName::Keep)) {
-        $rules[$column] = $column_rules;
-      }
+      $rules[$column] = $this->resolve($table->name, sprintf('rules for the column "%s"', $column), static fn(TableEntry $entry): ?array => $entry->columns[$column] ?? NULL) ?? [];
     }
 
     return $rules;

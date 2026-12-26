@@ -19,6 +19,16 @@ use DrevOps\Sanitizer\Database\Replacement\Template;
 class RuleParser {
 
   /**
+   * Matches a quoted text, a quoted name or a comment in SQL.
+   *
+   * The server runs the content of a comment that starts with an exclamation
+   * mark, so it is not matched.
+   */
+  protected const string SQL_WITHOUT_CODE = <<<'REGEX'
+    ~'(?:[^'\\]|\\.|'')*+'|"(?:[^"\\]|\\.|"")*+"|`(?:[^`]|``)*+`|/\*(?!M?!).*?\*/|(?:\#|--(?=\s|$))[^\n]*~s
+    REGEX;
+
+  /**
    * The words for what a dump has of a table.
    */
   protected const array MODES = [
@@ -121,8 +131,8 @@ class RuleParser {
       $where = $this->getText($entry['where'], $path . '.where');
 
       // The server reads it as a place for a value that nothing fills.
-      if (str_contains((string) preg_replace('/\'(?:[^\'\\\\]|\\\\.|\'\')*+\'|"(?:[^"\\\\]|\\\\.|"")*+"|`(?:[^`]|``)*+`/s', '', $where), '?')) {
-        throw new ConfigException(sprintf('"%s" has a "?" outside quotes.', $path . '.where'));
+      if (str_contains((string) preg_replace(static::SQL_WITHOUT_CODE, ' ', $where), '?')) {
+        throw new ConfigException(sprintf('"%s" has a "?" outside quotes and comments.', $path . '.where'));
       }
     }
 
@@ -337,7 +347,8 @@ class RuleParser {
         is_float($value) => Number::format($value),
         default => throw new ConfigException(sprintf('"%s" has a value that is not a text, a number or null. A date needs quotes, and a boolean is 0 or 1.', $path . '.' . $column)),
       }, $values);
-      sort($conditions[$column], SORT_STRING);
+      // NULL and an empty text are different values.
+      usort($conditions[$column], static fn(?string $a, ?string $b): int => ($a !== NULL) <=> ($b !== NULL) ?: strcmp((string) $a, (string) $b));
     }
 
     ksort($conditions, SORT_STRING);

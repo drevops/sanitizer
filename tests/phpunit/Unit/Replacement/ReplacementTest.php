@@ -113,6 +113,7 @@ final class ReplacementTest extends UnitTestCase {
   public function testFaker(): void {
     $this->assertMatchesRegularExpression('/^\d{4}-\d\d-\d\d$/D', (string) (new FakerValue('date', ['Y-m-d', '2005-12-31']))->replace('1980-01-01', []));
     $this->assertIsInt((new FakerValue('numberBetween', [1, 9]))->replace('', []));
+    $this->assertContains((new FakerValue('randomElement', [['a', 1]]))->replace('', []), ['a', 1]);
     $this->assertStringContainsString('@', (string) (new FakerValue('safeEmail'))->replace('a', []));
   }
 
@@ -143,30 +144,27 @@ final class ReplacementTest extends UnitTestCase {
     yield 'protected method' => ['callFormatWithMatches', [], 'is unknown'];
     yield 'object' => ['dateTime', [], 'does not return a text or a number'];
     yield 'list' => ['words', [], 'does not return a text or a number'];
+    yield 'item that is a list' => ['randomElement', [['a', 'b', 'c', 'd', []]], 'does not return a text or a number'];
+    yield 'item that is nothing' => ['RANDOMELEMENT', [['a', 'b', 'c', 'd', NULL]], 'does not return a text or a number'];
     yield 'boolean' => ['boolean', [], 'does not return a text or a number'];
     yield 'wrong argument' => ['date', [[]], 'does not accept its arguments'];
   }
 
   public function testFakerWithOtherResult(): void {
-    $replacement = NULL;
+    $replacement = new class('numerify') extends FakerValue {
 
-    // The formatter returns a text or NULL at random, and the constructor
-    // accepts only the text.
-    while (!$replacement instanceof FakerValue) {
-      try {
-        $replacement = new FakerValue('randomElement', [['text', NULL]]);
+      public function __construct(string $formatter) {
+        parent::__construct($formatter);
+
+        $this->callback = static fn(): null => NULL;
       }
-      catch (\InvalidArgumentException) {
-        continue;
-      }
-    }
+
+    };
 
     $this->expectException(\UnexpectedValueException::class);
-    $this->expectExceptionMessage('The Faker formatter "randomElement" did not return a text or a number.');
+    $this->expectExceptionMessage('The Faker formatter "numerify" did not return a text or a number.');
 
-    for ($i = 0; $i < 1000; $i++) {
-      $replacement->replace('Real', []);
-    }
+    $replacement->replace('Real', []);
   }
 
 }
