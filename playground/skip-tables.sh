@@ -15,12 +15,10 @@ sanitizer:
 profiles:
   members:
     db:
-      gdpr_dump:
-        tables:
-          member:
-            converters:
-              email:
-                converter: randomizeEmail
+      tables:
+        member:
+          columns:
+            email: randomizeEmail
 YAML
 
 step "Fill the database 'members' with invented data"

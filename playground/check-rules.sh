@@ -15,25 +15,20 @@ sanitizer:
 profiles:
   good:
     db:
-      gdpr_dump:
-        tables:
-          patient:
-            converters:
-              email:
-                converter: randomizeEmail
-          # No table has this name. That isn't an error, but the check lists it.
-          appointment:
-            truncate: true
+      tables:
+        patient:
+          columns:
+            email: randomizeEmail
+        # No table has this name. That isn't an error, but the check lists it.
+        appointment: structure
 
   # The same rule with a mistake: the column is "email", not "mail".
   mistake:
     db:
-      gdpr_dump:
-        tables:
-          patient:
-            converters:
-              mail:
-                converter: randomizeEmail
+      tables:
+        patient:
+          columns:
+            mail: randomizeEmail
 YAML
 
 step "Fill the database 'clinic' with invented data"

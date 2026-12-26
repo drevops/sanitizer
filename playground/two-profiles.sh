@@ -16,24 +16,18 @@ sanitizer:
 profiles:
   newsletter:
     db:
-      gdpr_dump:
-        tables:
-          subscriber:
-            converters:
-              email:
-                converter: randomizeEmail
+      tables:
+        subscriber:
+          columns:
+            email: randomizeEmail
 
   helpdesk:
     db:
-      gdpr_dump:
-        tables:
-          ticket:
-            converters:
-              requester:
-                converter: setValue
-                parameters: {value: Requester}
-              message:
-                converter: anonymizeText
+      tables:
+        ticket:
+          columns:
+            requester: {replace: setValue, value: Requester}
+            message: {replace: faker, formatter: sentence}
 YAML
 
 step "Fill the databases 'newsletter' and 'helpdesk' with invented data"

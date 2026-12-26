@@ -15,35 +15,20 @@ sanitizer:
 profiles:
   shop:
     db:
-      gdpr_dump:
-        tables:
-          customer:
-            converters:
-              # Every customer gets an address of their own, built from the ID.
-              email:
-                converter: chain
-                parameters:
-                  converters:
-                    - converter: fromContext
-                      parameters: {key: row_data.id}
-                    - converter: prependText
-                      parameters: {value: 'customer+'}
-                    - converter: appendText
-                      parameters: {value: '@localhost.localdomain'}
-              name:
-                converter: anonymizeText
-              phone:
-                converter: randomizeNumber
-              notes:
-                converter: setNull
+      tables:
+        customer:
+          columns:
+            # Every customer gets an address of their own, built from the ID.
+            email: {replace: template, text: 'customer+{id}@localhost.localdomain'}
+            name: {replace: faker, formatter: name}
+            phone: randomizeNumber
+            notes: setNull
 
-          payment:
-            # Failed payments are left out of the dump.
-            where: "status <> 'failed'"
-            converters:
-              card_holder:
-                converter: setValue
-                parameters: {value: Test Customer}
+        payment:
+          # Failed payments are left out of the dump.
+          where: "status <> 'failed'"
+          columns:
+            card_holder: {replace: setValue, value: Test Customer}
 YAML
 
 step "Fill the database 'shop' with invented data"
