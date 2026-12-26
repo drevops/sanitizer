@@ -292,7 +292,7 @@ Without a target directory, `export files` writes a tar archive to standard outp
 ./sanitizer.phar export files sites/default/files | gzip > files.tar.gz
 ```
 
-A failed run can leave an incomplete archive there. Before you use it, check the exit code of `export files`. In Bash, run `set -o pipefail` first, so the pipeline returns that code. To unpack the archive, use GNU tar or BSD tar.
+Save the archive outside the source, so the site can't serve it to visitors. A failed run can leave an incomplete archive. Before you use it, check the exit code of `export files`. In Bash, run `set -o pipefail` first, so the pipeline returns that code. To unpack the archive, use GNU tar or BSD tar.
 
 After a complete copy, `export files` prints a report to standard error:
 
