@@ -5,5 +5,6 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-docker compose --file compose.yml down --volumes
+# The files scenarios work without Docker, so remove their output first.
 rm -rf output
+docker compose --file compose.yml down --volumes

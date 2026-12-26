@@ -405,9 +405,13 @@ of the test. The functional tests add no coverage.
 ### Playground
 
 `playground/` has 1 Bash file for each scenario, for a person to run and read. It
-holds the whole scenario: the configuration, the SQL and the steps. Only the
-helpers that every scenario uses go in `playground/helper.sh`. `playground/README.md`
-lists the scenarios.
+holds the whole scenario: the configuration, the SQL or the files, and the steps.
+Only shared helpers go in other files. `playground/README.md` lists the scenarios.
+
+- A database scenario sources `playground/helper.sh`.
+- A files scenario sources `playground/files-helper.sh`, which sources `helper.sh`.
+  It needs no Docker. `create-file.php` creates the photos and documents, and
+  `show-files.php` prints the files and their text.
 
 The `Playground` CI job runs the scenarios that it names, so add a new one to
 `.github/workflows/test-php.yml`. It checks the exit codes, not the values.
