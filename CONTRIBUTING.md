@@ -166,6 +166,8 @@ To compare your change with `main` on your own machine:
    rm -r .logs/benchmark-files
    ```
 
+   If you set `SANITIZER_BENCHMARK_DIR`, remove that directory in place of `.logs/benchmark-files`.
+
 To measure only your own code, run `composer benchmark` after step 3.
 
 ## Submit a change
