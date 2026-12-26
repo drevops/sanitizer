@@ -504,12 +504,12 @@ The exit code shows the result:
 
 ### Supported database servers
 
-CI exports a database without rules from each of these servers, loads the dump into the same version and compares the copy with the original:
+CI tests the current and the previous version of each server. It exports a database without rules, loads the dump into the same version and compares the copy with the original:
 
-| Server  | Versions                      |
-|---------|-------------------------------|
-| MySQL   | 8.0, 8.4, 9.7                 |
-| MariaDB | 10.6, 10.11, 11.4, 11.8, 12.3 |
+| Server  | Supported versions            | Tested in CI |
+|---------|-------------------------------|--------------|
+| MySQL   | 8.0, 8.4, 9.7                 | 8.4, 9.7     |
+| MariaDB | 10.6, 10.11, 11.4, 11.8, 12.3 | 11.8, 12.3   |
 
 A copy differs from the original in these ways:
 
