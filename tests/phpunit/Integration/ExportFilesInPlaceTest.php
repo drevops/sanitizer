@@ -501,7 +501,9 @@ final class ExportFilesInPlaceTest extends IntegrationTestCase {
       #[\Override]
       public function walkForChanges(): \Generator {
         // The null byte makes 2 names from 1.
-        yield from $this->storeNames(["a\0file/b"], $this->source . '/');
+        foreach ($this->storeNames(["a\0file/b"], $this->source . '/') as $name) {
+          yield $name;
+        }
       }
 
     };
