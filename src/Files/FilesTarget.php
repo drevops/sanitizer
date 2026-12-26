@@ -28,10 +28,10 @@ class FilesTarget implements TargetInterface {
    *
    * The arguments are the directory, the name of the marker, and "new" when the
    * run created the directory. The marker goes last, so it stays for as long as
-   * there is anything else to remove. It is looked for from inside the
-   * directory, because the path can lead to another one by then.
+   * there is anything else to remove. The script starts inside the directory,
+   * because the path can lead to another one at the end of the run.
    */
-  protected const string CLEANUP_SCRIPT = 'cd -- "$1" && [ -f "./$2" ] || exit 0; find . ! -name . ! -name "$2" -prune -exec rm -rf -- {} + && rm -f -- "$2" && cd / && [ "$3" = new ] && rmdir -- "$1"';
+  protected const string CLEANUP_SCRIPT = '[ -f "./$2" ] || exit 0; find . ! -name . ! -name "$2" -prune -exec rm -rf -- {} + && rm -f -- "$2" && cd / && [ "$3" = new ] && rmdir -- "$1"';
 
   /**
    * Absolute path to the directory, with links resolved.
@@ -121,7 +121,8 @@ class FilesTarget implements TargetInterface {
     }
 
     $this->marker = $marker;
-    $this->cleanupProcess->start(static::CLEANUP_SCRIPT, [$this->target, $marker, $is_new ? 'new' : '']);
+    $arguments = [$this->target, $marker, $is_new ? 'new' : ''];
+    $this->runInTarget(fn() => $this->cleanupProcess->start(static::CLEANUP_SCRIPT, $arguments));
   }
 
   /**

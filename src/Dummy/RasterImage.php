@@ -214,11 +214,13 @@ class RasterImage {
     }
 
     try {
-      $start = (string) @stream_get_contents($handle, self::MAX_READ);
+      $start = (string) @fread($handle, 3);
 
-      if (str_starts_with($start, "\xFF\xD8\xFF")) {
+      if ($start === "\xFF\xD8\xFF") {
         return $this->readJpegSize($handle);
       }
+
+      $start .= @stream_get_contents($handle, self::MAX_READ - strlen($start));
     }
     finally {
       fclose($handle);

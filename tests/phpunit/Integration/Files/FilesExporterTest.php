@@ -380,12 +380,8 @@ final class FilesExporterTest extends IntegrationTestCase {
 
   public function testCleanupProcessNeedsMarker(): void {
     File::dump($this->target . '/a.txt', 'a');
-    $script = (new \ReflectionClassConstant(FilesTarget::class, 'CLEANUP_SCRIPT'))->getValue();
-    $this->assertIsString($script);
 
-    $process = new CleanupProcess();
-    $process->start($script, [$this->target, '.sanitizer-0.tmp', 'new']);
-    $process->stop();
+    $this->startCleanup()->stop();
 
     $this->assertFileExists($this->target . '/a.txt');
   }
@@ -393,14 +389,47 @@ final class FilesExporterTest extends IntegrationTestCase {
   public function testCleanupProcessRemovesContent(): void {
     File::dump($this->target . '/directory/a.txt', 'a');
     File::dump($this->target . '/.sanitizer-0.tmp', '');
-    $script = (new \ReflectionClassConstant(FilesTarget::class, 'CLEANUP_SCRIPT'))->getValue();
-    $this->assertIsString($script);
 
-    $process = new CleanupProcess();
-    $process->start($script, [$this->target, '.sanitizer-0.tmp', 'new']);
-    $process->stop();
+    $this->startCleanup()->stop();
 
     $this->assertDirectoryDoesNotExist($this->target);
+  }
+
+  public function testCleanupProcessIgnoresReplacedTarget(): void {
+    $moved = self::$sut . '/moved';
+    $outside = self::$sut . '/outside';
+    File::dump($this->target . '/a.txt', 'a');
+    File::dump($this->target . '/.sanitizer-0.tmp', '');
+    File::dump($outside . '/.sanitizer-0.tmp', '');
+
+    $process = $this->startCleanup();
+    rename($this->target, $moved);
+    symlink($outside, $this->target);
+    $process->stop();
+
+    $this->assertFileExists($outside . '/a.txt');
+    $this->assertFileExists($outside . '/.sanitizer-0.tmp');
+    $this->assertSame(['.', '..'], scandir($moved));
+  }
+
+  /**
+   * Start the process that removes an incomplete copy, as the target does.
+   */
+  protected function startCleanup(): CleanupProcess {
+    $script = (new \ReflectionClassConstant(FilesTarget::class, 'CLEANUP_SCRIPT'))->getValue();
+    $this->assertIsString($script);
+    $previous = (string) getcwd();
+    $process = new CleanupProcess();
+    chdir($this->target);
+
+    try {
+      $process->start($script, [$this->target, '.sanitizer-0.tmp', 'new']);
+    }
+    finally {
+      chdir($previous);
+    }
+
+    return $process;
   }
 
   #[DataProvider('dataProviderArchiveWithChangedSize')]
