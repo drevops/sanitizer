@@ -286,6 +286,14 @@ To leave out more files in 1 run, use `--exclude` or the `SANITIZER_FILES_EXCLUD
 ./sanitizer.phar export files --exclude='styles/**,**/*.zip' sites/default/files files-copy
 ```
 
+Without a target directory, `export files` writes a tar archive to standard output, so you can compress it or send it to another machine without saving a copy first:
+
+```bash
+./sanitizer.phar export files sites/default/files | gzip > files.tar.gz
+```
+
+A failed run can leave an incomplete archive there. Before you use it, check the exit code of `export files`. In Bash, run `set -o pipefail` first, so the pipeline returns that code. To unpack the archive, use GNU tar or BSD tar.
+
 After a complete copy, `export files` prints a report to standard error:
 
 ```text
@@ -297,9 +305,11 @@ Links left out: 1
 Sockets, pipes and devices left out: 0
 ```
 
+For an archive, the report also counts the files that got shorter while Sanitizer read them. The archive has zero bytes in place of the missing content.
+
 The copy has no empty directories. Files and directories keep their permissions, limited by the umask.
 
-Until the copy is complete, the directory has a file named `.sanitizer-*.tmp`. A failed or interrupted run removes everything it wrote. If that file is still there after a run, the copy is incomplete, so delete it.
+Until the copy is complete, the target directory has a file named `.sanitizer-*.tmp`. A failed or interrupted run removes everything it wrote. If that file is still there after a run, the copy is incomplete, so delete it.
 
 The exit code shows the result:
 
@@ -307,7 +317,7 @@ The exit code shows the result:
 |-----------|--------------------------------------------------------------------------------------|
 | 0         | The copy is complete.                                                                |
 | 1         | A file or a directory can't be read or written.                                      |
-| 2         | The configuration, an option or the target directory is wrong. Nothing was written.  |
+| 2         | The configuration, an option or the target is wrong. Nothing was written.            |
 | Over 128  | A signal stopped the run, such as 130 for <kbd>Ctrl-C</kbd>.                         |
 
 ### Check the rules

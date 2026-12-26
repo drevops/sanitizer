@@ -171,13 +171,29 @@ and for `check files`, so both have the same labels:
   the open file.
 - It skips a file that is no longer there.
 
-`FilesTarget` is where the copy goes:
+`TargetInterface` is where the copy goes. `FilesTarget` is a directory and `TarTarget`
+is a tar archive on standard output. `FilesExporter` makes the same decisions for both.
+
+`FilesTarget`:
 
 - It has a marker file, `.sanitizer-*.tmp`, from the start of the run to the end.
   While the marker is there, everything in the directory is removed when the run
   ends. `commit()` deletes the marker, and nothing is removed after that.
 - `FileCallTrait` turns PHP's warnings into a `FilesException`. A read that fails in
   the middle of a file gives only a warning.
+
+`TarTarget`:
+
+- It writes the size of a file before the content, so it cuts or fills the content to
+  that size. The site can change the file at any time.
+- It writes each directory before its files, and holds only the last directory in
+  memory. This needs the order of `FileWalker`, which finishes a directory before it
+  leaves it.
+- It applies the umask itself, because the root user unpacks permissions as they are.
+- `commit()` writes the 2 empty blocks at the end. Never write them after an error.
+
+`src/Tar/TarHeader.php` creates the headers for `TarTarget` and for the dummy archives.
+It writes the GNU format, because the pax format can't store every name.
 
 `src/Process/CleanupProcess.php` runs a script when the app ends, for `FilesTarget`
 and `DumpTarget`. The script runs after a complete run too, so it has to check that
