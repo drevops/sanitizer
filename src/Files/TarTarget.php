@@ -61,6 +61,8 @@ class TarTarget implements TargetInterface {
    */
   public function open(string $source): void {
     $this->source = $source;
+    $this->directory = '';
+    $this->filledCount = 0;
     $this->time = time();
     $this->file = $this->call('Cannot write the archive', fn(): mixed => fopen($this->path, 'wb'));
 

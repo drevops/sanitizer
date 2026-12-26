@@ -247,6 +247,20 @@ final class FilesExporterTest extends IntegrationTestCase {
     yield 'emptied' => [1000, 0, 1];
   }
 
+  public function testSecondArchive(): void {
+    $target = new TarTarget(self::$sut . '/copy.tar');
+
+    foreach ([1, 2] as $run) {
+      $target->open($this->source);
+      $target->write('directory/a.txt', ['a'], 0644, 2);
+      $target->commit();
+      $target->close();
+
+      $this->assertSame(1, $target->getFilledCount(), 'Run ' . $run);
+      $this->assertStringStartsWith("directory/\0", File::read(self::$sut . '/copy.tar'));
+    }
+  }
+
   public function testArchiveIsNotOpen(): void {
     $this->expectException(\LogicException::class);
     $this->expectExceptionMessage('The archive is not open.');
