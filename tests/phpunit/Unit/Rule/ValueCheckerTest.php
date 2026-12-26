@@ -45,13 +45,24 @@ final class ValueCheckerTest extends UnitTestCase {
     yield 'decimal' => ['decimal', 'decimal(5,2)', NULL, ['999.99', '-999.99', '0.123', '999.994'], ['1000', '-1000', '999.995', '-999.995']];
     yield 'decimal without a fraction' => ['decimal', 'decimal(2,0)', NULL, ['99', '99.4'], ['100', '99.5']];
     yield 'float' => ['float', 'float', NULL, ['3.4e38', '0.5'], ['3.5e38', 'text']];
+    yield 'float with a scale' => ['float', 'float(5,2)', NULL, ['999.99', '999.994', '-0.123'], ['1000', '-1000', '999.995']];
+    yield 'double with a scale' => ['double', 'double(5,2) unsigned', NULL, ['999.99'], ['1000', '-1']];
+    yield 'float with only a precision' => ['float', 'float(5)', NULL, ['3.4e38'], ['3.5e38']];
+    yield 'float with a large scale' => ['float', 'float(60,2)', NULL, ['3.4e38'], ['3.5e38']];
     yield 'double' => ['double', 'double', NULL, ['1.7e308', '-5'], ['']];
     yield 'json' => ['json', 'json', NULL, ['{}', '"a"', 'null'], ['', 'text', '{']];
     yield 'enum' => ['enum', "enum('a','it''s','b,c')", NULL, ['a', 'A', "it's", 'b,c'], ['', 'b', 'a,it']];
     yield 'set' => ['set', "set('a','b')", NULL, ['', 'a', 'b,a'], ['c', 'a,c']];
     yield 'date' => ['date', 'date', NULL, ['2026-12-31', '0000-00-00'], ['2026-02-30', '31.12.2026', '']];
     yield 'datetime' => ['datetime', 'datetime(6)', NULL, ['2026-12-31', '2026-12-31 23:59:59', '2026-12-31T23:59', '2026-12-31 23:59:59.123456'], ['2026-12-31 24:00:00', '2026-13-01 00:00:00', 'now', '']];
-    yield 'timestamp' => ['timestamp', 'timestamp', NULL, ['2026-12-31 23:59:59'], ['text']];
+    yield 'timestamp' => [
+      'timestamp',
+      'timestamp',
+      NULL,
+      ['2026-12-31 23:59:59', '1970-01-01 00:00:01', '2038-01-19T03:14:07', '2038-01-19 03:14:07.999999', '2038-01-19', '0000-00-00 00:00:00'],
+      ['text', '1970-01-01', '1970-01-01 00:00:00', '1969-12-31', '2038-01-19 03:14:08', '2038-01-20', '2500-01-01 00:00:00'],
+    ];
+    yield 'datetime outside the range of a timestamp' => ['datetime', 'datetime', NULL, ['2500-01-01 00:00:00', '1900-01-01'], []];
     yield 'time' => ['time', 'time', NULL, ['23:59:59', '-838:59:59', '10:00'], ['839:00:00', '10', '']];
     yield 'year' => ['year', 'year', NULL, ['2026', '0', '1901'], ['1900', '2156', 'text']];
     yield 'unknown type' => ['inet6', 'inet6', NULL, ['anything'], []];

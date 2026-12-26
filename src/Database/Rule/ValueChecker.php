@@ -28,6 +28,18 @@ class ValueChecker {
   ];
 
   /**
+   * The highest number of a "FLOAT" column.
+   */
+  protected const string MAX_FLOAT = '3.402823466E+38';
+
+  /**
+   * The first and the last "TIMESTAMP" that every supported server can store.
+   *
+   * They are in UTC, the time zone of the dump.
+   */
+  protected const array TIMESTAMPS = ['1970-01-01 00:00:01', '2038-01-19 03:14:07'];
+
+  /**
    * Find out why a value doesn't fit a column.
    *
    * @return string|null
@@ -51,7 +63,7 @@ class ValueChecker {
       'enum' => $this->hasMembers($column, [$value]) ? NULL : 'is not in the list of the column',
       'set' => $value === '' || $this->hasMembers($column, explode(',', $value)) ? NULL : 'is not in the list of the column',
       'date' => $this->isDate($value) ? NULL : 'is not a date such as "2026-12-31"',
-      'datetime', 'timestamp' => $this->isDateTime($value) ? NULL : 'is not a date and time such as "2026-12-31 23:59:59"',
+      'datetime', 'timestamp' => $this->getDateTimeProblem($column, $value),
       'time' => preg_match('/^-?\d{1,3}:[0-5]\d(:[0-5]\d(\.\d{1,6})?)?$/D', $value) === 1 && abs((int) $value) <= 838 ? NULL : 'is not a time such as "23:59:59"',
       'year' => preg_match('/^\d{1,4}$/D', $value) === 1 && ((int) $value === 0 || ((int) $value >= 1901 && (int) $value <= 2155)) ? NULL : 'is not a year from 1901 to 2155',
       default => NULL,
@@ -72,10 +84,15 @@ class ValueChecker {
     $size = (int) ($matches[1] ?? 0);
     $scale = (int) ($matches[2] ?? 0);
 
+    if ($this->hasFixedScale($column)) {
+      $max = rtrim('0' . str_repeat('9', max($size, 1) - $scale) . '.' . str_repeat('9', $scale), '.');
+
+      return $column->dataType === 'float' && Number::isGreater($max, static::MAX_FLOAT) ? static::MAX_FLOAT : $max;
+    }
+
     return match ($column->dataType) {
       'bit' => $size >= 64 ? static::INTEGERS['bigint'][1] : (string) (PHP_INT_MAX >> (63 - max($size, 1))),
-      'decimal' => rtrim('0' . str_repeat('9', max($size, 1) - $scale) . '.' . str_repeat('9', $scale), '.'),
-      'float' => '3.402823466E+38',
+      'float' => static::MAX_FLOAT,
       default => Number::format(PHP_FLOAT_MAX),
     };
   }
@@ -102,8 +119,8 @@ class ValueChecker {
 
     $max = $this->getMaxNumber($column);
 
-    if ($column->dataType === 'decimal') {
-      // The server rounds to the digits that a decimal has. From this number,
+    if ($this->hasFixedScale($column) && $max !== static::MAX_FLOAT) {
+      // The server rounds to the digits that the column has. From this number,
       // the result has 1 digit too many.
       $limit = $max . (str_contains($max, '.') ? '5' : '.5');
 
@@ -113,6 +130,31 @@ class ValueChecker {
     $is_lowest = $is_negative && isset(static::INTEGERS[$column->dataType]) && $size === substr_replace($max, (string) ((int) substr($max, -1) + 1), -1);
 
     return Number::isGreater($size, $max) && !$is_lowest ? 'is out of the range of the column' : NULL;
+  }
+
+  /**
+   * Check if a number column has a fixed number of digits after the point.
+   */
+  protected function hasFixedScale(Column $column): bool {
+    return $column->dataType === 'decimal' || preg_match('/^(float|double)\(\d+,\d+\)/i', $column->definition) === 1;
+  }
+
+  /**
+   * Find out why a value doesn't fit a "DATETIME" or "TIMESTAMP" column.
+   */
+  protected function getDateTimeProblem(Column $column, string $value): ?string {
+    if (!$this->isDateTime($value)) {
+      return 'is not a date and time such as "2026-12-31 23:59:59"';
+    }
+
+    if ($column->dataType === 'datetime' || str_starts_with($value, '0000-00-00')) {
+      return NULL;
+    }
+
+    [$first, $last] = static::TIMESTAMPS;
+    $seconds = substr(strtr($value, 'T', ' '), 0, 19);
+
+    return $seconds < $first || $seconds > $last ? 'is out of the range of the column' : NULL;
   }
 
   /**
