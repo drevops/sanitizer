@@ -93,6 +93,13 @@ final class PipelineConfigurationTest extends IntegrationTestCase {
     }
   }
 
+  public function testTagKeepsReleaseNotes(): void {
+    $workflow = Yaml::parseFile(self::$root . '/.github/workflows/draft-release-notes.yml');
+    $this->assertIsArray($workflow);
+
+    $this->assertSame(['push' => ['branches' => ['main']]], $workflow['on']);
+  }
+
   public function testTitlesInReleaseNotesAreEscaped(): void {
     $configuration = Yaml::parseFile(self::$root . '/.github/release-drafter.yml');
     $this->assertIsArray($configuration);
