@@ -44,7 +44,7 @@ Sanitizer checks the keys of every profile in each run. An unknown key is an err
 
 ## Rules for tables
 
-Each entry in `tables` is for the table with that name. In a name, `*` stands for any characters, and upper and lower case differ. An entry is 1 of these words, or a map:
+Each entry in `tables` is for the table with that name. In a name, `*` stands for any characters, and upper and lower case differ. An entry is 1 of these words, or a group of keys:
 
 | Word        | In the dump                 |
 |-------------|-----------------------------|
@@ -52,7 +52,7 @@ Each entry in `tables` is for the table with that name. In a name, `*` stands fo
 | `structure` | The table without its rows. |
 | `exclude`   | Nothing.                    |
 
-A map can have these 3 keys:
+These are the 3 keys of a group:
 
 | Key       | Value                                                                                    |
 |-----------|------------------------------------------------------------------------------------------|
@@ -110,7 +110,12 @@ tables:
 
 ## Rules for columns
 
-A replacement is a way to create the new value. A rule is the name of a replacement, or a map with the name in `replace` and its parameters beside it. This example uses each of the 10 replacements:
+A rule for a column says which replacement creates the new value. You can write it in 2 ways:
+
+- For a replacement without parameters, write its name: `phone: randomizeNumber`.
+- For a replacement with parameters, write braces. Put the name after `replace`, and add the parameters: `username: {replace: template, text: 'user{id}'}`.
+
+This example uses each of the 10 replacements:
 
 ```yaml
 tables:
@@ -139,7 +144,7 @@ These are the replacements and their parameters:
 | `randomizeText`   | Random lowercase letters and digits, as many as the real value has characters, but at least 3.                 | None                                    |
 | `randomizeNumber` | A random digit for each digit. Everything else stays, such as spaces.                                          | None                                    |
 | `randomizeEmail`  | A random name at `example.com`, `example.net` or `example.org`.                                                | None                                    |
-| `faker`           | A made-up value from a [formatter of Faker](https://fakerphp.org/formatters/), in US English.                  | `formatter`, and `arguments` (optional) |
+| `faker`           | A made-up value that looks real, such as a name. See [Use Faker](#use-faker).                                  | `formatter`, and `arguments` (optional) |
 | `jsonData`        | The same JSON with [new values at some paths](#values-inside-json-and-serialized-php).                         | `values`                                |
 | `serializedData`  | The same serialized PHP with [new values at some paths](#values-inside-json-and-serialized-php).               | `values`                                |
 
@@ -167,17 +172,59 @@ The value of `label` for row 7 is `Customer 7 of {shop}`.
 
 ### Use Faker
 
-`formatter` is the name of the formatter, and `arguments` is a list for it. Quote each date:
+[Faker](https://fakerphp.org) is a PHP library that makes up values that look real, such as names, addresses and dates. It ships with Sanitizer. Use it when people who work with the copy need realistic data on the screen.
+
+A formatter is a function of Faker that makes up 1 kind of value. Name it in `formatter`:
 
 ```yaml
 columns:
   name: {replace: faker, formatter: name}
+  mail: {replace: faker, formatter: safeEmail}
+```
+
+For each row, Sanitizer calls the formatter and writes the result in place of the real value:
+
+| Column | In the site        | In the copy           |
+|--------|--------------------|-----------------------|
+| `name` | `Ava Lindstrom`    | `Travis Abbott DVM`   |
+| `mail` | `ava@mail.example` | `jonas90@example.com` |
+
+These formatters fit common columns. The [Faker documentation](https://fakerphp.org/formatters/) lists the others:
+
+| Formatter       | Example of a value                          |
+|-----------------|---------------------------------------------|
+| `name`          | `Travis Abbott DVM`                         |
+| `firstName`     | `Abigail`                                   |
+| `lastName`      | `Hilpert`                                   |
+| `safeEmail`     | `jonas90@example.com`                       |
+| `userName`      | `wehner.georgiana`                          |
+| `phoneNumber`   | `(817) 706-3795`                            |
+| `streetAddress` | `9186 Crist Brooks`                         |
+| `city`          | `Bergstromshire`                            |
+| `company`       | `Reinger-Johnston`                          |
+| `jobTitle`      | `Carpet Installer`                          |
+| `sentence`      | `Rem et cum veniam officiis nihil.`         |
+| `date`          | `1970-12-07`                                |
+| `numberBetween` | `74`                                        |
+
+Some formatters take arguments, which limit or format the value. Write them as a list in `arguments`, in the order that the Faker documentation gives. In this example, `date` gets a format and the latest date:
+
+```yaml
+columns:
   born: {replace: faker, formatter: date, arguments: ['Y-m-d', '2005-12-31']}
 ```
 
-Sanitizer refuses the formatters that copy, download or create files or run a function, such as `file` and `image`. It also refuses the ones that don't return a text or a number, such as `dateTime`.
+The values of `born` are then dates up to the end of 2005. Quote each date, because YAML turns a date without quotes into a number.
 
-`faker` is the slowest replacement. [Time and memory](../README.md#time-and-memory) has the numbers.
+Know these limits before you use Faker:
+
+- **Every value is random.** It has no link to the real value, and the next export has other values. A person who is in 2 tables gets a different name in each.
+- **Values can repeat.** For a column with a unique index, use [`template`](#write-a-template).
+- **Values are in US English**, such as names and phone numbers.
+- **`email` can make up an address that exists.** Use `safeEmail`, which writes only addresses at `example.com`, `example.net` and `example.org`.
+- **It's the slowest replacement.** [Time and memory](../README.md#time-and-memory) has the numbers.
+
+Sanitizer refuses the formatters that copy, download or create files or run a function, such as `file` and `image`. It also refuses the ones that don't return a text or a number, such as `dateTime`.
 
 ### Use another rule for some rows
 
@@ -221,7 +268,7 @@ tables:
 These rules apply to `values`:
 
 - A value at a path that you don't name stays real.
-- A path to a list or a map replaces every value in it, at any depth. The keys stay.
+- A path to a value that holds other values replaces all of them, at any depth. The keys stay.
 - The longest path wins, in any order of the lines.
 - A key with a dot in its name can't be reached. Use the path above it.
 - Each rule can be any replacement except `jsonData` and `serializedData`. It can't have `when`.
@@ -230,36 +277,63 @@ If Sanitizer can't read a value, the dump has an empty structure in its place. T
 
 ## Rules for files
 
-Each line of `files.map` has a pattern and an action. The last line that matches a file wins, so write general lines first and exceptions after them. A file that no line matches gets a generated dummy:
+Sanitizer replaces the content of every file with a dummy, which is a small generated file of the same type. To treat some files differently, write rules for them under `files.map`.
+
+`map` is a list of lines. Each line is 1 rule with 2 parts:
+
+- On the left, a pattern says which files the rule is for, such as `'forms/*.pdf'`.
+- On the right, an action says what the copy gets in place of those files, such as `exclude`.
+
+This example uses each of the 5 actions:
 
 ```yaml
-map:
-  '**': keep
-  'private/**': dummy
-  'private/logo.svg': keep
-  'pages/*.html': {dummy: 'A dummy page.'}
-  'forms/*.pdf': {file: dummies/form.pdf}
-  '/invoice-\d+/i': dummy
-  'tmp/**': exclude
+files:
+  map:
+    'logo.svg': keep
+    'photos/**': dummy
+    'pages/*.html': {dummy: 'A dummy page.'}
+    'forms/*.pdf': {file: dummies/form.pdf}
+    'tmp/**': exclude
 ```
+
+The lines have these results:
+
+| Line                                      | Files                          | In the copy                                    |
+|-------------------------------------------|--------------------------------|------------------------------------------------|
+| `'logo.svg': keep`                        | `logo.svg`                     | The real file.                                 |
+| `'photos/**': dummy`                      | Everything in `photos`         | A dummy of the same type.                      |
+| `'pages/*.html': {dummy: 'A dummy page.'}` | The HTML files in `pages`     | A dummy that says `A dummy page.`              |
+| `'forms/*.pdf': {file: dummies/form.pdf}` | The PDF files in `forms`       | The content of your own file, `dummies/form.pdf`. |
+| `'tmp/**': exclude`                       | Everything in `tmp`            | Nothing. The files are left out.               |
+
+The path of your own file starts from the directory of `sanitizer.yml`. Your file replaces only files of its own type. With `'forms/**': {file: dummies/form.pdf}`, `forms/leave.docx` gets a dummy.
+
+### When 2 lines match a file
+
+The last line that matches a file wins. Write the general line first and the exception after it:
+
+```yaml
+files:
+  map:
+    'photos/**': keep
+    'photos/staff/**': dummy
+```
+
+These lines have the following results:
+
+| File                   | Lines that match                    | In the copy   |
+|------------------------|-------------------------------------|---------------|
+| `photos/beach.jpg`     | `photos/**`                         | The real file |
+| `photos/staff/ava.jpg` | `photos/**`, then `photos/staff/**` | A dummy       |
+| `cv.pdf`               | None                                | A dummy       |
+
+In the opposite order, `photos/**` would win for both photos, and the copy would have the real photo of Ava.
 
 The lines of a preset go before yours, so yours win.
 
-These are the actions:
-
-| Action            | In the copy                                                                         |
-|-------------------|-------------------------------------------------------------------------------------|
-| `keep`            | The real content.                                                                   |
-| `dummy`           | A generated file of the same type.                                                  |
-| `{dummy: <text>}` | A generated file with this text.                                                    |
-| `{file: <path>}`  | The content of your own file. The path starts from the directory of `sanitizer.yml`. |
-| `exclude`         | Nothing. The file is left out.                                                      |
-
-A file from `file` replaces only files of its own type. With `'forms/**': {file: dummies/form.pdf}`, `forms/leave.docx` gets a generated dummy.
-
 ### Patterns
 
-Sanitizer compares a pattern with the path of the file inside the source directory, such as `forms/2024/leave.pdf`:
+A pattern is compared with the path of each file inside the directory that you export. For `export files sites/default/files`, the pattern for `sites/default/files/icons/home.svg` is `icons/home.svg`. These are examples of patterns:
 
 | Pattern         | Matches                                                | Doesn't match          |
 |-----------------|--------------------------------------------------------|------------------------|
@@ -271,7 +345,12 @@ Sanitizer compares a pattern with the path of the file inside the source directo
 
 `*` stands for any characters except `/`. `**` stands for any number of directories, and has to be a whole part of the path. At the end of a pattern, it stands for every file below. Upper and lower case are the same.
 
-A pattern that starts with `/` is a regular expression of PHP. It can match any part of the path, so `/invoice-\d+/i` matches `2024/Invoice-7.pdf`. To match only at the start, begin with `^`. Without `i` at the end, upper and lower case differ.
+A pattern that starts with `/` is a regular expression of PHP. It can match any part of the path, so `/invoice-\d+/i` matches `2024/Invoice-7.pdf`. To match only at the start, begin with `^`. Without `i` at the end, upper and lower case differ. This line leaves out every invoice:
+
+```yaml
+map:
+  '/invoice-\d+/i': exclude
+```
 
 ### Text of the dummies
 

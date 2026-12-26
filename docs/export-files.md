@@ -8,7 +8,7 @@ Follow this page to make a sanitized copy of a site's files directory, or to san
 
 To export a files directory:
 
-1. Create `sanitizer.yml` in the current directory. Under `map`, write a line for each group of files. The last line that matches a file wins:
+1. Create `sanitizer.yml` in the current directory. Under `map`, write a line for each group of files that needs something other than a dummy. Each line has the files on the left and what to do with them on the right:
 
    ```yaml
    sanitizer:
@@ -24,7 +24,7 @@ To export a files directory:
            'tmp/**': exclude
    ```
 
-   For every pattern and action, see [Rules for files](configuration.md#rules-for-files).
+   This profile keeps the logo and the icons, and sets the text of the HTML dummies. It puts your own empty form in place of each PDF in `forms`, and leaves out everything in `tmp`. For every pattern and action, see [Rules for files](configuration.md#rules-for-files).
 
 2. [Check the rules](#check-the-rules) to see what happens to each file.
 3. Write the copy to a directory that is empty or doesn't exist yet. It has to be outside the source:
@@ -82,7 +82,7 @@ Until the copy is complete, the target directory has a file named `.sanitizer-*.
 
 ## Leave out more files in 1 run
 
-To leave out more files than the profile does, use `--exclude`. It wins over every line of `map`:
+To leave out more files than the profile does, use `--exclude`. It wins over every rule in `sanitizer.yml`:
 
 ```bash
 ./sanitizer.phar export files --exclude='styles/**,**/*.zip' sites/default/files files-copy
@@ -150,5 +150,5 @@ rm -r ~/.cache/sanitizer
 
 ## What's next
 
-- To write the lines of `map`, read [Rules for files](configuration.md#rules-for-files).
+- To write rules for files, read [Rules for files](configuration.md#rules-for-files).
 - For the options, variables and exit codes, read [Commands](commands.md#export-files).

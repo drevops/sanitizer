@@ -28,6 +28,85 @@
 
 Sanitizer is a command-line app that makes a sanitized copy of a site's database and files. Developers can work with the copy without the personal data of real people. The `drupal` preset has rules for Drupal 8 or later, and you can write rules for any other site with MySQL or MariaDB.
 
+## What Sanitizer does
+
+You write rules in a file named `sanitizer.yml`. Sanitizer reads the site, applies the rules and writes a copy. The next 2 examples show only the rules. For a complete `sanitizer.yml`, see the [quick start](#quick-start-for-drupal).
+
+### Sanitize a database
+
+Rules for the database go under `tables`. You name a table, then a column, then what to put in place of its values:
+
+```yaml
+tables:
+  customer:
+    columns:
+      # A made-up name.
+      full_name: {replace: faker, formatter: name}
+      # An address with the ID of the row in it.
+      email: {replace: template, text: 'customer+{id}@example.com'}
+      # A random digit for each digit.
+      phone: randomizeNumber
+      # No value at all.
+      notes: setNull
+  payment:
+    # Only the payments that didn't fail.
+    where: "status <> 'failed'"
+  # Every table with a name that ends in "_log", without its rows.
+  '*_log': structure
+```
+
+This is 1 customer before and after the export:
+
+| Column      | In the site        | In the copy              |
+|-------------|--------------------|--------------------------|
+| `id`        | `7`                | `7`                      |
+| `full_name` | `Ava Lindstrom`    | `Anastacio Kirlin II`    |
+| `email`     | `ava@mail.example` | `customer+7@example.com` |
+| `phone`     | `+61 491 570 006`  | `+85 440 326 478`        |
+| `notes`     | `Call after 5 pm`  | `NULL`                   |
+| `country`   | `Australia`        | `Australia`              |
+
+`id` and `country` have no rule, so their values are real.
+
+The made-up name comes from [Faker](https://fakerphp.org), a library that ships with Sanitizer. It can also make up companies, addresses, phone numbers, dates and more. [Use Faker](docs/configuration.md#use-faker) shows how to choose the kind of value.
+
+Sanitizer can also replace a value inside JSON or serialized PHP. For all the replacements, see [Rules for columns](docs/configuration.md#rules-for-columns).
+
+### Sanitize files
+
+Sanitizer replaces the content of every file with a dummy, unless you say otherwise. A dummy is a small generated file of the same type. It has the same name as the original, so pages and links keep working.
+
+To treat some files differently, list them under `files.map`. Each line has the files on the left and what to do with them on the right:
+
+```yaml
+files:
+  map:
+    # Copy the real logo.
+    'logo.svg': keep
+    # Put your own empty form in place of each PDF in "forms".
+    'forms/*.pdf': {file: dummies/form.pdf}
+    # Write this text in the dummies of everything in "letters".
+    'letters/**': {dummy: 'A letter was here.'}
+    # Leave out everything in "exports".
+    'exports/**': exclude
+```
+
+With these lines, 5 files change like this:
+
+| File                   | In the site                 | In the copy                                    |
+|------------------------|-----------------------------|------------------------------------------------|
+| `logo.svg`             | The logo                    | The same logo                                  |
+| `forms/join-17.pdf`    | A form with a person's data | Your empty form                                |
+| `letters/warning.docx` | A letter to a person        | A Word document that says `A letter was here.` |
+| `exports/members.zip`  | A list of members           | Nothing                                        |
+| `photos/team.jpg`      | A photo of 640x400 pixels   | A gray image of 640x400 pixels                 |
+
+No line is for `photos/team.jpg`, so it gets a dummy.
+
+Sanitizer has dummies for text files, PDF and Office documents, images, archives, audio and video. A file of any other type becomes an empty file. For the details, see [Rules for files](docs/configuration.md#rules-for-files).
+
+The copy can be a directory or a tar archive. You can also [sanitize a copy that you already have](docs/export-files.md#sanitize-a-directory-in-place).
+
 ## What Sanitizer doesn't protect
 
 Sanitizer replaces data by the rules in a configuration file. Know these limits before you share a copy:
@@ -36,8 +115,6 @@ Sanitizer replaces data by the rules in a configuration file. Know these limits 
 - **The names of files and directories don't change.** `cv-jane-citizen.pdf` keeps its name, and only its content is replaced.
 - **Secrets in Drupal's `config` table stay**, such as API keys. The `drupal` preset has no rules for this table.
 - **The `drupal` preset doesn't replace page text, user names or fields added to users.** [The preset page](docs/drupal-preset.md#add-rules-for-the-rest-of-the-personal-data) lists what to add rules for.
-
-Files are safer by default. A file without a rule gets dummy content, which is a small generated file of the same type.
 
 ## Installation
 
@@ -221,7 +298,7 @@ These pages have the details:
 
 - [Export a database](docs/export-database.md): the connection, Drush, the report and skipped tables
 - [Export files](docs/export-files.md): copies, archives, changes in place and the cache
-- [Configuration](docs/configuration.md): profiles, rules for tables and columns, every replacement and the files map
+- [Configuration](docs/configuration.md): profiles, rules for tables and columns, every replacement, Faker and rules for files
 - [Drupal preset](docs/drupal-preset.md): what the preset covers and what it leaves
 - [Review a configuration change](docs/review-configuration.md): what can expose real data
 - [Commands](docs/commands.md): every option, variable and exit code

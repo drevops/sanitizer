@@ -43,7 +43,7 @@ The preset has these lines for the public files directory:
 | `css/css_*`, `js/js_*`, `php/**`   | Nothing. Drupal makes these files again.            |
 | `**/.htaccess`                     | The real file, because it protects the directory.   |
 
-Every other file gets a dummy, unless a line in your `map` says something else.
+Every other file gets a dummy. To keep, replace or leave out some of them, write your own [rules for files](configuration.md#rules-for-files).
 
 ## Add rules for the rest of the personal data
 

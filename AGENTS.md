@@ -403,7 +403,7 @@ an article shows the dummy images.
 
 ### Documentation
 
-`README.md` has the limits, the installation and the quick start. The pages in `docs/`
+`README.md` has examples, the limits, the installation and the quick start. The pages in `docs/`
 have everything else for users, with each fact in 1 place:
 
 - `DocumentationDatabaseTest` runs every `yaml` block of `README.md` and `docs/`, and
