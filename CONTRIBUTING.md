@@ -55,6 +55,16 @@ These tests run the built PHAR on a real Drupal site and search the dump for per
    SANITIZER_TEST_DB_HOST=127.0.0.1 SANITIZER_TEST_DB_PORT=33060 SANITIZER_TEST_DB_PASSWORD=root composer test-functional
    ```
 
+### Try the playground
+
+To see what a change does to real rows, run a scenario of the [playground](playground/README.md):
+
+```bash
+playground/drupal-preset.sh
+```
+
+The `Playground` CI job runs every scenario and fails if one of them ends with an error.
+
 ### Run the benchmark
 
 The benchmark compares the time and the peak memory of `export db`, `mysqldump` and the streaming export in `src/Database/Dump/` on a 10 GB database. It runs in Docker and needs about 25 GB of free disk space and 4 GB of free memory. Stop other programs first, because they change the times.

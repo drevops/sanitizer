@@ -5,6 +5,7 @@
 /.gitignore      export-ignore
 /logo.svg        export-ignore
 /logo-dark.svg   export-ignore
+/playground      export-ignore
 /spec            export-ignore
 /tests           export-ignore
 /phpcs.xml       export-ignore

@@ -297,6 +297,16 @@ PHPUnit measures only its own process, so a test that runs `bin/sanitizer` adds 
 coverage. `DatabaseCommandInProcessTest` runs the database commands in the process
 of the test. The functional tests add no coverage.
 
+### Playground
+
+`playground/` has 1 Bash file for each scenario, for a person to run and read. It
+holds the whole scenario: the configuration, the SQL and the steps. Only the
+helpers that every scenario uses go in `playground/helper.sh`. `playground/README.md`
+lists the scenarios.
+
+The `Playground` CI job runs the scenarios that it names, so add a new one to
+`.github/workflows/test-php.yml`. It checks the exit codes, not the values.
+
 ### Benchmark
 
 `tests/benchmark/` measures `export db`, the streaming export and `mysqldump` on a

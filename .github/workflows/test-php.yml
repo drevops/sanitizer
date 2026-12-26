@@ -327,3 +327,51 @@ jobs:
           SANITIZER_TEST_DB_HOST: 127.0.0.1
           SANITIZER_TEST_DB_PORT: ${{ job.services.database.ports[3306] }}
           SANITIZER_TEST_DB_PASSWORD: root
+
+  test-playground:
+    name: Playground
+    needs: build-php
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Cache Composer dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: /tmp/composer-cache
+          key: ${{ runner.os }}-${{ hashFiles('**/composer.lock') }}
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: 8.4
+
+      - name: Install dependencies
+        run: composer install --no-scripts
+
+      - name: Download PHAR
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: phar
+          path: dist
+
+      # An artifact does not keep the permissions of its files.
+      - name: Make PHAR executable
+        run: chmod +x dist/sanitizer.phar
+
+      - name: Run every scenario, then again with the PHAR
+        run: |
+          for scenario in drupal-preset own-rules two-profiles skip-tables check-rules; do
+            "playground/$scenario.sh" --no-pause
+            SANITIZER=dist/sanitizer.phar "playground/$scenario.sh" --no-pause
+          done
+
+      - name: Remove everything
+        run: playground/clean.sh
