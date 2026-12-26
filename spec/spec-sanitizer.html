@@ -644,7 +644,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
     <tr><td><code>setValue</code></td><td>The same text or number in every row, from <code>value</code></td><td><code>card_holder: {replace: setValue, value: Test Customer}</code></td></tr>
     <tr><td><code>template</code></td><td><code>text</code>, with each <code>{column}</code> in it replaced by the value of that column in the same row. <code>{{</code> and <code>}}</code> write a brace</td><td><code>mail: {replace: template, text: 'user+{uid}@localhost.localdomain'}</code></td></tr>
     <tr><td><code>randomizeText</code></td><td>Random letters and digits, as many as the value has characters, but at least 3 if the column has room</td><td><code>pass: randomizeText</code></td></tr>
-    <tr><td><code>randomizeNumber</code></td><td>A random digit for each digit. The rest stays, so <code>+61 491 570 006</code> keeps its spaces</td><td><code>phone: randomizeNumber</code></td></tr>
+    <tr><td><code>randomizeNumber</code></td><td>A random digit for each digit. The rest stays, so <code>+61 491 570 006</code> keeps its spaces. In a number column, the result stays in the range of the column</td><td><code>phone: randomizeNumber</code></td></tr>
     <tr><td><code>randomizeEmail</code></td><td>A random name, like <code>randomizeText</code>, at <code>example.com</code>, <code>example.net</code> or <code>example.org</code></td><td><code>email: randomizeEmail</code></td></tr>
     <tr><td><code>faker</code></td><td>A made-up value that looks real, from a <code>formatter</code> of <a href="https://fakerphp.org/formatters/">Faker</a>. <code>arguments</code> is an optional list for the formatter</td><td><code>born: {replace: faker, formatter: date, arguments: ['Y-m-d', '2005-12-31']}</code></td></tr>
     <tr><td><code>jsonData</code></td><td>The same JSON, with the <code>values</code> in it replaced</td><td><code>data: {replace: jsonData, values: {customer.email: randomizeEmail}}</code></td></tr>
@@ -657,6 +657,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
   <li><strong>For a column with a unique index, use <code>template</code></strong> with the row's ID. Random and made-up values can repeat, and the dump then fails to load.</li>
   <li><strong>Rules work on <code>BINARY</code> and <code>BLOB</code> columns.</strong> The replacement gets the real bytes. Spatial and vector columns take only <code>setNull</code> and <code>keep</code>.</li>
   <li><strong>The random ones and the 2 for structured data need a text or binary column</strong>, except <code>randomizeNumber</code>, which works on numbers too. <code>jsonData</code> works on <code>JSON</code> columns.</li>
+  <li><strong>A replacement has to fit its column.</strong> A <code>value</code> that is too long or out of range is an error before the dump. A <code>template</code> or <code>faker</code> result that is ends the run with an error, which names the column and not the value.</li>
   <li><strong>A generated column can't have a rule</strong>, because the server fills it from other columns. Put the rule on those.</li>
   <li><strong><code>faker</code> refuses the formatters <code>file</code> and <code>image</code></strong>, which copy and download files, and the ones that don't return a text or a number, such as <code>dateTime</code>.</li>
 </ul>
