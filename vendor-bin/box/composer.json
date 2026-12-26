@@ -1,0 +1,23 @@
+{
+    "require": {
+        "humbug/box": "^4.7.1"
+    },
+    "config": {
+        "platform": {
+            "php": "8.4"
+        },
+        "policy": {
+            "advisories": {
+                "block": false,
+                "audit": "fail"
+            },
+            "abandoned": {
+                "audit": "report"
+            },
+            "cooldown": {
+                "period": "3 days"
+            }
+        },
+        "sort-packages": true
+    }
+}

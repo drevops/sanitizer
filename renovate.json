@@ -51,6 +51,31 @@
             "groupName": "runtime dependencies",
             "groupSlug": "runtime",
             "automerge": false
+        },
+        {
+            "description": "Box, Composer and PHP create the PHAR of a release",
+            "matchFileNames": ["vendor-bin/box/**", ".github/workflows/release-php.yml"],
+            "matchManagers": ["composer", "custom.regex"],
+            "groupName": "build tools",
+            "groupSlug": "build-tools",
+            "automerge": false
+        }
+    ],
+    "customManagers": [
+        {
+            "customType": "regex",
+            "description": "The image that builds the PHAR",
+            "managerFilePatterns": ["/^\\.github/workflows/release-php\\.yml$/"],
+            "matchStrings": ["BUILD_IMAGE: (?<depName>[^:\\s]+):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[0-9a-f]{64})"],
+            "datasourceTemplate": "docker"
+        },
+        {
+            "customType": "regex",
+            "description": "The Codecov command-line tool",
+            "managerFilePatterns": ["/^\\.github/workflows/test-php\\.yml$/"],
+            "matchStrings": ["CODECOV_CLI_VERSION: (?<currentValue>v\\S+)"],
+            "depNameTemplate": "codecov/codecov-cli",
+            "datasourceTemplate": "github-releases"
         }
     ]
 }

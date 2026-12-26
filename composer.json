@@ -99,7 +99,7 @@
     "scripts": {
         "benchmark": "phpbench run --report=aggregate",
         "build": [
-            "@composer bin box require --dev humbug/box",
+            "@composer bin box install",
             "box validate",
             "box compile"
         ],
@@ -112,7 +112,7 @@
             "rector",
             "phpcbf"
         ],
-        "reset": "rm -Rf vendor vendor-bin composer.lock",
+        "reset": "rm -Rf vendor vendor-bin/*/vendor composer.lock",
         "test": "phpunit --no-coverage",
         "test-coverage": "phpunit",
         "test-functional": "phpunit --no-coverage --testsuite functional"
