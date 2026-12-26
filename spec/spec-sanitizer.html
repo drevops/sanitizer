@@ -509,7 +509,7 @@ sanitizer <strong>check files</strong> &lt;source&gt;                   show whi
   </tbody>
 </table>
 <p><code>check db</code> runs the same checks as <code>export db</code> and stops before the dump, so the 2 always agree. It exits with <code>0</code> for good rules, <code>2</code> for bad ones and <code>1</code> when it can't connect. It lists the rules for tables that don't exist, and reads no rows.</p>
-<p><code>check files</code> shows what happens to each file and which line of <code>files.map</code> decided it. At the end it lists the lines and the <code>--exclude</code> paths that match no file, so a typo shows up.</p>
+<p><code>check files</code> shows what happens to each file and which line of <code>files.map</code> decided it. It prints 1 line for each file as it finds it, with tabs between the action, the path and the line of the map. At the end it prints the totals, and lists the lines and the <code>--exclude</code> paths that match no file, so a typo shows up. It exits with <code>0</code> for good rules, <code>2</code> for bad ones and <code>1</code> when it can't read a directory. The list and the totals are its result, so they go to standard output.</p>
 <p>An empty variable counts as not set. An empty option isn't skipped, so <code>--profile=</code> is an error and never falls back to another profile.</p>
 <p>The table options win over the profile, and can only leave more out. When a table matches both, it's left out.</p>
 <p><code>--socket</code> and <code>--ssl-ca</code> come with the format in section 5, which has no connection in it.</p>

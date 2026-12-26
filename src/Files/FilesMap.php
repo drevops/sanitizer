@@ -93,6 +93,16 @@ final readonly class FilesMap {
   }
 
   /**
+   * Get every rule, with the paths to leave out at the end.
+   *
+   * @return list<\DrevOps\Sanitizer\Files\Rule>
+   *   The rules.
+   */
+  public function getRules(): array {
+    return [...$this->rules, ...$this->excludes];
+  }
+
+  /**
    * Create a rule from a line of the map.
    */
   protected static function createRule(string $text, mixed $action, Profile $profile): Rule {

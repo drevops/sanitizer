@@ -45,13 +45,12 @@ final class ApplicationTest extends IntegrationTestCase {
 
   public static function dataProviderUnbuiltCommand(): \Iterator {
     yield 'export files' => [['export', 'files'], 'export files'];
-    yield 'check files' => [['check', 'files'], 'check files'];
     yield 'arguments' => [['export', 'files', 'source', 'target'], 'export files'];
-    yield 'options' => [['check', 'files', '--exclude=tmp', '--profile', 'site', 'source'], 'check files'];
-    yield 'option before the name' => [['--profile=site', 'check', 'files'], 'check files'];
+    yield 'options' => [['export', 'files', '--exclude=tmp', '--profile', 'site', 'source'], 'export files'];
+    yield 'option before the name' => [['--profile=site', 'export', 'files'], 'export files'];
     yield 'arguments that repeat a command name' => [['export', 'files', 'check', 'db'], 'export files'];
-    yield 'name as a single argument' => [['check files'], 'check files'];
-    yield 'quiet' => [['check', 'files', '--quiet'], 'check files'];
+    yield 'name as a single argument' => [['export files'], 'export files'];
+    yield 'quiet' => [['export', 'files', '--quiet'], 'export files'];
   }
 
   public function testUnbuiltCommandLeavesFilesUnchanged(): void {

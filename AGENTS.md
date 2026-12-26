@@ -24,8 +24,8 @@ Multi-command CLI application structure:
   words of a command name, such as `export db`, before Symfony Console reads it
 - **Commands:** `src/Command/` directory
 
-`UnbuiltCommand` stands in for each command that isn't built yet: `export files`
-and `check files`. It accepts any input, prints an error and exits with code 1.
+`UnbuiltCommand` stands in for the command that isn't built yet, `export files`. It
+accepts any input, prints an error and exits with code 1.
 
 ### Database export and check
 
@@ -121,7 +121,7 @@ runs them with `export db`, and `DumperDatabaseTest` with the streaming export.
 
 ### Build a command
 
-To build one of these commands:
+To build a command:
 
 1. Create a class in `src/Command/`, such as `ExportDbCommand.php`, that extends
    `ProfileCommand`, `DatabaseCommand` if it needs the database, or `FilesCommand`
@@ -142,8 +142,8 @@ To build one of these commands:
 
 ### Files rules
 
-`src/Files/` decides what happens to each file. `export files` and `check files`
-will extend `FilesCommand`, so both get the same decisions:
+`src/Files/` decides what happens to each file. `CheckFilesCommand` extends
+`FilesCommand`, and `export files` will too, so both get the same decisions:
 
 - `FilesMap::create()` checks every line of the map and every `--exclude` path. An
   error is a `ConfigException` (exit code 2), before the source is read.
@@ -158,6 +158,13 @@ will extend `FilesCommand`, so both get the same decisions:
   this file.
 
 An error message names the pattern of a line, but never its value.
+
+`check files` prints each decision as it's made, then a `Report`. All of it is the
+result, so it goes to standard output. Never collect the decisions, because a
+directory can have millions of files. To list the lines that match no file, the
+command starts with `FilesMap::getRules()` and removes each rule at its first match.
+Escape every path with `Report::escapeControls()`, so a file name can't add a column
+or a line.
 
 ### File operations
 
