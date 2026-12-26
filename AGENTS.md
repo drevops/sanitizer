@@ -200,7 +200,8 @@ is a tar archive on standard output. `FilesExporter` makes the same decisions fo
   gives it the permissions of the source.
 - Another process can replace a directory of the target with a link. Call
   `checkDirectory()` before each change in a directory, and set permissions with
-  `OpenFileTrait`, never by path after the file is closed.
+  `OpenFileTrait`, never by path after the file is closed. `write()` creates a file
+  with its permissions, because `OpenFileTrait` is slow for every file.
 - `FileCallTrait` turns PHP's warnings into a `FilesException`. A read that fails in
   the middle of a file gives only a warning.
 

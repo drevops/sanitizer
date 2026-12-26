@@ -139,16 +139,29 @@ class FilesTarget implements TargetInterface {
     $this->checkDirectory(dirname($path));
 
     $file = $this->target . '/' . $path;
-    // An existing file is an error. On a file system that ignores case, 2 files
-    // of the source can have the same name.
-    $handle = $this->call($this->getWriteError($path), static fn(): mixed => fopen($file, 'xb'));
+    $permissions = $permissions & 0777 & ~(int) $this->umask;
+    $umask = umask(~$permissions & 0777);
+
+    try {
+      // An existing file is an error. On a file system that ignores case, 2
+      // files of the source can have the same name.
+      $handle = $this->call($this->getWriteError($path), static fn(): mixed => fopen($file, 'xb'));
+    }
+    finally {
+      umask($umask);
+    }
 
     try {
       foreach ($chunks as $chunk) {
         $this->call($this->getWriteError($path), static fn(): bool => fwrite($handle, $chunk) === strlen($chunk));
       }
 
-      $this->setOpenFilePermissions($handle, $file, $permissions & 0777 & ~(int) $this->umask);
+      $status = fstat($handle);
+
+      // A new file is never executable, and a default ACL replaces the umask.
+      if ($status === FALSE || ($status['mode'] & 0777) !== $permissions) {
+        $this->setOpenFilePermissions($handle, $file, $permissions);
+      }
     }
     finally {
       fclose($handle);
@@ -164,7 +177,8 @@ class FilesTarget implements TargetInterface {
     if ($this->isCreated) {
       // Some file systems have no permissions and refuse this. Without it, only
       // the owner has access.
-      @chmod($this->target, $this->getPermissions('.') & ~(int) $this->umask);
+      $permissions = $this->getPermissions('.') & ~(int) $this->umask;
+      $this->runInTarget(static fn(): bool => @chmod('.', $permissions));
     }
 
     $this->call($this->getWriteError(), fn(): bool => unlink($this->target . '/' . $this->marker));
@@ -204,12 +218,30 @@ class FilesTarget implements TargetInterface {
   }
 
   /**
-   * Remove everything in the directory, and nothing in another one.
-   *
-   * The path can lead to another directory by now, so the names are removed
-   * from inside the directory after it is compared with the open one.
+   * Remove everything in the directory.
    */
   protected function removeContent(): void {
+    $this->runInTarget(function (): void {
+      if (!is_file('./' . $this->marker)) {
+        return;
+      }
+
+      $names = array_diff(@scandir('.') ?: [], ['.', '..', $this->marker]);
+      File::remove(array_map(static fn(string $name): string => './' . $name, $names));
+      @unlink('./' . $this->marker);
+    });
+  }
+
+  /**
+   * Call a function from inside the target directory, and never another one.
+   *
+   * The path can lead to another directory by now, so the current directory is
+   * compared with the open one. The function uses only relative paths.
+   *
+   * @param \Closure(): mixed $callback
+   *   The function.
+   */
+  protected function runInTarget(\Closure $callback): void {
     $previous = getcwd();
 
     if (!@chdir($this->target)) {
@@ -219,10 +251,8 @@ class FilesTarget implements TargetInterface {
     try {
       clearstatcache(TRUE);
 
-      if ($this->isTarget(@stat('.')) && is_file('./' . $this->marker)) {
-        $names = array_diff(@scandir('.') ?: [], ['.', '..', $this->marker]);
-        File::remove(array_map(static fn(string $name): string => './' . $name, $names));
-        @unlink('./' . $this->marker);
+      if ($this->isTarget(@stat('.'))) {
+        $callback();
       }
     }
     finally {

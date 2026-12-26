@@ -238,6 +238,45 @@ final class FilesExporterTest extends IntegrationTestCase {
     $this->assertFileExists(self::$sut . '/outside/a.txt');
   }
 
+  public function testTargetReplacedBeforeItsPermissionsAreSet(): void {
+    $moved = self::$sut . '/moved';
+    $outside = self::$sut . '/outside';
+    chmod($outside, 0700);
+    $target = new class($this->target, $moved, $outside) extends FilesTarget {
+
+      public function __construct(string $path, protected string $moved, protected string $outside) {
+        parent::__construct($path);
+      }
+
+      /**
+       * Replace the directory with a link right after the check.
+       */
+      protected function checkDirectory(string $path): void {
+        parent::checkDirectory($path);
+        rename($this->target, $this->moved);
+        symlink($this->outside, $this->target);
+      }
+
+    };
+    $target->open($this->source);
+
+    try {
+      $target->commit();
+      $this->fail('An exception was expected.');
+    }
+    catch (FilesException $exception) {
+      $this->assertStringStartsWith('Cannot write "', $exception->getMessage());
+    }
+    finally {
+      $target->close();
+    }
+
+    clearstatcache();
+    $this->assertSame('700', decoct((int) fileperms($outside) & 0777));
+    $this->assertSame('700', decoct((int) fileperms($moved) & 0777));
+    $this->assertFileExists($outside . '/a.txt');
+  }
+
   #[DataProvider('dataProviderRootPermissions')]
   public function testRootPermissions(int $permissions, int $umask, int $expected): void {
     chmod($this->source, $permissions);
