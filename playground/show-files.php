@@ -93,7 +93,8 @@ foreach ($paths as $path) {
   $text = read_text($original);
 
   if ($text !== '') {
-    $text_rows[] = [$path, OutputFormatter::escape($text), ...($copy === NULL ? [] : [OutputFormatter::escape(read_text($copy))])];
+    $copy_texts = $copy === NULL ? [] : [OutputFormatter::escape(read_text($copy))];
+    $text_rows[] = [$path, OutputFormatter::escape($text), ...$copy_texts];
   }
 }
 
