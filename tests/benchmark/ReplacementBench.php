@@ -55,10 +55,10 @@ class ReplacementBench {
     $preset = Yaml::parseFile($root . '/resources/presets/drupal.yml');
     $table = new Table($parameters['table'], '', [new Column('uid', 'int', 'int unsigned'), new Column($parameters['column'], 'varchar', 'varchar(255)', TRUE, FALSE, 255)]);
 
-    foreach ((new RuleParser())->parse($preset['tables'], 'tables') as $entry) {
-      if ($entry->pattern === $parameters['table']) {
-        $this->transformer = new RowTransformer((new ReplacementFactory($table, array_intersect_key($entry->columns, [$parameters['column'] => TRUE])))->create());
-      }
+    // The rules of other tables can load code that this column doesn't use.
+    // DatabaseBench measures the whole preset.
+    foreach ((new RuleParser())->parse([$parameters['table'] => $preset['tables'][$parameters['table']]], 'tables') as $entry) {
+      $this->transformer = new RowTransformer((new ReplacementFactory($table, array_intersect_key($entry->columns, [$parameters['column'] => TRUE])))->create());
     }
   }
 
