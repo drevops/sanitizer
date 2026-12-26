@@ -55,22 +55,19 @@ class RasterImage {
   protected const array FONTS = [5, 4, 3, 2, 1];
 
   /**
-   * Create a plain image, with the text in the middle if it fits.
+   * Get the width and height that the dummy of an image will have.
    *
    * @param string $path
    *   Path to the original image. Its real format can differ from $format.
    * @param string $format
    *   Format to create: "gif", "jpg", "png" or "webp".
-   * @param \DrevOps\Sanitizer\Dummy\DummyText $text
-   *   The text to draw.
    *
-   * @return string|null
-   *   The image content, or NULL if PHP cannot create an image of this format,
-   *   or the original has no readable size or is too large.
+   * @return array{int<1, max>, int<1, max>}|null
+   *   The width and height, or NULL if PHP cannot create an image of this
+   *   format, or the original has no readable size or is too large.
    */
-  public function create(string $path, string $format, DummyText $text): ?string {
-    // Only the WebP encoder needs a true color image.
-    $is_true_color = $format === 'webp';
+  public function measure(string $path, string $format): ?array {
+    $is_true_color = $this->isTrueColor($format);
 
     if (!function_exists($is_true_color ? 'imagecreatetruecolor' : 'imagecreate') || !function_exists($format === 'jpg' ? 'imagejpeg' : 'image' . $format)) {
       return NULL;
@@ -88,10 +85,25 @@ class RasterImage {
     // or, if it is smaller than a page, by less than its own size.
     $required_memory = $height * ($row_size + min($row_size, self::PAGE_SIZE) + self::ROW_OVERHEAD);
 
-    if ($required_memory > $this->getAvailableMemory()) {
-      return NULL;
-    }
+    return $required_memory > $this->getAvailableMemory() ? NULL : [$width, $height];
+  }
 
+  /**
+   * Create a plain image, with the text in the middle if it fits.
+   *
+   * @param string $format
+   *   Format to create: "gif", "jpg", "png" or "webp".
+   * @param array{int<1, max>, int<1, max>} $size
+   *   The width and height, from measure().
+   * @param \DrevOps\Sanitizer\Dummy\DummyText $text
+   *   The text to draw.
+   *
+   * @return string|null
+   *   The image content, or NULL if PHP failed to create it.
+   */
+  public function create(string $format, array $size, DummyText $text): ?string {
+    [$width, $height] = $size;
+    $is_true_color = $this->isTrueColor($format);
     $image = $is_true_color ? imagecreatetruecolor($width, $height) : imagecreate($width, $height);
 
     if ($image === FALSE) {
@@ -117,6 +129,13 @@ class RasterImage {
     $content = (string) ob_get_clean();
 
     return $is_created && $content !== '' ? $content : NULL;
+  }
+
+  /**
+   * Tell whether a format needs a true color image. Only the WebP encoder does.
+   */
+  protected function isTrueColor(string $format): bool {
+    return $format === 'webp';
   }
 
   /**

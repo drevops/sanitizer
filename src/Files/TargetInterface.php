@@ -23,6 +23,14 @@ interface TargetInterface {
   public function open(string $source): void;
 
   /**
+   * Get the directory that the copy is written to.
+   *
+   * @return string|null
+   *   The absolute path, after open(). NULL when the copy isn't a directory.
+   */
+  public function getDirectory(): ?string;
+
+  /**
    * Write 1 file, and the directories above it that aren't in the copy yet.
    *
    * @param string $path
