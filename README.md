@@ -26,7 +26,7 @@
 
 ---
 
-Sanitizer is a command-line app that makes a sanitized copy of a site's database and files. `export db` and `check db` work. The [specification](spec/spec-sanitizer.html) describes the other commands.
+Sanitizer is a command-line app that makes a sanitized copy of a site's database and files. `export db`, `check db` and `check files` work. The [specification](spec/spec-sanitizer.html) describes `export files`.
 
 ## Installation
 
@@ -269,6 +269,69 @@ The exit code shows the result:
 | 0         | The rules are valid.                                    |
 | 1         | Drush or the connection failed.                         |
 | 2         | The configuration or the value of an option is wrong.   |
+
+### Check the files rules
+
+`check files` shows what the rules in `files.map` do with each file of a directory. It writes nothing, so run it after you change the rules.
+
+To check the rules for a files directory:
+
+1. Add a `files` section to a profile in `sanitizer.yml`. Each line of `map` has a path and an action, and the last line that matches a file wins:
+
+   ```yaml
+   sanitizer:
+     profile: site
+   profiles:
+     site:
+       files:
+         map:
+           'logo.svg': keep
+           'forms/*.pdf': {file: dummies/form.pdf}
+           'tmp/**': exclude
+           'icnos/**': keep
+   ```
+
+   The path of a replacement file, such as `dummies/form.pdf`, starts from the directory of `sanitizer.yml`. The [specification](spec/spec-sanitizer.html) describes every kind of path and action.
+
+2. Run the check with the path of the directory:
+
+   ```bash
+   ./sanitizer.phar check files sites/default/files
+   ```
+
+   The output has the action, the path and the line that decided it, with a tab between them. The totals are at the end:
+
+   ```text
+   keep	logo.svg	logo.svg
+   dummy	photos/team.jpg	(no line)
+   file	forms/leave.pdf	forms/*.pdf
+   exclude	tmp/users.csv	tmp/**
+
+   Files kept: 1
+   Files replaced with a dummy: 1
+   Files replaced with a file of the project: 1
+   Files left out: 1
+   Links left out: 0
+   Sockets, pipes and devices left out: 0
+   Lines that match no file: 1
+     icnos/**
+   ```
+
+3. Look for typos under `Lines that match no file`, such as `icnos/**` in this example. The list includes the lines of a preset.
+
+A file that no line matches gets a dummy. To leave out more files in 1 run, set `--exclude` or the `SANITIZER_FILES_EXCLUDE` variable to a comma-separated list of paths:
+
+```bash
+./sanitizer.phar check files --exclude='private/**,**/*.zip' sites/default/files
+```
+
+The exit code shows the result:
+
+| Exit code | Meaning                                                                      |
+|-----------|------------------------------------------------------------------------------|
+| 0         | The check is complete.                                                       |
+| 1         | The directory or a directory in it can't be read. The output has no totals.  |
+| 2         | The configuration or the value of an option is wrong. No file was checked.   |
 
 ### Supported database servers
 

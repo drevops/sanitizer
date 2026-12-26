@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DrevOps\Sanitizer;
 
 use DrevOps\Sanitizer\Command\CheckDbCommand;
+use DrevOps\Sanitizer\Command\CheckFilesCommand;
 use DrevOps\Sanitizer\Command\ExportDbCommand;
 use DrevOps\Sanitizer\Command\UnbuiltCommand;
 use Symfony\Component\Console\Application as ConsoleApplication;
@@ -48,7 +49,7 @@ class Application extends ConsoleApplication {
       new ExportDbCommand(),
       new UnbuiltCommand('export files', 'Write a sanitized copy of a files directory'),
       new CheckDbCommand(),
-      new UnbuiltCommand('check files', 'Show which files would be kept or replaced'),
+      new CheckFilesCommand(),
     ];
   }
 
