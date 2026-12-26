@@ -10,7 +10,7 @@ use DrevOps\Sanitizer\Dummy\DummyText;
 use DrevOps\Sanitizer\Report\Report;
 
 /**
- * Writes a sanitized copy of a files directory, 1 file at a time.
+ * Sanitizes a files directory, 1 file at a time.
  */
 class FilesExporter {
 
@@ -86,6 +86,64 @@ class FilesExporter {
   }
 
   /**
+   * Replace the files in the source itself.
+   *
+   * Files that are left out of a copy are deleted. A run that was stopped can
+   * be repeated: a dummy for a dummy is the same, and the temporary files of
+   * the stopped run are deleted.
+   *
+   * @param \DrevOps\Sanitizer\Files\FilesMap $map
+   *   Decides what happens to each file.
+   * @param \DrevOps\Sanitizer\Files\FileWalker $walker
+   *   Gives the files of the source.
+   * @param \DrevOps\Sanitizer\Files\InPlaceTarget $target
+   *   Replaces and deletes the files.
+   *
+   * @return \DrevOps\Sanitizer\Report\Report
+   *   The numbers of files and links.
+   *
+   * @throws \DrevOps\Sanitizer\Config\ConfigException
+   *   When the cache can't be used. Nothing is changed.
+   * @throws \DrevOps\Sanitizer\Files\FilesException
+   *   When a file can't be read, replaced or deleted. The files before it stay
+   *   replaced.
+   */
+  public function exportInPlace(FilesMap $map, FileWalker $walker, InPlaceTarget $target = new InPlaceTarget()): Report {
+    $directory = $target->resolve($walker->getRoot());
+    $root = rtrim($directory, '/');
+    $this->dummyCache?->open([$directory]);
+    $counts = new FilesCounts();
+
+    foreach ($walker->walkForChanges() as $path) {
+      $original = $root . '/' . $path;
+      clearstatcache();
+
+      // The real content can still be there under another name.
+      if (@filetype($original) !== 'file') {
+        throw new FilesException(sprintf('The file "%s" was moved, deleted or replaced during the run.', Report::escapeControls($original)));
+      }
+
+      if ($target->isTemporary($original)) {
+        $target->delete($original);
+
+        continue;
+      }
+
+      $decision = $map->decide($path);
+
+      match ($decision->action) {
+        Action::Keep => NULL,
+        Action::Exclude => $target->delete($original),
+        Action::Dummy, Action::File => $target->replace($original, $this->createContent($original, $decision)[0]),
+      };
+
+      $counts->add($decision->action);
+    }
+
+    return $counts->createReport($walker, TRUE);
+  }
+
+  /**
    * Write 1 file of the copy.
    *
    * @return bool
@@ -110,18 +168,34 @@ class FilesExporter {
     }
 
     $permissions = (int) @fileperms($original);
-
-    if ($decision->file !== NULL) {
-      $file = $decision->file;
-      $handle = $this->call(sprintf('Cannot read "%s"', $file), static fn(): mixed => fopen($file, 'rb'));
-      $target->write($path, $this->read($handle, $file), $permissions, $this->getStatus($handle, $file)['size']);
-    }
-    else {
-      $dummy = $this->dummyGenerator->generate($original, $decision->text ?? DummyText::DEFAULT, $this->dummyCache);
-      $target->write($path, [$dummy], $permissions, strlen($dummy));
-    }
+    [$chunks, $size] = $this->createContent($original, $decision);
+    $target->write($path, $chunks, $permissions, $size);
 
     return TRUE;
+  }
+
+  /**
+   * Create the content that replaces the content of a file.
+   *
+   * @param string $original
+   *   Absolute path to the file.
+   * @param \DrevOps\Sanitizer\Files\Decision $decision
+   *   The decision to use a dummy or a file of the project.
+   *
+   * @return array{iterable<string>, int}
+   *   The chunks of the content, and its size in bytes.
+   */
+  protected function createContent(string $original, Decision $decision): array {
+    if ($decision->file === NULL) {
+      $dummy = $this->dummyGenerator->generate($original, $decision->text ?? DummyText::DEFAULT, $this->dummyCache);
+
+      return [[$dummy], strlen($dummy)];
+    }
+
+    $file = $decision->file;
+    $handle = $this->call(sprintf('Cannot read "%s"', $file), static fn(): mixed => fopen($file, 'rb'));
+
+    return [$this->read($handle, $file), $this->getStatus($handle, $file)['size']];
   }
 
   /**

@@ -480,13 +480,14 @@
   <li><strong>It stays thin.</strong> Until the app's own export has rules, whatever gdpr-dump can do is left to gdpr-dump, and an error there ends the run. The app's own export has only the features that Sanitizer needs. It uses PDO directly, without a database library.</li>
   <li><strong>Read only.</strong> It works with a database user that can only read.</li>
   <li><strong>Credentials stay hidden.</strong> They're never in a command's arguments, where other users of the machine can see them, and never in a file it writes.</li>
-  <li><strong>A copy is complete or it isn't there.</strong> A failed run leaves nothing that looks finished.</li>
+  <li><strong>A copy is complete or it isn't there.</strong> A failed run leaves nothing that looks finished. Only <code>--in-place</code> can stop halfway, and its exit code shows it.</li>
   <li><strong>Every option has an environment variable</strong>, and the command line wins over it.</li>
 </ol>
 
 <h2 id="s-commands">4. Commands</h2>
 <pre>sanitizer <strong>export db</strong> [&lt;file&gt;]                       write a sanitized dump
 sanitizer <strong>export files</strong> &lt;source&gt; [&lt;directory&gt;]    write a sanitized copy of a directory
+sanitizer <strong>export files</strong> --in-place &lt;source&gt;     sanitize the directory itself
 sanitizer <strong>check db</strong>                               check the rules against the database
 sanitizer <strong>check files</strong> &lt;source&gt;                   show which files would be kept or replaced</pre>
 <p>Without a file or a directory, the result goes to standard output: SQL for a database, a tar archive for files. So it can be sent somewhere without being saved first:</p>
@@ -507,7 +508,7 @@ sanitizer export files &lt;source&gt; | gzip &gt; files.tar.gz</pre>
     <tr><td><code>--exclude-tables</code></td><td><code>SANITIZER_DB_EXCLUDE_TABLES</code></td><td><code>db</code></td><td>More tables to leave out completely</td></tr>
     <tr><td><code>--exclude</code></td><td><code>SANITIZER_FILES_EXCLUDE</code></td><td><code>files</code></td><td>More paths to leave out, comma separated, with the wildcards of <code>files.map</code> (section 5)</td></tr>
     <tr><td><code>--cache-dir</code></td><td><code>SANITIZER_CACHE_DIR</code></td><td><code>export files</code></td><td>The directory that keeps generated dummies for later runs (section 7). Default: <code>$XDG_CACHE_HOME/sanitizer</code>, or <code>~/.cache/sanitizer</code> when that variable isn't set</td></tr>
-    <tr><td><code>--in-place</code></td><td><code>SANITIZER_FILES_IN_PLACE</code></td><td><code>export files</code></td><td>Replace the files in <code>&lt;source&gt;</code> itself. Refused together with <code>&lt;directory&gt;</code></td></tr>
+    <tr><td><code>--in-place</code></td><td><code>SANITIZER_FILES_IN_PLACE</code></td><td><code>export files</code></td><td>Replace the files in <code>&lt;source&gt;</code> itself (section 7). Refused together with <code>&lt;directory&gt;</code>. The variable is <code>1</code> or <code>0</code>, and <code>--no-in-place</code> wins over it</td></tr>
   </tbody>
 </table>
 <p><code>check db</code> runs the same checks as <code>export db</code> and stops before the dump, so the 2 always agree. It exits with <code>0</code> for good rules, <code>2</code> for bad ones and <code>1</code> when it can't connect. It lists the rules for tables that don't exist, and reads no rows.</p>
@@ -890,9 +891,19 @@ sanitizer export db --profile=migration --database=old_site</pre>
   <li><strong>Links aren't followed.</strong> They're left out and counted. <code>&lt;source&gt;</code> itself can be a link.</li>
   <li><strong>Sockets, pipes and devices are left out</strong>, and counted apart from links.</li>
   <li><strong>A directory that can't be read ends the run</strong> with exit code <code>1</code>. A file that the site deletes during the run is skipped.</li>
-  <li><strong><code>--in-place</code></strong> replaces each file by writing the dummy beside it and renaming it. If it stops halfway, running it again finishes the work.</li>
   <li><strong>Each dummy is generated once</strong> and kept in the cache directory, for the rest of the run and for later runs. <a href="#files-cache">The cache</a> has the details.</li>
   <li><strong>Names aren't changed</strong>, so a person's name in a file name stays. File sizes stored in the database no longer match.</li>
+</ul>
+<h3 id="files-in-place">Replacing files in place</h3>
+<p><code>--in-place</code> replaces the files in <code>&lt;source&gt;</code> itself, for a copy that's already been made. The real files can't be restored. The rules and the dummies are the same as for a copy to another directory, and the whole map is checked before the first file changes.</p>
+<ul>
+  <li><strong>A file always has its complete old or its complete new content.</strong> The app writes the new content to <code>.sanitizer-*.tmp</code> beside the original and renames it.</li>
+  <li><strong><code>exclude</code> deletes the file</strong>, and so does <code>--exclude</code>. The result then has the same files as a copy. If the file stayed, its real content would leak from a run that succeeded.</li>
+  <li><strong>If a run stops halfway, running it again finishes the work.</strong> The files that were already replaced get the same dummies. The next run deletes the temporary files of the stopped one.</li>
+  <li><strong>The configuration file and the replacement files have to be outside <code>&lt;source&gt;</code></strong>. The run would replace them, and couldn't be repeated. This is an error with exit code <code>2</code>.</li>
+  <li><strong>Each file keeps its exact permissions.</strong> On Linux, it keeps its owner and group if the account that runs the app can set them.</li>
+  <li><strong>Links, sockets, pipes and devices stay</strong>, and are counted. Links aren't followed, so a file outside <code>&lt;source&gt;</code> never changes. Empty directories stay too.</li>
+  <li><strong>Nothing else may change <code>&lt;source&gt;</code> during the run.</strong> If the app detects that a file or directory was moved, deleted or replaced, the run ends with exit code <code>1</code>, because the real content can still be there under another name. It can't detect every such change.</li>
 </ul>
 
 <h3 id="files-cache">The cache</h3>
@@ -992,7 +1003,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
   <tbody>
     <tr><td><code>0</code></td><td>Complete</td></tr>
     <tr><td><code>1</code></td><td>Failed: Drush, the connection, the disk, or the export</td></tr>
-    <tr><td><code>2</code></td><td>An option, the configuration, the target directory or the cache directory is wrong. Nothing was written</td></tr>
+    <tr><td><code>2</code></td><td>An option, the configuration, the target directory or the cache directory is wrong. Nothing was written or changed</td></tr>
     <tr><td>Over <code>128</code></td><td>Stopped by a signal, such as <code>130</code> for Ctrl-C</td></tr>
   </tbody>
 </table>
