@@ -2,17 +2,17 @@
 
 declare(strict_types=1);
 
-namespace DrevOps\Sanitizer\Tests\Functional;
+namespace DrevOps\Sanitizer\Tests\Integration;
 
 use AlexSkrypnyk\File\File;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
- * Functional test for the "compare" command, with made-up revisions.
+ * Integration test for the "compare" command, with made-up revisions.
  */
 #[CoversNothing]
-final class BenchmarkCompareCommandTest extends FunctionalTestCase {
+final class BenchmarkCompareCommandTest extends IntegrationTestCase {
 
   /**
    * The code of an application that uses a known time and memory.

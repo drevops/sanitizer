@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace DrevOps\Sanitizer\Tests\Functional;
+namespace DrevOps\Sanitizer\Tests\Integration;
 
 use AlexSkrypnyk\File\File;
 use DrevOps\Sanitizer\Tests\Benchmark\Comparison;
@@ -11,10 +11,10 @@ use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
- * Functional test for the comparison of PHPBench results.
+ * Integration test for the comparison of PHPBench results.
  */
 #[CoversNothing]
-final class BenchmarkComparisonTest extends FunctionalTestCase {
+final class BenchmarkComparisonTest extends IntegrationTestCase {
 
   #[DataProvider('dataProviderComparison')]
   public function testComparison(array $before, array $after, string $expected_row, array $expected_regressions): void {
