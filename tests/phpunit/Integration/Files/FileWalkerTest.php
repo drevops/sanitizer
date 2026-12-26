@@ -19,6 +19,9 @@ use PHPUnit\Framework\Attributes\Group;
 #[Group('files')]
 final class FileWalkerTest extends IntegrationTestCase {
 
+  /**
+   * The directory to walk.
+   */
   protected string $source;
 
   protected function setUp(): void {
