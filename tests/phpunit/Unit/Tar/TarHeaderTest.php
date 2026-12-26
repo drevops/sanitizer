@@ -23,7 +23,7 @@ final class TarHeaderTest extends UnitTestCase {
     $this->assertSame(512, strlen($header));
     $this->assertSame('a/b.txt', rtrim(substr($header, 0, 100), "\0"));
     $this->assertSame("0000640\0", substr($header, 100, 8));
-    $this->assertSame("0000000\0" . "0000000\0", substr($header, 108, 16));
+    $this->assertSame("0000000\x000000000\0", substr($header, 108, 16));
     $this->assertSame("00000000012\0", substr($header, 124, 12));
     $this->assertSame(sprintf("%011o\0", 1700000000), substr($header, 136, 12));
     $this->assertSame('0', $header[156]);
