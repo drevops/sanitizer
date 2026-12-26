@@ -31,10 +31,15 @@ Multi-command CLI application structure:
 build the same plan in the same way, so they can't disagree. `check()` stops there:
 
 - It asks `DrushConnection` for the connection only when no part of one is set.
-  It never mixes values of the 2 sources. `DrushConnection` runs the project's
+  It never mixes values of the 2 sources. The messages never have any of Drush's
+  output, because the password is in it.
+- `DrushConnection` supports Drush 13, 14 and 15. It runs the project's
   `vendor/bin/drush sql:conf --all` as a separate process. Keep `--all`: without
-  it, Drush runs the `mysql` client with the password as an argument. The
-  messages never have any of Drush's output, because the password is in it.
+  it, Drush runs the `mysql` client with the password as an argument. The `drush`
+  of Drush 15 always fails with a message to call `dr`, and only then
+  `vendor/bin/dr sql:connect` runs.
+  `dr` ignores the address of a site and returns the default site, so
+  `checkSite()` refuses an address on a multisite.
 - An error before the dump is a `ConfigException` (exit code 2), unless the
   connection failed. An error after it is an `ExportException` (exit code 1).
 
@@ -68,7 +73,7 @@ and the real row, needs no database and has unit tests. To add one:
 3. Read its parameters in `RuleParser::parseParameters()`, and create it in
    `ReplacementFactory::createReplacement()`.
 4. Add the types of columns that it works on to `ReplacementFactory::checkType()`.
-5. Describe it in section 5 of the specification and in `README.md`.
+5. Describe it in section 5 of the specification and in `docs/configuration.md`.
 
 Keep these rules when you change them:
 
@@ -395,6 +400,18 @@ a value there on its own, add it to `tests/phpunit/Fixtures/drupal/seed.php`.
 
 It also serves the site with sanitized files from PHP's web server, and checks that
 an article shows the dummy images.
+
+### Documentation
+
+`README.md` has the limits, the installation and the quick start. The pages in `docs/`
+have everything else for users, with each fact in 1 place:
+
+- `DocumentationDatabaseTest` runs every `yaml` block of `README.md` and `docs/`, and
+  every example of section 5 and 8 of the specification, against a database. An example
+  can be a part of a profile. Add each new table or column of an example to
+  `createTables()` there.
+- `DocumentationTest` checks the options, variables, replacements, presets and links.
+- `DrupalSiteTest::testQuickStart()` runs the commands of the quick start with the PHAR.
 
 ### Leak test of the files
 

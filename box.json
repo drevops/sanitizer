@@ -6,6 +6,7 @@
             "in": "./",
             "exclude": [
                 "dist",
+                "docs",
                 "playground",
                 "spec",
                 "tests",
