@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DrevOps\Sanitizer\Tests\Functional;
 
 use AlexSkrypnyk\File\File;
+use DrevOps\Sanitizer\Tests\Traits\DocumentationTrait;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Finder\Finder;
@@ -21,6 +22,8 @@ use Symfony\Component\Yaml\Yaml;
  */
 #[CoversNothing]
 final class DrupalSiteTest extends FunctionalTestCase {
+
+  use DocumentationTrait;
 
   /**
    * The columns that a rule of the preset protects.
@@ -284,6 +287,43 @@ final class DrupalSiteTest extends FunctionalTestCase {
   public static function dataProviderPagesShowDummyImages(): \Iterator {
     yield 'preset only' => ['{}', TRUE];
     yield 'Drupal makes the styles again' => ["{'styles/**': exclude}", FALSE];
+  }
+
+  public function testQuickStart(): void {
+    // The section ends at the next heading of the same level.
+    $section = explode("\n## ", explode("\n## Quick start for Drupal\n", self::documentationRead('README.md'))[1] ?? '')[0];
+    $configs = self::documentationBlocks($section, 'yaml');
+    $commands = array_values(array_filter(array_map(trim(...), self::documentationBlocks($section, 'bash')), static fn(string $command): bool => str_starts_with($command, './sanitizer.phar ')));
+    $this->assertCount(1, $configs);
+    $this->assertCount(4, $commands);
+
+    $files = array_map(fn(string $name): string => $this->processCwd . '/' . $name, ['sanitizer.phar', 'sanitizer.yml', 'dump.sql', 'files-copy']);
+    [$phar, $config, $dump, $copy] = $files;
+
+    try {
+      File::copy(self::$root . '/' . self::PHAR, $phar);
+      chmod($phar, 0755);
+      File::dump($config, $configs[0]);
+
+      foreach ($commands as $command) {
+        $arguments = explode(' ', $command);
+        $this->processRun(array_shift($arguments), $arguments, [], $this->getExportVariables());
+        $this->assertProcessSuccessful();
+        $this->assertSame([], $this->findLeaks($this->processGet()->getErrorOutput()));
+      }
+
+      // The site has fields with JSON and serialized data of its own.
+      $this->assertSame(array_values(array_diff(self::STRUCTURED_COLUMNS, ['config.data'])), $this->findLeaks(File::read($dump)));
+      $this->assertDirectoryExists($copy);
+
+      $this->databaseLoad($this->databaseTarget, File::read($dump));
+      $this->assertSame([['name' => 'user1', 'mail' => 'user+1@localhost.localdomain']], $this->databaseFetch($this->databaseTarget, 'SELECT name, mail FROM users_field_data WHERE uid = 1'));
+      $this->runDrush($this->databaseTarget, ['cache:rebuild']);
+      $this->runDrush($this->databaseTarget, ['user:login', '--no-browser']);
+    }
+    finally {
+      File::remove($files);
+    }
   }
 
   public function testPasswordStaysHidden(): void {
