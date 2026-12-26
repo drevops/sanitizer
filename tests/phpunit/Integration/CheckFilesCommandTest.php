@@ -249,7 +249,7 @@ final class CheckFilesCommandTest extends IntegrationTestCase {
     $this->assertSame(Command::SUCCESS, $application->run(new ArrayInput($input), $output));
 
     for ($i = 0; $i < 5000; $i++) {
-      touch(self::$sut . '/files/' . str_repeat('a', 200) . $i);
+      File::dump(self::$sut . '/files/' . str_repeat('a', 200) . $i, '');
     }
 
     $memory = memory_get_usage();
