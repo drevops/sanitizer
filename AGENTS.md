@@ -226,13 +226,15 @@ measures an image before it reads the cache, because the size is in the key:
 
 - The key has everything that changes the content. If you add something else that
   does, add it to the key in `generate()`. The code and the templates are in it as
-  a hash, so a change in `src/Dummy/` needs no other step.
+  a hash, so a change in `src/Dummy/` or `src/Tar/` needs no other step. If a dummy
+  uses code from another directory, add it to `getFingerprint()`.
 - Never put a name, a path or an unknown extension in the key. Templates aren't
   cached.
 - A cache that can't be used gives a warning and never fails the run. Only a
   directory inside the source or the target is a `ConfigException`.
-- Set `SANITIZER_CACHE_DIR` in every test that runs `export files`. The default is
-  in the home directory.
+- Set the cache directory in every test that runs `export files`, because the
+  default is in the home directory. A test that starts a process passes
+  `--cache-dir`: Symfony Process doesn't pass on a variable that the test sets.
 
 `DummyText` cleans the text and escapes it for XML. Every other format escapes it
 in its own class. A template for `OfficeDocument` has `DummyText::DEFAULT` in it

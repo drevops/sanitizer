@@ -89,8 +89,43 @@ final class DummyCacheTest extends IntegrationTestCase {
     yield 'part of the content' => [static fn(string $file): int|false => file_put_contents($file, substr((string) file_get_contents($file), 0, -1))];
     yield 'changed content' => [static fn(string $file): int|false => file_put_contents($file, substr((string) file_get_contents($file), 0, -1) . 'x')];
     yield 'more content' => [static fn(string $file): int|false => file_put_contents($file, 'x', FILE_APPEND)];
+    // The file takes no space.
+    $grow = static function (string $file): void {
+      $handle = fopen($file, 'r+b');
+      self::assertIsResource($handle);
+      ftruncate($handle, 20 * 1024 ** 3);
+      fclose($handle);
+    };
+    yield 'larger than the memory' => [$grow];
     yield 'named pipe' => [static fn(string $file): bool => unlink($file) && posix_mkfifo($file, 0600)];
     yield 'writable by other users' => [static fn(string $file): bool => chmod($file, 0666)];
+  }
+
+  public function testLargeContentIsNotSaved(): void {
+    $cache = $this->openCache();
+    $cache->write('key', str_repeat('x', 16 * 1024 * 1024));
+
+    $this->assertNull($cache->read('key'));
+    $this->assertNull($cache->getWarning());
+    $this->assertSame([], $this->listEntries());
+  }
+
+  public function testSubstituteCharacter(): void {
+    $substitute = mb_substitute_character();
+    $generator = new DummyGenerator();
+    $cache = $this->openCache();
+
+    try {
+      foreach ([0x3F, 0x21] as $character) {
+        mb_substitute_character($character);
+        $this->assertSame($generator->generate('a.pdf', '😀'), $generator->generate('a.pdf', '😀', $cache));
+      }
+    }
+    finally {
+      mb_substitute_character($substitute);
+    }
+
+    $this->assertCount(2, $this->listEntries());
   }
 
   public function testEntryUnderAnotherName(): void {

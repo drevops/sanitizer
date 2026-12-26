@@ -337,6 +337,31 @@ final class ExportFilesCommandTest extends IntegrationTestCase {
     yield 'empty target' => ['/copy', TRUE, 'is inside the source or the target.'];
   }
 
+  public function testArchiveUsesCache(): void {
+    File::dump($this->source . '/a.txt', 'real-secret');
+    File::dump($this->source . '/b.txt', 'real-secret');
+    $archives = [];
+
+    foreach (['first', 'second'] as $run) {
+      $process = $this->startArchive('{}');
+      $process->wait();
+      $this->assertSame(0, $process->getExitCode(), $process->getErrorOutput());
+      $this->assertStringStartsWith('Files kept: 0', $process->getErrorOutput());
+      // The time of the entries can differ.
+      $archives[$run] = substr_count($process->getOutput(), "This is a dummy file.\n");
+      $this->assertCount(1, glob($this->cache . '/dummy-*') ?: []);
+    }
+
+    $this->assertSame(['first' => 2, 'second' => 2], $archives);
+
+    $this->cache = $this->source . '/cache';
+    $process = $this->startArchive('{}');
+    $process->wait();
+    $this->assertSame(Command::INVALID, $process->getExitCode());
+    $this->assertSame('', $process->getOutput());
+    $this->assertStringContainsString('is inside the source or the target.', $process->getErrorOutput());
+  }
+
   public function testUnusableCache(): void {
     File::dump($this->source . '/a.txt', 'real-secret');
     File::dump($this->cache, 'a file');
@@ -398,7 +423,7 @@ final class ExportFilesCommandTest extends IntegrationTestCase {
     }
 
     $this->writeConfig("{'**': keep}");
-    $process = new Process([PHP_BINARY, self::$root . '/bin/sanitizer', 'export', 'files', '--config=' . self::$sut . '/sanitizer.yml', $this->source, $this->target]);
+    $process = new Process([PHP_BINARY, self::$root . '/bin/sanitizer', 'export', 'files', '--config=' . self::$sut . '/sanitizer.yml', '--cache-dir=' . $this->cache, $this->source, $this->target]);
     $process->start();
     $is_copying = $this->waitFor(fn(): bool => is_file($this->target . '/a.bin'));
     $markers = glob($this->target . '/.sanitizer-*.tmp') ?: [];
@@ -552,10 +577,11 @@ final class ExportFilesCommandTest extends IntegrationTestCase {
     File::dump($this->source . '/a.bin', random_bytes(2_500_000));
     $this->writeConfig("{'**': keep}");
 
-    $process = Process::fromShellCommandline('{ "$PHP" "$APP" export files --config="$CONFIG" "$SOURCE"; echo "Exit code: $?" >&2; } | head -c 1', self::$sut, [
+    $process = Process::fromShellCommandline('{ "$PHP" "$APP" export files --config="$CONFIG" --cache-dir="$CACHE" "$SOURCE"; echo "Exit code: $?" >&2; } | head -c 1', self::$sut, [
       'PHP' => PHP_BINARY,
       'APP' => self::$root . '/bin/sanitizer',
       'CONFIG' => self::$sut . '/sanitizer.yml',
+      'CACHE' => $this->cache,
       'SOURCE' => $this->source,
     ]);
     $process->run();
@@ -609,7 +635,8 @@ final class ExportFilesCommandTest extends IntegrationTestCase {
    *   The program and its arguments.
    */
   protected function getArchiveCommand(string $source): array {
-    return [PHP_BINARY, self::$root . '/bin/sanitizer', 'export', 'files', '--config=' . self::$sut . '/sanitizer.yml', $source];
+    // A variable that a test sets does not reach the process.
+    return [PHP_BINARY, self::$root . '/bin/sanitizer', 'export', 'files', '--config=' . self::$sut . '/sanitizer.yml', '--cache-dir=' . $this->cache, $source];
   }
 
   /**

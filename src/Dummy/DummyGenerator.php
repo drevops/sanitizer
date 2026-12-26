@@ -99,7 +99,8 @@ class DummyGenerator {
 
     // The type, the size and the text are all that a dummy has from its
     // original and the configuration. The key never has a name or a path.
-    $key = json_encode([$this->getFingerprint(), $extension, $size, (string) $dummy_text], JSON_THROW_ON_ERROR);
+    // PHP can write its substitute character for one that a font lacks.
+    $key = json_encode([$this->getFingerprint(), mb_substitute_character(), $extension, $size, (string) $dummy_text], JSON_THROW_ON_ERROR);
     $content = $cache->read($key);
 
     if ($content !== NULL) {
@@ -158,7 +159,7 @@ class DummyGenerator {
     if ($this->fingerprint === NULL) {
       $parts = [PHP_VERSION, defined('GD_VERSION') ? GD_VERSION : ''];
 
-      foreach ([__DIR__, self::TEMPLATES_DIR] as $directory) {
+      foreach ([__DIR__, __DIR__ . '/../Tar', self::TEMPLATES_DIR] as $directory) {
         // This also works inside a PHAR, where glob() finds nothing.
         foreach (scandir($directory) ?: [] as $name) {
           if (is_file($directory . '/' . $name)) {

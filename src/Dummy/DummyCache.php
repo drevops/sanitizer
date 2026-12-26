@@ -32,6 +32,13 @@ class DummyCache {
   protected const int TYPE_FILE = 0100000;
 
   /**
+   * The largest entry to read or save, in bytes.
+   *
+   * A damaged entry of any size must not use up the memory of the run.
+   */
+  protected const int MAX_SIZE = 16 * 1024 * 1024;
+
+  /**
    * The length of the checksum at the start of an entry.
    */
   protected const int CHECKSUM_LENGTH = 64;
@@ -141,7 +148,7 @@ class DummyCache {
     }
 
     $status = fstat($handle);
-    $data = $status !== FALSE && ($status['mode'] & self::TYPE_MASK) === self::TYPE_FILE && $this->isPrivate($status) ? (string) @stream_get_contents($handle) : '';
+    $data = $status !== FALSE && ($status['mode'] & self::TYPE_MASK) === self::TYPE_FILE && $status['size'] <= self::MAX_SIZE && $this->isPrivate($status) ? (string) @stream_get_contents($handle, self::MAX_SIZE) : '';
     fclose($handle);
     $content = substr($data, self::CHECKSUM_LENGTH);
 
@@ -157,7 +164,7 @@ class DummyCache {
    *   The content.
    */
   public function write(string $key, string $content): void {
-    if ($this->problem !== NULL || !$this->isReadable) {
+    if ($this->problem !== NULL || !$this->isReadable || self::CHECKSUM_LENGTH + strlen($content) > self::MAX_SIZE) {
       return;
     }
 
