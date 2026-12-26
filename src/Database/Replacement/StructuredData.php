@@ -183,7 +183,8 @@ abstract class StructuredData implements ReplacementInterface {
       elseif (is_scalar($item) && $replacement instanceof ReplacementInterface) {
         $items[$key] = $replacement->replace($item, $row);
       }
-      elseif (is_object($item)) {
+      elseif (is_object($item) || (is_scalar($item) && $item !== '' && $child?->children !== [])) {
+        // The path leads into the item, but it is not a list or a map.
         throw new UnreadableDataException();
       }
     }

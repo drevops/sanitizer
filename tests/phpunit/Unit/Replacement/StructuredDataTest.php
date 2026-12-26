@@ -48,7 +48,12 @@ final class StructuredDataTest extends UnitTestCase {
     yield 'empty text' => [['a' => $new], '{"a":""}', '{"a":"new"}'];
     yield 'value to NULL' => [['a' => new SetNull()], '{"a":"real"}', '{"a":null}'];
     yield 'column of the row' => [['a' => new Template(['user+', 0])], '{"a":"real"}', '{"a":"user+7"}'];
-    yield 'missing path' => [['b.c' => $new], '{"a":"x","b":"x"}', '{"a":"x","b":"x"}'];
+    yield 'missing path' => [['b.c' => $new], '{"a":"x","b":{"d":"x"}}', '{"a":"x","b":{"d":"x"}}'];
+    yield 'nothing on the way' => [['b.c' => $new], '{"b":null}', '{"b":null}'];
+    yield 'empty text on the way' => [['b.c' => $new], '{"b":""}', '{"b":""}'];
+    yield 'single value on the way' => [['b.c' => $new], '{"b":"real"}', '{}', 1];
+    yield 'number on the way' => [['b.c' => $new], '{"b":61491570006}', '{}', 1];
+    yield 'single value on the way with a rule of its own' => [['b' => $new, 'b.c' => new Keep()], '{"b":"real"}', '{"b":"new"}'];
     yield 'empty maps and lists stay' => [['z' => $new], '{"a":{},"b":[]}', '{"a":{},"b":[]}'];
     yield 'numbers and characters stay' => [['z' => $new], '{"a":1.0,"b":"ž/\"","c":0.1}', '{"a":1.0,"b":"ž/\"","c":0.1}'];
     yield 'empty key' => [['a' => $new], '{"":"x","a":"real"}', '{"":"x","a":"new"}'];
@@ -85,6 +90,11 @@ final class StructuredDataTest extends UnitTestCase {
     yield 'object below the path' => [['a' => $new], 'a:1:{s:1:"a";a:1:{i:0;' . $class . '}}', 'a:0:{}', 1];
     yield 'object at the top' => [['p' => $new], $class, 'a:0:{}', 1];
     yield 'existing class' => [['a' => $new], 'a:1:{s:1:"a";' . $object . '}', 'a:0:{}', 1];
+    yield 'single value on the way' => [['a.b' => $new], serialize(['a' => 'real']), 'a:0:{}', 1];
+    yield 'object with a pointer to itself' => [['email' => $new], 'O:8:"stdClass":2:{s:5:"email";s:4:"real";s:4:"self";r:1;}', 'a:0:{}', 1];
+    yield 'object in 2 places' => [['a.email' => $new], 'a:2:{s:1:"a";O:8:"stdClass":1:{s:5:"email";s:4:"real";}s:1:"b";r:2;}', 'a:0:{}', 1];
+    yield 'pointer to a text' => [['a' => $new], 'a:2:{s:1:"a";s:4:"real";s:1:"b";r:2;}', 'a:0:{}', 1];
+    yield 'pointer to a list' => [['a' => $new], 'a:2:{s:1:"a";a:1:{i:0;s:4:"real";}s:1:"b";r:2;}', 'a:0:{}', 1];
     yield 'damaged' => [['a' => $new], 'a:1:{s:1:"a";s:9:"real";}', 'a:0:{}', 1];
     yield 'text after the end' => [['a' => $new], 'a:1:{s:1:"a";s:4:"real";}real', 'a:0:{}', 1];
     yield 'plain text' => [['a' => $new], 'real', 'a:0:{}', 1];
