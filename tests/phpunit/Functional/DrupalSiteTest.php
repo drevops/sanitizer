@@ -33,6 +33,7 @@ final class DrupalSiteTest extends FunctionalTestCase {
     'comment_field_data.homepage',
     'comment_field_data.mail',
     'comment_field_data.name',
+    'key_value.value',
     'users_field_data.init',
     'users_field_data.mail',
     'users_field_data.pass',
@@ -41,7 +42,7 @@ final class DrupalSiteTest extends FunctionalTestCase {
   /**
    * The tables that the preset exports without data.
    */
-  protected const array PRESET_TABLES = ['cache_*', 'flood', 'search_dataset', 'search_index', 'search_total', 'sessions', 'watchdog'];
+  protected const array PRESET_TABLES = ['batch', 'cache_*', 'config_snapshot', 'flood', 'queue', 'search_dataset', 'search_index', 'search_total', 'sessions', 'watchdog'];
 
   /**
    * The columns with JSON and serialized data, which need a project's rules.
@@ -208,8 +209,16 @@ final class DrupalSiteTest extends FunctionalTestCase {
     $this->runDrush($this->databaseTarget, ['updatedb:status', '--format=json']);
     $this->assertProcessOutputNotContains('sanitizer_test_update_11001');
 
+    $this->runDrush($this->databaseTarget, ['cache:rebuild']);
+    $this->runDrush($this->databaseTarget, ['config:status', '--format=json']);
+    $this->runDrush($this->databaseTarget, ['core:cron']);
+
     $this->runDrush($this->databaseTarget, ['php:script', 'visit', '--script-path=' . $this->processCwd]);
-    $this->assertProcessOutputContains(['Status: 200', 'Test article', 'Test comment text', 'Anonymous']);
+    $this->assertProcessOutputContains(['Status: 200', 'Test article', 'Test comment text', 'Anonymous', 'Status report: 200', 'Cron page: 200', 'Link to cron: yes', 'Cron: 204', 'Private key: 74']);
+
+    // Drupal can use the tables without rows again.
+    $this->runDrush($this->databaseTarget, ['php:eval', "\\Drupal::queue('sanitizer_test')->createItem('new'); print \\Drupal::queue('sanitizer_test')->numberOfItems() . ' item, batch ' . \\Drupal::service('batch.storage')->getId();"]);
+    $this->assertProcessOutputContains('1 item, batch ');
   }
 
   public static function dataProviderSiteWorks(): \Iterator {

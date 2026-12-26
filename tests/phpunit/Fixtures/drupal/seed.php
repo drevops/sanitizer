@@ -77,8 +77,15 @@ foreach ([(int) $user->id(), 0] as $uid) {
 \Drupal::flood()->register('test');
 \Drupal::service('session_handler.storage')->write('test', 'test');
 
+\Drupal::queue('sanitizer_test')->createItem('test');
+\Drupal::service('batch.storage')->getId();
+\Drupal::service('config.manager')->createSnapshot(\Drupal::service('config.storage'), \Drupal::service('config.storage.snapshot'));
+
 // This fills the search index.
 \Drupal::service('cron')->run();
+
+// Drupal and cron need the real keys until here.
+\Drupal::state()->setMultiple(['system.private_key' => $marks['key_value.value'], 'system.cron_key' => $marks['key_value.value']]);
 
 // The update hook of the module becomes a pending update.
 \Drupal::service('update.update_hook_registry')->setInstalledVersion('sanitizer_test', 11000);

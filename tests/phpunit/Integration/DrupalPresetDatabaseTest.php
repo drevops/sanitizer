@@ -20,7 +20,7 @@ final class DrupalPresetDatabaseTest extends DatabaseTestCase {
 
   protected const string USER_MAIL = 'user+7@localhost.localdomain';
 
-  protected const array TABLES_WITHOUT_DATA = ['sessions', 'cache_default', 'cache_page', 'flood', 'watchdog'];
+  protected const array TABLES_WITHOUT_DATA = ['sessions', 'cache_default', 'cache_page', 'flood', 'watchdog', 'queue', 'batch', 'config_snapshot'];
 
   /**
    * {@inheritdoc}
@@ -70,6 +70,19 @@ final class DrupalPresetDatabaseTest extends DatabaseTestCase {
       INSERT INTO flood VALUES (1, 'secret-address');
       CREATE TABLE watchdog (wid INT PRIMARY KEY, message LONGTEXT);
       INSERT INTO watchdog VALUES (1, 'secret-message');
+      CREATE TABLE queue (item_id INT PRIMARY KEY, data LONGBLOB);
+      INSERT INTO queue VALUES (1, 'secret-item');
+      CREATE TABLE batch (bid INT PRIMARY KEY, batch LONGBLOB);
+      INSERT INTO batch VALUES (1, 'secret-batch');
+      CREATE TABLE config_snapshot (collection VARCHAR(255), name VARCHAR(255), data LONGBLOB, PRIMARY KEY (collection, name));
+      INSERT INTO config_snapshot VALUES ('', 'system.site', 'secret-configuration');
+      CREATE TABLE key_value (collection VARCHAR(128) CHARACTER SET ascii NOT NULL, name VARCHAR(128) CHARACTER SET ascii NOT NULL, value LONGBLOB NOT NULL, PRIMARY KEY (collection, name));
+      INSERT INTO key_value VALUES
+        ('other', 'system.cron_key', 's:5:"other";'),
+        ('state', 'system.cron_key', 's:10:"secret-key";'),
+        ('state', 'system.cron_last', 'i:1790000000;'),
+        ('state', 'system.private_key', 's:10:"secret-key";'),
+        ('system.schema', 'node', 'i:10100;');
       CREATE TABLE node_field_data (nid INT PRIMARY KEY, title VARCHAR(255));
       INSERT INTO node_field_data VALUES (1, 'Page title');
       SQL);
@@ -79,7 +92,7 @@ final class DrupalPresetDatabaseTest extends DatabaseTestCase {
     $dump = $this->exportAndLoad('{}');
 
     $this->assertStringNotContainsStringIgnoringCase('secret', $dump);
-    $this->assertReport(['cache_default', 'cache_page', 'flood', 'sessions', 'watchdog'], ['comment_field_data: homepage, mail, name', 'users_field_data: init, mail, pass']);
+    $this->assertReport(['batch', 'cache_default', 'cache_page', 'config_snapshot', 'flood', 'queue', 'sessions', 'watchdog'], ['comment_field_data: homepage, mail, name', 'key_value: value', 'users_field_data: init, mail, pass']);
     $this->assertSame([
       ['uid' => 0, 'langcode' => 'en', 'name' => '', 'mail' => NULL, 'init' => ''],
       ['uid' => 1, 'langcode' => 'en', 'name' => 'admin', 'mail' => 'user+1@localhost.localdomain', 'init' => 'user+1@localhost.localdomain'],
@@ -105,6 +118,13 @@ final class DrupalPresetDatabaseTest extends DatabaseTestCase {
     foreach (self::TABLES_WITHOUT_DATA as $table) {
       $this->assertSame([], $this->databaseFetch($this->databaseTarget, 'SELECT * FROM ' . $table), $table);
     }
+
+    $values = array_column($this->databaseFetch($this->databaseTarget, 'SELECT CONCAT(collection, ":", name) AS name, value FROM key_value'), 'value', 'name');
+    $this->assertMatchesRegularExpression('/^s:64:"[a-zA-Z0-9]{64}";$/D', $values['state:system.cron_key']);
+    $this->assertSame('s:0:"";', $values['state:system.private_key']);
+    unset($values['state:system.cron_key'], $values['state:system.private_key']);
+    ksort($values);
+    $this->assertSame(['other:system.cron_key' => 's:5:"other";', 'state:system.cron_last' => 'i:1790000000;', 'system.schema:node' => 'i:10100;'], $values);
 
     $this->assertSame([['nid' => 1, 'title' => 'Page title']], $this->databaseFetch($this->databaseTarget, 'SELECT * FROM node_field_data'));
   }

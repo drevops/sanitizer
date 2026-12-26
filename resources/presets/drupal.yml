@@ -30,6 +30,21 @@ tables:
   flood: structure
   watchdog: structure
 
+  # Waiting work can have any data, such as whole emails. The snapshot is a copy
+  # of the configuration, which a rule for "config" doesn't change.
+  queue: structure
+  batch: structure
+  config_snapshot: structure
+
+  # The values are serialized PHP. Drupal creates a new private key when it is
+  # empty. The cron key can't be empty, because the cron page has a link with it.
+  key_value:
+    columns:
+      value:
+        - {replace: setValue, value: 's:0:"";', when: {collection: state, name: system.private_key}}
+        - {replace: faker, formatter: regexify, arguments: ['s:64:"[a-zA-Z0-9]{64}";'], when: {collection: state, name: system.cron_key}}
+        - keep
+
   # The search index has the names of commenters. Drupal fills it again on cron.
   # A pattern would also match the tables of the Search API module.
   search_dataset: structure

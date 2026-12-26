@@ -28,7 +28,12 @@ The preset has these rules:
 | `comment_field_data`: `homepage`                 | `http://example.com`                                              |
 | `comment_entity_statistics`: `last_comment_name` | `Anonymous`                                                       |
 | `sessions`, `cache_*`, `flood`, `watchdog`       | The table without its rows.                                       |
+| `queue`, `batch`, `config_snapshot`              | The table without its rows.                                       |
+| `key_value`: `value` of the private key          | An empty value. Drupal creates a new key.                         |
+| `key_value`: `value` of the cron key             | A random key, so the address that runs cron is different.         |
 | `search_dataset`, `search_index`, `search_total` | The table without its rows. Drupal fills the index again on cron. |
+
+Without the rows of `queue` and `batch`, work that waits on the real site doesn't run on the copy, such as emails. `config_snapshot` is a copy of the configuration from the last import, and Drupal fills it again at the next one. Every other row of `key_value` stays, because the site needs it.
 
 `NULL` values stay `NULL`. A rule of the preset or the profile is ignored if the site doesn't have its table, so the preset works without the comment module.
 
@@ -56,15 +61,13 @@ The preset has no rules for this data. Add a rule to `tables` for each item that
 - IP addresses of commenters, in the `hostname` column of `comment_field_data`
 - API keys and other secrets in the `config` table
 - Email addresses in `system.site` and `update.settings`, in the `config` table. Drupal copies the address of the first user to both
-- The copy of the configuration in the `config_snapshot` table. A rule for `config` doesn't change it
 - Data that modules store about users, in `users_data`
 - Blocked IP addresses, in `ban_ip`
-- Work that waits for cron or a batch, in `queue` and `batch`. It can have any data, such as whole emails
 - Temporary data of modules, in `key_value_expire`
-- The private key and the cron key of the site, in `key_value`. Create new ones for a copy that other people can open
+- Secrets that modules keep in `key_value`, such as access tokens
 - Search indexes of other modules, such as the `search_api_db_*` tables
 
-The [quick start](../README.md#export-the-site) has rules for user names, IP addresses and the 2 email addresses. This example covers a user field, webform submissions, the copy of the configuration, waiting work and a search index:
+The [quick start](../README.md#export-the-site) has rules for user names, IP addresses and the 2 email addresses. This example covers a user field, webform submissions, temporary data and a search index:
 
 ```yaml
 tables:
@@ -72,9 +75,7 @@ tables:
     columns:
       field_phone_value: randomizeNumber
   webform_submission*: structure
-  config_snapshot: structure
-  queue: structure
-  batch: structure
+  key_value_expire: structure
   search_api_db_*: structure
 ```
 
