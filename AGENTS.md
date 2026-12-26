@@ -27,35 +27,16 @@ Multi-command CLI application structure:
 ### Database export and check
 
 `DatabaseCommand` reads the connection for `ExportDbCommand` and `CheckDbCommand`.
-`src/Database/DatabaseExporter.php` runs gdpr-dump in the same process for both.
-`check()` and `export()` share every step before the dump, so they can't disagree:
+`src/Database/DatabaseExporter.php` does the work of both. `check()` and `export()`
+build the same plan in the same way, so they can't disagree. `check()` stops there:
 
-- It passes the configuration as an array. The credentials never go into a file
-  or a command's arguments.
 - It asks `DrushConnection` for the connection only when no part of one is set.
   It never mixes values of the 2 sources. `DrushConnection` runs the project's
   `vendor/bin/drush sql:conf --all` as a separate process. Keep `--all`: without
   it, Drush runs the `mysql` client with the password as an argument. The
   messages never have any of Drush's output, because the password is in it.
-- It merges a profile's rules into the preset, `resources/presets/<name>.yml`,
-  with gdpr-dump's own merge. A merge keeps every key that the profile doesn't
-  set, so put the exceptions of a preset rule in `parameters` and never use
-  `condition` or a top-level `chain`. A change that protects less is a breaking
-  change.
-- It runs `RuleChecker` first. An error there is a `ConfigException` (exit code
-  2), unless the connection failed. An error after it is an `ExportException`
-  (exit code 1).
-- It adds the tables of `--structure-tables` and `--exclude-tables` after
-  gdpr-dump compiles the configuration, so an `if_version` rule can't replace
-  them. The structure tables go before the profile's, because gdpr-dump uses the
-  first pattern that has a setting.
-- It calls the private method `ConfigLoader::loadParentFiles()` to load
-  `extends`. Check that method when you move the gdpr-dump pin.
-
-`src/Database/TypeAdapter.php` corrects what the dump library writes incorrectly,
-such as wide `BIT` values. `ExportDbFaithfulTest` compares a copy with its
-original. To cover another column type, add it to `createTables()` in
-`FaithfulTestCase`.
+- An error before the dump is a `ConfigException` (exit code 2), unless the
+  connection failed. An error after it is an `ExportException` (exit code 1).
 
 Only the dump goes to standard output.
 
@@ -64,42 +45,61 @@ standard error. The `Report` of `check()` is the result of `check db`, so it goe
 to standard output. `src/Report/Report.php` holds names and counts for any command.
 Never add a value from the database, the files or the configuration to it.
 
-`src/Database/RuleChecker.php` runs gdpr-dump's dry run and checks what it
-misses. It never reads rows:
+### Database rules
 
-- It leaves `variables` out of the dry run, because the dry run runs their
-  queries.
-- It prepares the SQL in the rules on the server and parses the conditions as PHP,
-  but runs neither.
-- It refuses a rule for a binary column while `hex_blob` is on, because the
-  converter would get hexadecimal text and could leave the real value.
+Section 5 of the specification defines the format of the rules. The classes in
+`src/Database/Rule/` turn it into a plan:
+
+- `RuleParser` checks everything that needs no database: the keys, the names and
+  the parameters. `ProfileLoader` runs it on every profile of the file.
+- `PlanBuilder` combines the profile, the preset in `resources/presets/<name>.yml`
+  and the table options, and checks them against the `Schema`. The server prepares
+  each `where`, but doesn't run it.
+- `ReplacementFactory` checks each rule against its column and creates a
+  `ColumnReplacer`, which picks the first rule that fits a row.
+- `ValueChecker` tells if a value fits a column. It runs on a fixed value before the
+  dump, and on every new value during the dump.
+
+The replacements are in `src/Database/Replacement/`. Each one gets the real value
+and the real row, needs no database and has unit tests. To add one:
+
+1. Create a class that implements `ReplacementInterface`.
+2. Add its name and its parameters to `ReplacementName`.
+3. Read its parameters in `RuleParser::parseParameters()`, and create it in
+   `ReplacementFactory::createReplacement()`.
+4. Add the types of columns that it works on to `ReplacementFactory::checkType()`.
+5. Describe it in section 5 of the specification and in `README.md`.
+
+Keep these rules when you change them:
+
+- A replacement never returns the real value because it can't read it.
+  `StructuredData` returns an empty structure and counts the value.
+- Never create an object from serialized data.
+- No message has a value from the database or from the rules.
+- A preset that protects less is a breaking change.
+
+### Dump output
 
 `src/Database/DumpTarget.php` is where the dump goes. A file gets its name only
-in `commit()`, after the whole dump is on the disk:
+in `commit()`, after the whole dump is on the disk. A small `sh` process removes
+the temporary file when the app ends, however it ends. A PHP signal handler can't
+do that: it waits for a blocked query, and many PHP builds have no `pcntl`. The file
+is created only after that process ignores signals.
 
-- A small `sh` process removes the temporary file when the app ends, however it
-  ends. A PHP signal handler can't do that: it waits for a blocked query, and
-  many PHP builds have no `pcntl`.
-- `DumpStream` fails on an incomplete write. `DumpTarget` compresses the dump,
-  because the dump library ignores failed writes when it does.
-
-### Streaming export
-
-`src/Database/Dump/` is Sanitizer's own export, which will replace gdpr-dump. It
-makes a copy without rules, and no command uses it yet. The benchmark runs it with
-`tests/benchmark/ExportCommand.php`. Each class has 1 job:
+`src/Database/Dump/` is the streaming export. Each class has 1 job:
 
 - `Connection` prepares the session and starts 1 read-only transaction with a
   consistent snapshot. The transaction lasts as long as the object.
 - `Schema` reads the tables, columns, foreign keys, views and triggers.
 - `Plan` says for each table whether to copy it, write only its structure or leave
-  it out. A check builds the plan and stops. An export runs the same plan.
+  it out, which rows to read and which columns to change.
 - `RowReader` yields the rows of 1 table from an unbuffered query. The connection
   can't run another query until the last row is read.
-- `RowTransformer` returns each row as it is. It gets the real values, so a binary
-  value is its bytes and not hexadecimal text.
+- `RowTransformer` changes the columns that have rules. It gets the real values, so
+  a binary value is its bytes and not hexadecimal text.
 - `SqlWriter` writes the structure and the rows. It works without a server, so test
-  how a value or a statement is written in `SqlWriterTest`.
+  how a value or a statement is written in `SqlWriterTest`. It fails on an
+  incomplete write.
 - `Dumper` runs a plan and writes to a `DumpTarget`.
 
 Keep these rules when you change it:
@@ -114,7 +114,9 @@ Keep these rules when you change it:
 - To add a column type that isn't text, add it to `ColumnType`.
 
 `FaithfulTestCase` has the tests of a copy without rules. `ExportDbFaithfulTest`
-runs them with `export db`, and `DumperDatabaseTest` with the streaming export.
+runs them with `export db`, and `DumperDatabaseTest` with the classes alone. To cover
+another column type, add it to `createTables()` there. `ExportDbRulesDatabaseTest`
+tests what each rule writes.
 
 ### Build a command
 
@@ -125,7 +127,7 @@ To build a command:
    if it needs the files rules. Give it the same command name. If it overrides
    `configure()`, it calls the parent method first.
 2. Put the work in `executeProfile()`. It gets the `Profile` of the run:
-   `getGdprDump()` and `getFilesMap()` return the rules, and `$directory` is where
+   `getTables()` and `getFilesMap()` return the rules, and `$directory` is where
    relative paths in them start. `ProfileCommand` turns a `ConfigException` into
    an error message and exit code 2. `DatabaseCommand` and `FilesCommand` have this
    method already: put the work in `executeRules()` or `executeMap()` there.
@@ -418,8 +420,7 @@ The `Playground` CI job runs the scenarios that it names, so add a new one to
 
 ### Benchmark
 
-`tests/benchmark/` measures `export db`, the streaming export and `mysqldump` on a
-10 GB database.
+`tests/benchmark/` measures `export db` and `mysqldump` on a 10 GB database.
 `CONTRIBUTING.md` describes how to run it. `BenchmarkDatabaseTest` fills a very
 small database and exports it with every profile of the benchmark. To measure
 another rule, add a profile to `tests/benchmark/sanitizer.yml` and its name to

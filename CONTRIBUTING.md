@@ -67,7 +67,7 @@ The `Playground` CI job runs every scenario and fails if one of them ends with a
 
 ### Run the benchmark
 
-The benchmark compares the time and the peak memory of `export db`, `mysqldump` and the streaming export in `src/Database/Dump/` on a 10 GB database. It runs in Docker and needs about 25 GB of free disk space and 4 GB of free memory. Stop other programs first, because they change the times.
+The benchmark compares the time and the peak memory of `export db` and `mysqldump` on a 10 GB database. It runs in Docker and needs about 25 GB of free disk space and 4 GB of free memory. Stop other programs first, because they change the times.
 
 To run the benchmark:
 
@@ -151,7 +151,7 @@ To compare your change with `main` on your own machine:
    php tests/benchmark/benchmark.php compare --base=../sanitizer-base
    ```
 
-   To run only some benchmarks, add a part of their class or method name, such as `--filter=ConverterBench`. The converters need no database.
+   To run only some benchmarks, add a part of their class or method name, such as `--filter=ReplacementBench`. The replacements need no database.
 
 6. Remove the checkout and the databases:
 
@@ -181,14 +181,6 @@ To report a security issue, follow [`SECURITY.md`](SECURITY.md) instead of openi
 ## Maintain the project
 
 Only the project's maintainers need the steps in this section.
-
-### Update gdpr-dump
-
-`composer.json` pins `smile/gdpr-dump` to a commit on the `5.x` branch of [the fork](https://github.com/AlexSkrypnyk/gdpr-dump). Renovate doesn't update this pin. To move it to the latest commit, run the following command with `COMMIT` replaced by the full commit hash:
-
-```bash
-composer require "smile/gdpr-dump:5.x-dev#COMMIT" --with-all-dependencies
-```
 
 ### Update from the template
 
