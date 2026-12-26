@@ -77,6 +77,44 @@ final class FilesExporterTest extends IntegrationTestCase {
     }
   }
 
+  #[DataProvider('dataProviderOpenedFrom')]
+  public function testOpenedFrom(string $opened, bool $needs_descriptors, bool $expected): void {
+    if ($needs_descriptors && !is_dir('/proc/self/fd')) {
+      $this->markTestSkipped('Only Linux names the path of an open file.');
+    }
+
+    symlink(self::$sut . '/outside', $this->source . '/link');
+    $source = (string) realpath($this->source);
+    $handle = fopen($source . '/' . $opened, 'rb');
+    $this->assertIsResource($handle);
+
+    $exporter = new class() extends FilesExporter {
+
+      /**
+       * Make the check public.
+       *
+       * @param resource $handle
+       *   The open file.
+       * @param string $path
+       *   The path.
+       */
+      public function check(mixed $handle, string $path): bool {
+        return $this->isOpenedFrom($handle, $path);
+      }
+
+    };
+
+    $this->assertSame($expected, $exporter->check($handle, $source . '/' . ($needs_descriptors ? $opened : 'directory/a.txt')));
+    fclose($handle);
+  }
+
+  public static function dataProviderOpenedFrom(): \Iterator {
+    yield 'same file' => ['directory/a.txt', FALSE, TRUE];
+    yield 'other file' => ['link/a.txt', FALSE, FALSE];
+    // The file and the path both go through the link, so their inodes match.
+    yield 'link that is still there' => ['link/a.txt', TRUE, FALSE];
+  }
+
   #[DataProvider('dataProviderFailedWrite')]
   public function testFailedWrite(string $name, string $expected_error): void {
     // Another file with the name of the copy, or a file in place of its

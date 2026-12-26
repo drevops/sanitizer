@@ -25,6 +25,11 @@ class FilesExporter {
    */
   protected const int OPEN_ATTEMPTS = 3;
 
+  /**
+   * The directory where Linux has a link for each open file of the process.
+   */
+  protected const string DESCRIPTORS_DIR = '/proc/self/fd';
+
   public function __construct(protected DummyGenerator $dummyGenerator = new DummyGenerator()) {}
 
   /**
@@ -139,10 +144,7 @@ class FilesExporter {
         continue;
       }
 
-      $opened = fstat($handle);
-      $current = $this->isOriginal($path) ? @lstat($path) : FALSE;
-
-      if ($opened !== FALSE && $current !== FALSE && $opened['ino'] === $current['ino'] && $opened['dev'] === $current['dev']) {
+      if ($this->isOriginal($path) && $this->isOpenedFrom($handle, $path)) {
         return $handle;
       }
 
@@ -162,6 +164,46 @@ class FilesExporter {
     clearstatcache(TRUE);
 
     return @filetype($path) === 'file' && realpath($path) === $path;
+  }
+
+  /**
+   * Tell whether an open file was opened from a path, and not through a link.
+   *
+   * On Linux, the kernel names the path of the open file. Other systems have
+   * only the path to compare with, and a link that is there for a moment can
+   * go unnoticed.
+   *
+   * @param resource $handle
+   *   The open file.
+   * @param string $path
+   *   Absolute path to the file, without links.
+   */
+  protected function isOpenedFrom(mixed $handle, string $path): bool {
+    $is_open_file = static function (array|false $status) use ($handle): bool {
+      $opened = fstat($handle);
+
+      return $opened !== FALSE && $status !== FALSE && $opened['ino'] === $status['ino'] && $opened['dev'] === $status['dev'];
+    };
+
+    if (!is_dir(static::DESCRIPTORS_DIR)) {
+      return $is_open_file(@lstat($path));
+    }
+
+    $is_found = FALSE;
+
+    foreach (scandir(static::DESCRIPTORS_DIR) ?: [] as $name) {
+      $descriptor = static::DESCRIPTORS_DIR . '/' . $name;
+
+      if ($is_open_file(@stat($descriptor))) {
+        if (@readlink($descriptor) !== $path) {
+          return FALSE;
+        }
+
+        $is_found = TRUE;
+      }
+    }
+
+    return $is_found;
   }
 
   /**

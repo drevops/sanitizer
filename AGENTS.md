@@ -167,8 +167,9 @@ or a line.
 
 `FilesExporter` copies the files 1 by 1 and returns the `Report`:
 
-- It opens a kept file and then checks that its path still leads to the same file,
-  with no link on the way. The site can replace a directory with a link at any time.
+- It opens a kept file and then checks that no link was on the way, because the site
+  can replace a directory with a link at any time. On Linux, `/proc/self/fd` names
+  the open file.
 - It skips a file that is no longer there.
 
 `FilesTarget` is where the copy goes:
