@@ -79,6 +79,7 @@ foreach ([(int) $user->id(), 0] as $uid) {
 
 \Drupal::queue('sanitizer_test')->createItem('test');
 \Drupal::service('batch.storage')->getId();
+\Drupal::keyValueExpirable('sanitizer_test')->setWithExpire('test', 'test', 86400);
 \Drupal::service('config.manager')->createSnapshot(\Drupal::service('config.storage'), \Drupal::service('config.storage.snapshot'));
 
 // This fills the search index.

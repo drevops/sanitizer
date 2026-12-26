@@ -30,10 +30,12 @@ tables:
   flood: structure
   watchdog: structure
 
-  # Waiting work can have any data, such as whole emails. The snapshot is a copy
-  # of the configuration, which a rule for "config" doesn't change.
+  # Waiting work and temporary data can have any data, such as whole emails or
+  # submitted forms. The snapshot is a copy of the configuration, which a rule
+  # for "config" doesn't change.
   queue: structure
   batch: structure
+  key_value_expire: structure
   config_snapshot: structure
 
   # The values are serialized PHP. Drupal creates a new private key when it is

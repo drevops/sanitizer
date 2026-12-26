@@ -42,7 +42,7 @@ final class DrupalSiteTest extends FunctionalTestCase {
   /**
    * The tables that the preset exports without data.
    */
-  protected const array PRESET_TABLES = ['batch', 'cache_*', 'config_snapshot', 'flood', 'queue', 'search_dataset', 'search_index', 'search_total', 'sessions', 'watchdog'];
+  protected const array PRESET_TABLES = ['batch', 'cache_*', 'config_snapshot', 'flood', 'key_value_expire', 'queue', 'search_dataset', 'search_index', 'search_total', 'sessions', 'watchdog'];
 
   /**
    * The columns with JSON and serialized data, which need a project's rules.

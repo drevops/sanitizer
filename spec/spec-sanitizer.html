@@ -905,7 +905,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
     <tr><td><code>comment_entity_statistics</code>: <code>last_comment_name</code></td><td>Kept</td><td><code>Anonymous</code></td></tr>
     <tr><td><code>sessions</code></td><td>Emptied</td><td>No data</td></tr>
     <tr><td><code>cache_*</code>, <code>flood</code>, <code>watchdog</code></td><td>Kept</td><td>No data</td></tr>
-    <tr><td><code>queue</code>, <code>batch</code>, <code>config_snapshot</code></td><td>Kept</td><td>No data</td></tr>
+    <tr><td><code>queue</code>, <code>batch</code>, <code>key_value_expire</code>, <code>config_snapshot</code></td><td>Kept</td><td>No data</td></tr>
     <tr><td><code>key_value</code>: the private key</td><td>Kept</td><td>An empty value, so Drupal creates a new key</td></tr>
     <tr><td><code>key_value</code>: the cron key</td><td>Kept</td><td>A random key</td></tr>
     <tr><td><code>search_dataset</code>, <code>search_index</code>, <code>search_total</code></td><td>Kept</td><td>No data. Drupal fills the index again on cron</td></tr>
@@ -944,10 +944,12 @@ sanitizer export db --profile=migration --database=old_site</pre>
   flood: structure
   watchdog: structure
 
-  <span class="c"># Waiting work can have any data, such as whole emails. The snapshot is a copy
-  # of the configuration, which a rule for "config" doesn't change.</span>
+  <span class="c"># Waiting work and temporary data can have any data, such as whole emails or
+  # submitted forms. The snapshot is a copy of the configuration, which a rule
+  # for "config" doesn't change.</span>
   queue: structure
   batch: structure
+  key_value_expire: structure
   config_snapshot: structure
 
   <span class="c"># The values are serialized PHP. Drupal creates a new private key when it is

@@ -20,7 +20,7 @@ final class DrupalPresetDatabaseTest extends DatabaseTestCase {
 
   protected const string USER_MAIL = 'user+7@localhost.localdomain';
 
-  protected const array TABLES_WITHOUT_DATA = ['sessions', 'cache_default', 'cache_page', 'flood', 'watchdog', 'queue', 'batch', 'config_snapshot'];
+  protected const array TABLES_WITHOUT_DATA = ['sessions', 'cache_default', 'cache_page', 'flood', 'watchdog', 'queue', 'batch', 'config_snapshot', 'key_value_expire'];
 
   /**
    * {@inheritdoc}
@@ -83,6 +83,8 @@ final class DrupalPresetDatabaseTest extends DatabaseTestCase {
         ('state', 'system.cron_last', 'i:1790000000;'),
         ('state', 'system.private_key', 's:10:"secret-key";'),
         ('system.schema', 'node', 'i:10100;');
+      CREATE TABLE key_value_expire (collection VARCHAR(128) CHARACTER SET ascii NOT NULL, name VARCHAR(128) CHARACTER SET ascii NOT NULL, value LONGBLOB NOT NULL, expire INT NOT NULL, PRIMARY KEY (collection, name));
+      INSERT INTO key_value_expire VALUES ('form', 'form-1', 'secret-form', 2147483647);
       CREATE TABLE node_field_data (nid INT PRIMARY KEY, title VARCHAR(255));
       INSERT INTO node_field_data VALUES (1, 'Page title');
       SQL);
@@ -92,7 +94,7 @@ final class DrupalPresetDatabaseTest extends DatabaseTestCase {
     $dump = $this->exportAndLoad('{}');
 
     $this->assertStringNotContainsStringIgnoringCase('secret', $dump);
-    $this->assertReport(['batch', 'cache_default', 'cache_page', 'config_snapshot', 'flood', 'queue', 'sessions', 'watchdog'], ['comment_field_data: homepage, mail, name', 'key_value: value', 'users_field_data: init, mail, pass']);
+    $this->assertReport(['batch', 'cache_default', 'cache_page', 'config_snapshot', 'flood', 'key_value_expire', 'queue', 'sessions', 'watchdog'], ['comment_field_data: homepage, mail, name', 'key_value: value', 'users_field_data: init, mail, pass']);
     $this->assertSame([
       ['uid' => 0, 'langcode' => 'en', 'name' => '', 'mail' => NULL, 'init' => ''],
       ['uid' => 1, 'langcode' => 'en', 'name' => 'admin', 'mail' => 'user+1@localhost.localdomain', 'init' => 'user+1@localhost.localdomain'],
