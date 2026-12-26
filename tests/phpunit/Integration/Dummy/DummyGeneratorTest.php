@@ -6,7 +6,13 @@ namespace DrevOps\Sanitizer\Tests\Integration\Dummy;
 
 use AlexSkrypnyk\File\File;
 use DrevOps\Sanitizer\Dummy\DummyGenerator;
+use DrevOps\Sanitizer\Dummy\DummyText;
+use DrevOps\Sanitizer\Dummy\OfficeDocument;
+use DrevOps\Sanitizer\Dummy\PdfDocument;
 use DrevOps\Sanitizer\Dummy\RasterImage;
+use DrevOps\Sanitizer\Dummy\TarFile;
+use DrevOps\Sanitizer\Dummy\TextFile;
+use DrevOps\Sanitizer\Dummy\ZipFile;
 use DrevOps\Sanitizer\Tests\Integration\IntegrationTestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -20,9 +26,20 @@ use Symfony\Component\Process\ExecutableFinder;
  * skipped if a program is not installed.
  */
 #[CoversClass(DummyGenerator::class)]
+#[CoversClass(DummyText::class)]
+#[CoversClass(OfficeDocument::class)]
+#[CoversClass(PdfDocument::class)]
 #[CoversClass(RasterImage::class)]
+#[CoversClass(TarFile::class)]
+#[CoversClass(TextFile::class)]
+#[CoversClass(ZipFile::class)]
 #[Group('dummy')]
 final class DummyGeneratorTest extends IntegrationTestCase {
+
+  /**
+   * A text with the special characters of every format.
+   */
+  protected const string SPECIAL_TEXT = "A <b>\"page\"</b> & \\par {x} (y)\nCafé Příliš";
 
   #[DataProvider('dataProviderImageInRestrictedProcess')]
   public function testImageInRestrictedProcess(string $setting, string $format, int $width, int $height): void {
@@ -92,17 +109,21 @@ final class DummyGeneratorTest extends IntegrationTestCase {
 
   #[DataProvider('dataProviderArchive')]
   #[Group('parser')]
-  public function testArchive(string $extension): void {
-    $path = $this->dumpDummy($extension);
+  public function testArchive(string $extension, string $text = DummyText::DEFAULT): void {
+    $path = $this->dumpDummy($extension, text: $text);
 
     $this->runTool('bsdtar', ['-xOf', $path, 'dummy.txt']);
 
-    $this->assertSame("This is a dummy file.\n", $this->processGet()->getOutput());
+    $this->assertSame($text . "\n", $this->processGet()->getOutput());
   }
 
   public static function dataProviderArchive(): \Iterator {
     foreach (['zip', 'tar', 'tar.gz', 'tar.bz2', 'tar.xz', '7z', 'rar'] as $extension) {
       yield $extension => [$extension];
+    }
+
+    foreach (['zip', 'tar', 'tar.gz'] as $extension) {
+      yield $extension . ' with a text' => [$extension, self::SPECIAL_TEXT];
     }
   }
 
@@ -124,46 +145,55 @@ final class DummyGeneratorTest extends IntegrationTestCase {
 
   #[Group('parser')]
   public function testPdf(): void {
-    $this->assertPdfIsDummy($this->dumpDummy('pdf'));
+    $this->assertPdfHasText($this->dumpDummy('pdf'), 'This is a dummy file.');
+    // The standard fonts do not have the letter "ř".
+    $this->assertPdfHasText($this->dumpDummy('pdf', text: self::SPECIAL_TEXT), 'A <b>"page"</b> & \par {x} (y) Café P?íliš');
   }
 
+  #[DataProvider('dataProviderDocuments')]
   #[Group('parser')]
-  public function testDocuments(): void {
+  public function testDocuments(string $text, array $fixed_extensions): void {
     $extensions = [
-      'doc', 'docm', 'docx', 'dotx', 'fodt', 'odt', 'rtf',
-      'fods', 'ods', 'xls', 'xlsm', 'xlsx', 'xltx',
-      'fodp', 'odp', 'potx', 'ppsx', 'ppt', 'pptm', 'pptx',
+      ...$fixed_extensions,
+      'docm', 'docx', 'dotx', 'fodt', 'odt', 'rtf',
+      'fods', 'ods', 'xlsm', 'xlsx', 'xltx',
+      'fodp', 'odp', 'potx', 'ppsx', 'pptm', 'pptx',
       'fodg', 'odg',
     ];
     // The converted file keeps only the base name of its source.
-    $paths = array_map(fn(string $extension): string => $this->dumpDummy($extension, $extension), $extensions);
+    $paths = array_map(fn(string $extension): string => $this->dumpDummy($extension, $extension, $text), $extensions);
 
     // 1 run converts every document, because starting LibreOffice is slow.
     $this->runTool('soffice', ['-env:UserInstallation=file://' . self::$tmp . '/profile', '--headless', '--convert-to', 'pdf', '--outdir', self::$tmp . '/pdf', ...$paths], 240);
 
     foreach ($extensions as $extension) {
-      $this->assertPdfIsDummy(self::$tmp . '/pdf/' . $extension . '.pdf');
+      $this->assertPdfHasText(self::$tmp . '/pdf/' . $extension . '.pdf', $text);
     }
   }
 
+  public static function dataProviderDocuments(): \Iterator {
+    yield 'default text' => [DummyText::DEFAULT, ['doc', 'ppt', 'xls']];
+    yield 'special characters' => [self::SPECIAL_TEXT, []];
+  }
+
   /**
-   * Assert that a PDF has 1 page that says it is a dummy.
+   * Assert that a PDF has 1 page with a text, whatever its line breaks are.
    */
-  protected function assertPdfIsDummy(string $path): void {
+  protected function assertPdfHasText(string $path, string $text): void {
     $this->runTool('pdfinfo', [$path]);
     $this->assertMatchesRegularExpression('/^Pages:\s+1$/m', $this->processGet()->getOutput(), $path);
     $this->assertSame('', $this->processGet()->getErrorOutput(), $path);
 
     $this->runTool('pdftotext', [$path, '-']);
-    $this->assertStringContainsString('This is a dummy file.', $this->processGet()->getOutput(), $path);
+    $this->assertStringContainsString((string) preg_replace('/\s+/', '', $text), (string) preg_replace('/\s+/', '', $this->processGet()->getOutput()), $path);
   }
 
   /**
    * Write the dummy of a missing original, and return its path.
    */
-  protected function dumpDummy(string $extension, string $name = 'dummy'): string {
+  protected function dumpDummy(string $extension, string $name = 'dummy', string $text = DummyText::DEFAULT): string {
     $path = self::$tmp . '/' . $name . '.' . $extension;
-    File::dump($path, (new DummyGenerator())->generate('missing.' . $extension));
+    File::dump($path, (new DummyGenerator())->generate('missing.' . $extension, $text));
 
     return $path;
   }

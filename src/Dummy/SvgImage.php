@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace DrevOps\Sanitizer\Dummy;
 
 /**
- * Creates an empty SVG drawing with the size of an original drawing.
+ * Creates an SVG drawing with a text and the size of an original drawing.
  */
 class SvgImage {
 
@@ -20,22 +20,46 @@ class SvgImage {
   protected const int MAX_LENGTH = 9999999;
 
   /**
-   * Create an empty drawing.
+   * Width and height of a drawing if the original has no readable size.
+   */
+  protected const string DEFAULT_LENGTH = '100';
+
+  /**
+   * Most characters in a line of text.
+   */
+  protected const int COLUMNS = 40;
+
+  /**
+   * Size of a character and of the space around the text, in drawing units.
+   */
+  protected const int CHARACTER_WIDTH = 6;
+  protected const int LINE_HEIGHT = 12;
+  protected const int MARGIN = 6;
+
+  /**
+   * Create a drawing.
+   *
+   * The view box has the size of the text, so the text fits in any drawing.
    *
    * @param string $path
    *   Path to the original drawing, either plain or compressed with gzip.
-   *
-   * @return string|null
-   *   The drawing, or NULL if the original has no readable size.
+   * @param \DrevOps\Sanitizer\Dummy\DummyText $text
+   *   The text to draw.
    */
-  public function create(string $path): ?string {
-    $size = $this->readSize($path);
+  public function create(string $path, DummyText $text): string {
+    [$width, $height] = $this->readSize($path) ?? [self::DEFAULT_LENGTH, self::DEFAULT_LENGTH];
+    $lines = $text->wrap(self::COLUMNS);
+    $content = '';
 
-    if ($size === NULL) {
-      return NULL;
+    foreach ($lines as $index => $line) {
+      // The position of a line is its baseline.
+      $content .= sprintf('<text x="%d" y="%d">%s</text>', self::MARGIN, self::MARGIN + $index * self::LINE_HEIGHT + 9, (new DummyText($line))->toXml());
     }
 
-    return sprintf('<svg xmlns="http://www.w3.org/2000/svg" width="%s" height="%s"/>', ...$size) . PHP_EOL;
+    $view_width = max(array_map(mb_strwidth(...), $lines)) * self::CHARACTER_WIDTH + 2 * self::MARGIN;
+    $view_height = count($lines) * self::LINE_HEIGHT + 2 * self::MARGIN;
+
+    return sprintf('<svg xmlns="http://www.w3.org/2000/svg" width="%s" height="%s" viewBox="0 0 %d %d" font-family="monospace" font-size="10">%s</svg>', $width, $height, $view_width, $view_height, $content) . "\n";
   }
 
   /**

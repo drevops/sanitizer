@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace DrevOps\Sanitizer\Dummy;
 
 /**
- * Creates a plain image with the width and height of an original image.
+ * Creates an image with a text and the width and height of an original image.
  */
 class RasterImage {
 
@@ -45,18 +45,30 @@ class RasterImage {
   protected const int ROW_OVERHEAD = 32;
 
   /**
-   * Create a plain image.
+   * Empty space to keep around the text, in pixels.
+   */
+  protected const int MARGIN = 4;
+
+  /**
+   * Built-in fonts of GD, from the largest to the smallest.
+   */
+  protected const array FONTS = [5, 4, 3, 2, 1];
+
+  /**
+   * Create a plain image, with the text in the middle if it fits.
    *
    * @param string $path
    *   Path to the original image. Its real format can differ from $format.
    * @param string $format
    *   Format to create: "gif", "jpg", "png" or "webp".
+   * @param \DrevOps\Sanitizer\Dummy\DummyText $text
+   *   The text to draw.
    *
    * @return string|null
    *   The image content, or NULL if PHP cannot create an image of this format,
    *   or the original has no readable size or is too large.
    */
-  public function create(string $path, string $format): ?string {
+  public function create(string $path, string $format, DummyText $text): ?string {
     // Only the WebP encoder needs a true color image.
     $is_true_color = $format === 'webp';
 
@@ -93,6 +105,8 @@ class RasterImage {
       imagefilledrectangle($image, 0, 0, $width - 1, $height - 1, $color);
     }
 
+    $this->drawText($image, $text);
+
     ob_start();
     $is_created = match ($format) {
       'gif' => imagegif($image),
@@ -103,6 +117,40 @@ class RasterImage {
     $content = (string) ob_get_clean();
 
     return $is_created && $content !== '' ? $content : NULL;
+  }
+
+  /**
+   * Draw the text in the largest font that fits, or nothing if none fits.
+   */
+  protected function drawText(\GdImage $image, DummyText $text): void {
+    $color = (int) imagecolorallocate($image, 64, 64, 64);
+    $longest_word = $text->getLongestWord();
+
+    foreach (self::FONTS as $font) {
+      $character_width = imagefontwidth($font);
+      $line_height = imagefontheight($font);
+      $columns = intdiv(imagesx($image) - 2 * self::MARGIN, $character_width);
+
+      if ($columns < max(1, $longest_word)) {
+        continue;
+      }
+
+      $lines = $text->wrap($columns);
+      $top = intdiv(imagesy($image) - count($lines) * $line_height, 2);
+
+      if ($top < self::MARGIN) {
+        continue;
+      }
+
+      foreach ($lines as $index => $line) {
+        // The built-in fonts have only the characters of ISO-8859-2.
+        $line = DummyText::encode($line, 'ISO-8859-2');
+        $left = intdiv(imagesx($image) - strlen($line) * $character_width, 2);
+        imagestring($image, $font, $left, $top + $index * $line_height, $line, $color);
+      }
+
+      return;
+    }
   }
 
   /**
