@@ -55,7 +55,7 @@ To list the available commands, run:
 ./sanitizer.phar list
 ```
 
-Sanitizer has 4 commands of its own. Until a command is built, it prints an error and exits with code 1:
+Sanitizer has 4 commands of its own:
 
 | Command        | Description                                     |
 |----------------|-------------------------------------------------|
@@ -259,13 +259,14 @@ To export a files directory:
            "tmp/**": exclude
    ```
 
-2. Write the copy to a directory that is empty or doesn't exist yet. It has to be outside the source:
+2. [Check the rules](#check-the-files-rules) to see what happens to each file.
+3. Write the copy to a directory that is empty or doesn't exist yet. It has to be outside the source:
 
    ```bash
    ./sanitizer.phar export files sites/default/files files-copy
    ```
 
-3. Confirm that the exit code is 0.
+4. Confirm that the exit code is 0.
 
 Each line has 1 of these actions:
 
@@ -289,10 +290,11 @@ After a complete copy, `export files` prints a report to standard error:
 
 ```text
 Files kept: 12
-Files replaced: 340
+Files replaced with a dummy: 338
+Files replaced with a file of the project: 2
 Files left out: 25
-Links skipped: 1
-Sockets, pipes and devices skipped: 0
+Links left out: 1
+Sockets, pipes and devices left out: 0
 ```
 
 The copy has no empty directories. Files and directories keep their permissions, limited by the umask.

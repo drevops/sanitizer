@@ -52,7 +52,7 @@ class FilesExporter {
    */
   public function export(FilesMap $map, FileWalker $walker, FilesTarget $target): Report {
     $root = $walker->getRoot();
-    $counts = ['Files kept' => 0, 'Files replaced' => 0, 'Files left out' => 0];
+    $counts = new FilesCounts();
 
     try {
       $target->open($root);
@@ -60,11 +60,8 @@ class FilesExporter {
       foreach ($walker->walk() as $path) {
         $decision = $map->decide($path);
 
-        if ($decision->action === Action::Exclude) {
-          $counts['Files left out']++;
-        }
-        elseif ($this->exportFile($root . '/' . $path, $path, $decision, $target)) {
-          $counts[$decision->action === Action::Keep ? 'Files kept' : 'Files replaced']++;
+        if ($decision->action === Action::Exclude || $this->exportFile($root . '/' . $path, $path, $decision, $target)) {
+          $counts->add($decision->action);
         }
       }
 
@@ -74,13 +71,7 @@ class FilesExporter {
       $target->close();
     }
 
-    $report = new Report();
-
-    foreach ($counts as $label => $count) {
-      $report->addCount($label, $count);
-    }
-
-    return $report->addCount('Links skipped', $walker->getLinksCount())->addCount('Sockets, pipes and devices skipped', $walker->getSpecialsCount());
+    return $counts->createReport($walker);
   }
 
   /**

@@ -65,7 +65,7 @@ final class FilesExporterTest extends IntegrationTestCase {
 
     $report = (new FilesExporter())->export($this->createMap($action), $walker, new FilesTarget($this->target));
 
-    $this->assertSame(['Files kept: 0', 'Files replaced: 0'], array_slice($report->getLines(), 0, 2));
+    $this->assertSame(['Files kept: 0', 'Files replaced with a dummy: 0'], array_slice($report->getLines(), 0, 2));
     $this->assertSame([], File::scandir($this->target));
   }
 

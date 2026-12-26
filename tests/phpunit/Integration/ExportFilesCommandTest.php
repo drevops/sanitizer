@@ -10,6 +10,7 @@ use DrevOps\Sanitizer\Application;
 use DrevOps\Sanitizer\Command\ExportFilesCommand;
 use DrevOps\Sanitizer\Command\FilesCommand;
 use DrevOps\Sanitizer\Files\FileCallTrait;
+use DrevOps\Sanitizer\Files\FilesCounts;
 use DrevOps\Sanitizer\Files\FilesExporter;
 use DrevOps\Sanitizer\Files\FilesTarget;
 use DrevOps\Sanitizer\Files\FileWalker;
@@ -28,6 +29,7 @@ use Symfony\Component\Process\Process;
 #[CoversClass(CleanupProcess::class)]
 #[CoversClass(ExportFilesCommand::class)]
 #[CoversClass(FilesCommand::class)]
+#[CoversClass(FilesCounts::class)]
 #[CoversClass(FilesExporter::class)]
 #[CoversClass(FilesTarget::class)]
 #[CoversClass(FileWalker::class)]
@@ -95,7 +97,7 @@ final class ExportFilesCommandTest extends IntegrationTestCase {
     $map = "{'0': keep, 'große Datei.txt': keep, 'keep/**': keep, '*break.txt': keep, .htaccess: keep, '**/*.html': {dummy: A page.}, 'forms/**': {file: dummies/form.pdf}, 'tmp/**': exclude}";
     $tester = $this->runCommand($map, ['--exclude' => 'logs/**'], 'dummy: {text: The default.}');
 
-    $this->assertSame("Files kept: 6\nFiles replaced: 5\nFiles left out: 3\nLinks skipped: 2\nSockets, pipes and devices skipped: 0\n", $tester->getErrorOutput());
+    $this->assertSame("Files kept: 6\nFiles replaced with a dummy: 4\nFiles replaced with a file of the project: 1\nFiles left out: 3\nLinks left out: 2\nSockets, pipes and devices left out: 0\n", $tester->getErrorOutput());
     $this->assertSame('', $tester->getDisplay());
     $this->assertSame(Command::SUCCESS, $tester->getStatusCode());
 
@@ -163,7 +165,8 @@ final class ExportFilesCommandTest extends IntegrationTestCase {
 
     $tester = $this->runCommand("{'**': keep}", ['source' => self::$sut . '/source-link', 'directory' => self::$sut . '/target-link/']);
 
-    $this->assertSame('', trim(str_replace(['Files kept: 1', 'Files replaced: 0', 'Files left out: 0', 'Links skipped: 0', 'Sockets, pipes and devices skipped: 0'], '', $tester->getErrorOutput())));
+    $this->assertSame(Command::SUCCESS, $tester->getStatusCode());
+    $this->assertStringStartsWith("Files kept: 1\n", $tester->getErrorOutput());
     $this->assertSame(['a.txt' => 'a'], $this->readTree($this->target));
     $this->assertTrue(is_link(self::$sut . '/target-link'));
   }

@@ -8,7 +8,6 @@ use DrevOps\Sanitizer\Command\CheckDbCommand;
 use DrevOps\Sanitizer\Command\CheckFilesCommand;
 use DrevOps\Sanitizer\Command\ExportDbCommand;
 use DrevOps\Sanitizer\Command\ExportFilesCommand;
-use DrevOps\Sanitizer\Command\UnbuiltCommand;
 use Symfony\Component\Console\Application as ConsoleApplication;
 use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Console\Input\InputInterface;

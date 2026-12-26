@@ -131,10 +131,8 @@ To build a command:
    method already: put the work in `executeRules()` or `executeMap()` there.
 3. Add each option that takes a value as a `VariableOption`, which names its
    environment variable. Read it with `resolve()`, so the command line wins.
-4. In `Application::getDefaultCommands()`, replace the command's
-   `new UnbuiltCommand(...)` line with your class.
-5. Add a test in `tests/phpunit/Integration/`, and remove the command
-   from the `UnbuiltCommand` cases in the existing tests.
+4. Add your class to `Application::getDefaultCommands()`.
+5. Add a test in `tests/phpunit/Integration/`.
 
 
 ### Files rules
@@ -165,7 +163,8 @@ or a line.
 
 ### Files export
 
-`FilesExporter` copies the files 1 by 1 and returns the `Report`:
+`FilesExporter` copies the files 1 by 1. `FilesCounts` creates the `Report` for it
+and for `check files`, so both have the same labels:
 
 - It opens a kept file and then checks that no link was on the way, because the site
   can replace a directory with a link at any time. On Linux, `/proc/self/fd` names

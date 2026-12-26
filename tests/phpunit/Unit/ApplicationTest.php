@@ -6,7 +6,6 @@ namespace DrevOps\Sanitizer\Tests\Unit;
 
 use AlexSkrypnyk\PhpunitHelpers\UnitTestCase;
 use DrevOps\Sanitizer\Application;
-use DrevOps\Sanitizer\Command\UnbuiltCommand;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -22,7 +21,6 @@ use Symfony\Component\Console\Output\OutputInterface;
  * Unit test for the Application class.
  */
 #[CoversClass(Application::class)]
-#[CoversClass(UnbuiltCommand::class)]
 #[Group('command')]
 final class ApplicationTest extends UnitTestCase {
 
@@ -36,8 +34,8 @@ final class ApplicationTest extends UnitTestCase {
 
   public static function dataProviderRun(): \Iterator {
     yield 'version' => [new ArgvInput(['sanitizer', '--version']), Command::SUCCESS, 'Sanitizer 1.2.3'];
-    yield 'name in 2 tokens' => [new ArgvInput(['sanitizer', 'check', 'files']), Command::FAILURE, 'The "check files" command is not built yet.'];
-    yield 'name in array input' => [new ArrayInput(['command' => 'check files']), Command::FAILURE, 'The "check files" command is not built yet.'];
+    yield 'name in 2 tokens' => [new ArgvInput(['sanitizer', 'check', 'files']), Command::FAILURE, 'Not enough arguments (missing: "source").'];
+    yield 'name in array input' => [new ArrayInput(['command' => 'check files']), Command::FAILURE, 'Not enough arguments (missing: "source").'];
     yield 'name after the end of options' => [new ArgvInput(['sanitizer', 'help', '--', 'export', 'db']), Command::FAILURE, 'Command "export" is ambiguous.'];
   }
 
@@ -54,7 +52,7 @@ final class ApplicationTest extends UnitTestCase {
     }
 
     $this->assertSame(Command::FAILURE, $code);
-    $this->assertStringContainsString('The "export files" command is not built yet.', $output->fetch());
+    $this->assertStringContainsString('Not enough arguments (missing: "source").', $output->fetch());
   }
 
   #[DataProvider('dataProviderRunPassesArgumentsToCommand')]

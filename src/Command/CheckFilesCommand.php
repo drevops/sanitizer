@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace DrevOps\Sanitizer\Command;
 
-use DrevOps\Sanitizer\Files\Action;
+use DrevOps\Sanitizer\Files\FilesCounts;
 use DrevOps\Sanitizer\Files\FilesMap;
 use DrevOps\Sanitizer\Files\FileWalker;
 use DrevOps\Sanitizer\Report\Report;
@@ -30,12 +30,12 @@ class CheckFilesCommand extends FilesCommand {
    * {@inheritdoc}
    */
   protected function executeMap(FilesMap $map, FileWalker $walker, InputInterface $input, OutputInterface $output): void {
-    $counts = array_fill_keys(array_column(Action::cases(), 'name'), 0);
+    $counts = new FilesCounts();
     $unmatched = $map->getRules();
 
     foreach ($walker->walk() as $path) {
       $decision = $map->decide($path);
-      $counts[$decision->action->name]++;
+      $counts->add($decision->action);
 
       foreach ($unmatched as $index => $rule) {
         // A line that PHP can't compare with the path can decide too.
@@ -55,14 +55,7 @@ class CheckFilesCommand extends FilesCommand {
       $names[(string) $rule->decision->rule] = [];
     }
 
-    $report = (new Report())
-      ->addCount('Files kept', $counts[Action::Keep->name])
-      ->addCount('Files replaced with a dummy', $counts[Action::Dummy->name])
-      ->addCount('Files replaced with a file of the project', $counts[Action::File->name])
-      ->addCount('Files left out', $counts[Action::Exclude->name])
-      ->addCount('Links left out', $walker->getLinksCount())
-      ->addCount('Sockets, pipes and devices left out', $walker->getSpecialsCount())
-      ->addNames('Lines that match no file', $names);
+    $report = $counts->createReport($walker)->addNames('Lines that match no file', $names);
 
     $output->writeln(['', ...$report->getLines()], OutputInterface::OUTPUT_RAW);
   }
