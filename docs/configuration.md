@@ -2,7 +2,7 @@
 
 This page describes every key of `sanitizer.yml`, the configuration file of Sanitizer: profiles, rules for the database and rules for files.
 
-Sanitizer reads `sanitizer.yml` in the current directory. To use another file, set [`--config`](commands.md#options-of-every-command). The file has no passwords, so you can keep it in the repository of the site. On this page, the dump is the result of `export db`, and the copy is the result of `export files`.
+Sanitizer reads `sanitizer.yml` in the current directory. To use another file, set [`--config`](commands.md#options-of-every-command). The file has no passwords, so you can keep it in the repository of the site. On this page, the dump is the result of `export db`. The copy is the site that you make from the dump and from the result of `export files`.
 
 ## Profiles
 
@@ -36,11 +36,11 @@ These are all the keys:
 | `sanitizer.profile` | The profile to use when [`--profile`](commands.md#options-of-every-command) isn't set.             |
 | `profiles.<name>`   | The rules, with a `db` section, a `files` section or both.                                         |
 | `preset`            | A set of rules to start from. The only preset is [`drupal`](drupal-preset.md). Optional.           |
-| `db.tables`         | The [rules for tables](#rules-for-tables). Without rules of your own, write `db: {}`.              |
-| `files.map`         | The [rules for files](#rules-for-files). Without lines of your own, write `map: {}`.               |
+| `db.tables`         | The [rules for tables](#rules-for-tables). To export the database without rules of your own, write `db: {}`. |
+| `files.map`         | The [rules for files](#rules-for-files). To export files without rules of your own, write `map: {}`. |
 | `files.dummy.text`  | The [text of generated dummies](#text-of-the-dummies). Optional.                                   |
 
-Sanitizer checks the keys of every profile in each run. An unknown key is an error, and so is a key with nothing after it. `{}` is an empty value and is accepted.
+Sanitizer checks the keys of every profile in each run. An unknown key is an error. A key with nothing after it is an error too, so write `{}` for an empty section.
 
 ## Rules for tables
 
@@ -90,7 +90,7 @@ tables:
 
 ### When 2 entries match a table
 
-All matching entries count, and their columns add up. Their order doesn't matter. When 2 of them set the same column, `mode` or `where`, these rules decide:
+All matching entries count, and their columns add up. Their order doesn't matter, unlike the order of [rules for files](#when-2-lines-match-a-file). When 2 of them set the same column, `mode` or `where`, these rules decide:
 
 1. The profile wins over its preset.
 2. An exact name wins over a pattern.
@@ -110,7 +110,7 @@ tables:
 
 ## Rules for columns
 
-A rule for a column says which replacement creates the new value. You can write it in 2 ways:
+A rule for a column names a replacement, which is the way to create the new value. You can write the rule in 2 ways:
 
 - For a replacement without parameters, write its name: `phone: randomizeNumber`.
 - For a replacement with parameters, write braces. Put the name after `replace`, and add the parameters: `username: {replace: template, text: 'user{id}'}`.
@@ -150,7 +150,7 @@ These are the replacements and their parameters:
 
 Follow these rules when you choose a replacement:
 
-- `NULL` stays `NULL`. An empty text stays empty with the 3 `randomize` replacements, `jsonData` and `serializedData`.
+- A value that is `NULL` in the site stays `NULL`, whatever the replacement. An empty text stays empty with the 3 `randomize` replacements, `jsonData` and `serializedData`.
 - For a column with a unique index, use `template` with the ID of the row. Random and made-up values can repeat, and a dump with a repeated value fails to load.
 - `randomizeText`, `randomizeEmail` and `serializedData` need a text or binary column. `randomizeNumber` also works on numbers, and `jsonData` on `JSON` columns.
 - A spatial or vector column takes only `setNull` and `keep`.
@@ -205,9 +205,9 @@ These formatters fit common columns. The [Faker documentation](https://fakerphp.
 | `jobTitle`      | `Carpet Installer`                          |
 | `sentence`      | `Rem et cum veniam officiis nihil.`         |
 | `date`          | `1970-12-07`                                |
-| `numberBetween` | `74`                                        |
+| `numberBetween` | `74`, with the arguments `[18, 90]`         |
 
-Some formatters take arguments, which limit or format the value. Write them as a list in `arguments`, in the order that the Faker documentation gives. In this example, `date` gets a format and the latest date:
+Some formatters take arguments, which limit or format the value. Write them as a list in `arguments`, in the order that the Faker documentation gives. For example, `numberBetween` takes the lowest and the highest number. `date` takes a format and the latest date:
 
 ```yaml
 columns:
@@ -218,9 +218,9 @@ The values of `born` are then dates up to the end of 2005. Quote each date, beca
 
 Know these limits before you use Faker:
 
-- **Every value is random.** It has no link to the real value, and the next export has other values. A person who is in 2 tables gets a different name in each.
+- **Every value is random.** It has no link to the real value, and the next export has other values. A person who is in 2 tables gets a separate made-up name in each.
 - **Values can repeat.** For a column with a unique index, use [`template`](#write-a-template).
-- **Values are in US English**, such as names and phone numbers.
+- **Names, addresses and phone numbers are in the US style.** `sentence` and other texts are made-up Latin.
 - **`email` can make up an address that exists.** Use `safeEmail`, which writes only addresses at `example.com`, `example.net` and `example.org`.
 - **It's the slowest replacement.** [Time and memory](../README.md#time-and-memory) has the numbers.
 
@@ -269,17 +269,17 @@ These rules apply to `values`:
 
 - A value at a path that you don't name stays real.
 - A path to a value that holds other values replaces all of them, at any depth. The keys stay.
-- The longest path wins, in any order of the lines.
-- A key with a dot in its name can't be reached. Use the path above it.
+- When 2 paths lead to the same value, the longer one wins, in any order of the lines.
+- A key with a dot in its name can't be reached. Use the path of the key that holds it, which replaces everything in that key.
 - Each rule can be any replacement except `jsonData` and `serializedData`. It can't have `when`.
 
-If Sanitizer can't read a value, the dump has an empty structure in its place. The report counts these values, and it lists the paths that no row had.
+If Sanitizer can't read the JSON or the serialized PHP of a row, the dump has an empty structure in its place. The report that `export db` prints counts these rows, and it lists the paths that no row had.
 
 ## Rules for files
 
 Sanitizer replaces the content of every file with a dummy, which is a small generated file of the same type. To treat some files differently, write rules for them under `files.map`.
 
-`map` is a list of lines. Each line is 1 rule with 2 parts:
+`map` connects files to actions. Each line in it is 1 rule, with a colon between its 2 parts:
 
 - On the left, a pattern says which files the rule is for, such as `'forms/*.pdf'`.
 - On the right, an action says what the copy gets in place of those files, such as `exclude`.
@@ -306,7 +306,7 @@ The lines have these results:
 | `'forms/*.pdf': {file: dummies/form.pdf}` | The PDF files in `forms`       | The content of your own file, `dummies/form.pdf`. |
 | `'tmp/**': exclude`                       | Everything in `tmp`            | Nothing. The files are left out.               |
 
-The path of your own file starts from the directory of `sanitizer.yml`. Your file replaces only files of its own type. With `'forms/**': {file: dummies/form.pdf}`, `forms/leave.docx` gets a dummy.
+The path of your own file starts from the directory of `sanitizer.yml`. Create this file yourself. It replaces only files of its own type. With `'forms/**': {file: dummies/form.pdf}`, `forms/leave.docx` gets a dummy.
 
 ### When 2 lines match a file
 
@@ -345,7 +345,7 @@ A pattern is compared with the path of each file inside the directory that you e
 
 `*` stands for any characters except `/`. `**` stands for any number of directories, and has to be a whole part of the path. At the end of a pattern, it stands for every file below. Upper and lower case are the same.
 
-A pattern that starts with `/` is a regular expression of PHP. It can match any part of the path, so `/invoice-\d+/i` matches `2024/Invoice-7.pdf`. To match only at the start, begin with `^`. Without `i` at the end, upper and lower case differ. This line leaves out every invoice:
+A pattern that starts with `/` is a regular expression of PHP. It can match any part of the path, so `/invoice-\d+/i` matches `2024/Invoice-7.pdf`. To match only at the start, begin with `^`. Without `i` at the end, upper and lower case differ. This line leaves out every file with `invoice-` and a number in its path:
 
 ```yaml
 map:
@@ -376,7 +376,7 @@ The type of the file decides if the dummy can show the text:
 | `txt`, `html`, `csv`, `json`, `xml`, `yml`, `pdf`, `rtf`                                 | A small file with the text.                                 |
 | Office files such as `docx`, `xlsx` and `odt`                                            | A document with the text.                                   |
 | `zip`, `tar`, `gz`, `tar.gz`                                                             | An archive with the text in it.                             |
-| `png`, `jpg`, `gif`, `webp`, `avif`                                                      | An image of the same size, with the text if it fits. Without the `gd` extension, a small image. |
+| `png`, `jpg`, `gif`, `webp`, `avif`                                                      | An image of the same size, with the text if it fits. If PHP has no `gd` extension, a small image. |
 | `svg`, `svgz`                                                                            | A drawing of the same size, with the text.                  |
 | `doc`, `xls`, `ppt`, `7z`, `rar`, `xz`, `bz2`, `tar.xz`, `tar.bz2`                       | A valid file that always says `This is a dummy file.`       |
 | Audio and video, such as `mp3` and `mp4`                                                 | A short valid file without a text.                          |

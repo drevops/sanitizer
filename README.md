@@ -26,7 +26,7 @@
 
 ---
 
-Sanitizer is a command-line app that makes a sanitized copy of a site's database and files. Developers can work with the copy without the personal data of real people. The `drupal` preset has rules for Drupal 8 or later, and you can write rules for any other site with MySQL or MariaDB.
+Sanitizer is a command-line app that makes a sanitized copy of a site's database and files. Developers can work with the copy without the personal data of real people. A preset is a set of rules that ships with Sanitizer. The `drupal` preset is for Drupal 8 or later, and you can write your own rules for any other site with MySQL or MariaDB.
 
 ## What Sanitizer does
 
@@ -42,16 +42,16 @@ tables:
     columns:
       # A made-up name.
       full_name: {replace: faker, formatter: name}
-      # An address with the ID of the row in it.
+      # An email address with the ID of the row in it.
       email: {replace: template, text: 'customer+{id}@example.com'}
       # A random digit for each digit.
       phone: randomizeNumber
       # No value at all.
       notes: setNull
   payment:
-    # Only the payments that didn't fail.
+    # Leave out the failed payments.
     where: "status <> 'failed'"
-  # Every table with a name that ends in "_log", without its rows.
+  # Export the tables with a name that ends in "_log", but not their rows.
   '*_log': structure
 ```
 
@@ -68,24 +68,24 @@ This is 1 customer before and after the export:
 
 `id` and `country` have no rule, so their values are real.
 
-The made-up name comes from [Faker](https://fakerphp.org), a library that ships with Sanitizer. It can also make up companies, addresses, phone numbers, dates and more. [Use Faker](docs/configuration.md#use-faker) shows how to choose the kind of value.
+The made-up name comes from [Faker](https://fakerphp.org), a library that ships with Sanitizer. `formatter` chooses the kind of value, such as `city`, `company` or `phoneNumber`. [Use Faker](docs/configuration.md#use-faker) lists common ones.
 
 Sanitizer can also replace a value inside JSON or serialized PHP. For all the replacements, see [Rules for columns](docs/configuration.md#rules-for-columns).
 
 ### Sanitize files
 
-Sanitizer replaces the content of every file with a dummy, unless you say otherwise. A dummy is a small generated file of the same type. It has the same name as the original, so pages and links keep working.
+Sanitizer replaces the content of every file with a dummy, unless you say otherwise. A dummy is a small generated file of the same type. The dummy keeps the name of the original, so pages and links keep working.
 
-To treat some files differently, list them under `files.map`. Each line has the files on the left and what to do with them on the right:
+To treat some files differently, list them under `files.map`. Each line has the files on the left and what to do with them on the right. The paths on the left start from the directory that you export:
 
 ```yaml
 files:
   map:
     # Copy the real logo.
     'logo.svg': keep
-    # Put your own empty form in place of each PDF in "forms".
+    # Replace each PDF in "forms" with a blank form that you made.
     'forms/*.pdf': {file: dummies/form.pdf}
-    # Write this text in the dummies of everything in "letters".
+    # Replace everything in "letters" with dummies that show this text.
     'letters/**': {dummy: 'A letter was here.'}
     # Leave out everything in "exports".
     'exports/**': exclude
@@ -96,16 +96,16 @@ With these lines, 5 files change like this:
 | File                   | In the site                 | In the copy                                    |
 |------------------------|-----------------------------|------------------------------------------------|
 | `logo.svg`             | The logo                    | The same logo                                  |
-| `forms/join-17.pdf`    | A form with a person's data | Your empty form                                |
+| `forms/join-17.pdf`    | A form with a person's data | Your blank form, `dummies/form.pdf`            |
 | `letters/warning.docx` | A letter to a person        | A Word document that says `A letter was here.` |
 | `exports/members.zip`  | A list of members           | Nothing                                        |
 | `photos/team.jpg`      | A photo of 640x400 pixels   | A gray image of 640x400 pixels                 |
 
-No line is for `photos/team.jpg`, so it gets a dummy.
+`photos/team.jpg` isn't in the list, so it gets a dummy. In a path, `*` stands for any characters in a name, and `**` stands for everything in a directory and its subdirectories.
 
 Sanitizer has dummies for text files, PDF and Office documents, images, archives, audio and video. A file of any other type becomes an empty file. For the details, see [Rules for files](docs/configuration.md#rules-for-files).
 
-The copy can be a directory or a tar archive. You can also [sanitize a copy that you already have](docs/export-files.md#sanitize-a-directory-in-place).
+The copy can be a directory or a tar archive. If you already have a copy, you can [replace the files in it](docs/export-files.md#sanitize-a-directory-in-place).
 
 ## What Sanitizer doesn't protect
 
