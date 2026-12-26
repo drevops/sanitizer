@@ -120,7 +120,7 @@ final class DocumentationDatabaseTest extends DatabaseTestCase {
       INSERT INTO comment_entity_statistics VALUES (1, 'real');
       SQL);
 
-    foreach (['access_log', 'cache_page', 'flood', 'legacy_import_1', 'log', 'old_backup_1', 'search_api_db_content', 'search_dataset', 'search_index', 'search_total', 'sessions', 'watchdog', 'webform_submission'] as $table) {
+    foreach (['access_log', 'batch', 'cache_page', 'config_snapshot', 'flood', 'legacy_import_1', 'log', 'old_backup_1', 'queue', 'search_api_db_content', 'search_dataset', 'search_index', 'search_total', 'sessions', 'watchdog', 'webform_submission'] as $table) {
       $this->databaseExecute($this->databaseSource, sprintf('CREATE TABLE %s (id INT PRIMARY KEY)', $table));
     }
   }
