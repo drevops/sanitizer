@@ -14,18 +14,23 @@ use DrevOps\Sanitizer\Files\FilesExporter;
 use DrevOps\Sanitizer\Files\FilesMap;
 use DrevOps\Sanitizer\Files\FilesTarget;
 use DrevOps\Sanitizer\Files\FileWalker;
+use DrevOps\Sanitizer\Files\TarTarget;
 use DrevOps\Sanitizer\Process\CleanupProcess;
+use DrevOps\Sanitizer\Tar\TarHeader;
 use DrevOps\Sanitizer\Tests\Integration\IntegrationTestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\CoversTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use Symfony\Component\Process\Process;
 
 /**
  * Integration test for copies of a source that changes during the run.
  */
 #[CoversClass(FilesExporter::class)]
 #[CoversClass(FilesTarget::class)]
+#[CoversClass(TarHeader::class)]
+#[CoversClass(TarTarget::class)]
 #[CoversTrait(FileCallTrait::class)]
 #[Group('files')]
 final class FilesExporterTest extends IntegrationTestCase {
@@ -160,7 +165,7 @@ final class FilesExporterTest extends IntegrationTestCase {
     $first = new FilesTarget($this->target);
     $second = new FilesTarget($this->target);
     $first->open($this->source);
-    $first->write('a.txt', ['a'], 0644);
+    $first->write('a.txt', ['a'], 0644, 1);
 
     try {
       $second->open($this->source);
@@ -190,26 +195,108 @@ final class FilesExporterTest extends IntegrationTestCase {
     $this->assertFileExists($this->target . '/a.txt');
   }
 
-  public function testMemory(): void {
-    $this->export(self::$sut . '/copy-0');
-    $small = $this->export(self::$sut . '/copy-1');
+  #[DataProvider('dataProviderArchiveWithChangedSize')]
+  public function testArchiveWithChangedSize(int $size, int $new_size, int $expected_filled): void {
+    $content = $size > 0 ? random_bytes($size) : '';
+    $new_content = $new_size > 0 ? random_bytes($new_size) : '';
+    File::dump($this->source . '/directory/a.txt', $content);
+    File::dump($this->source . '/directory/b.txt', 'b');
+    File::dump($this->source . '/other/c.txt', 'c');
+
+    // Changes the file after its header was written.
+    $exporter = new class($this->source . '/directory/a.txt', $new_content) extends FilesExporter {
+
+      public function __construct(protected string $path, protected string $content) {
+        parent::__construct();
+      }
+
+      /**
+       * {@inheritdoc}
+       */
+      #[\Override]
+      protected function read(mixed $handle, string $path): \Generator {
+        if ($path === realpath($this->path)) {
+          file_put_contents($this->path, $this->content);
+        }
+
+        yield from parent::read($handle, $path);
+      }
+
+    };
+
+    $target = new TarTarget(self::$sut . '/copy.tar');
+    $report = $exporter->export($this->createMap('keep'), new FileWalker($this->source), $target);
+
+    $this->assertSame('Files kept: 3', $report->getLines()[0]);
+    $this->assertSame($expected_filled, $target->getFilledCount());
+    File::mkdir($this->target);
+    (new Process(['tar', '-xf', self::$sut . '/copy.tar', '-C', $this->target]))->mustRun();
+    $this->assertSame(str_pad(substr($new_content, 0, $size), $size, "\0"), File::read($this->target . '/directory/a.txt'));
+    $this->assertSame('b', File::read($this->target . '/directory/b.txt'));
+    $this->assertSame('c', File::read($this->target . '/other/c.txt'));
+  }
+
+  public static function dataProviderArchiveWithChangedSize(): \Iterator {
+    yield 'same size' => [1000, 1000, 0];
+    yield 'longer' => [1000, 5000, 0];
+    yield 'longer by more than 1 chunk' => [1000, 2_500_000, 0];
+    yield 'longer after a full block' => [512, 513, 0];
+    yield 'no longer empty' => [0, 1000, 0];
+    yield 'shorter' => [1000, 10, 1];
+    yield 'shorter by more than 1 chunk' => [2_500_000, 10, 1];
+    yield 'emptied' => [1000, 0, 1];
+  }
+
+  public function testArchiveIsNotOpen(): void {
+    $this->expectException(\LogicException::class);
+    $this->expectExceptionMessage('The archive is not open.');
+
+    (new TarTarget(self::$sut . '/copy.tar'))->commit();
+  }
+
+  public function testUnwritableArchive(): void {
+    $this->expectException(FilesException::class);
+    $this->expectExceptionMessage('Cannot write the archive: No such file or directory.');
+
+    (new FilesExporter())->export($this->createMap('keep'), new FileWalker($this->source), new TarTarget(self::$sut . '/missing/copy.tar'));
+  }
+
+  public function testArchiveOfLargeFile(): void {
+    $size = 9 * 1024 ** 3;
+    // The program lists the header, and then fails because the content is
+    // missing.
+    $process = new Process(['tar', '-tvf', '-'], input: TarHeader::create('large.bin', $size));
+    $process->run();
+
+    $this->assertStringContainsString((string) $size, $process->getOutput(), $process->getErrorOutput());
+  }
+
+  #[DataProvider('dataProviderMemory')]
+  public function testMemory(bool $is_archive): void {
+    $this->export(self::$sut . '/copy-0', $is_archive);
+    $small = $this->export(self::$sut . '/copy-1', $is_archive);
 
     for ($i = 0; $i < 3000; $i++) {
       touch($this->source . '/' . str_repeat('a', 200) . $i . '.txt');
     }
 
     // The names alone take more than 600 KB.
-    $this->assertLessThan($small + 128 * 1024, $this->export(self::$sut . '/copy-2'));
+    $this->assertLessThan($small + 128 * 1024, $this->export(self::$sut . '/copy-2', $is_archive));
+  }
+
+  public static function dataProviderMemory(): \Iterator {
+    yield 'directory' => [FALSE];
+    yield 'archive' => [TRUE];
   }
 
   /**
    * Export the source and get the most memory that the export used.
    */
-  protected function export(string $target): int {
+  protected function export(string $target, bool $is_archive): int {
     $map = $this->createMap('keep');
     $memory = memory_get_usage();
     memory_reset_peak_usage();
-    (new FilesExporter())->export($map, new FileWalker($this->source), new FilesTarget($target));
+    (new FilesExporter())->export($map, new FileWalker($this->source), $is_archive ? new TarTarget($target) : new FilesTarget($target));
 
     return memory_get_peak_usage() - $memory;
   }

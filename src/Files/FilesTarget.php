@@ -14,7 +14,7 @@ use DrevOps\Sanitizer\Process\CleanupProcess;
  * It has a marker file until the copy is complete. While the marker is there,
  * everything in the directory belongs to the run and is removed with it.
  */
-class FilesTarget {
+class FilesTarget implements TargetInterface {
 
   use FileCallTrait;
 
@@ -63,15 +63,9 @@ class FilesTarget {
   public function __construct(protected string $path, protected CleanupProcess $cleanupProcess = new CleanupProcess()) {}
 
   /**
-   * Check the directory, and create it if it doesn't exist.
+   * {@inheritdoc}
    *
-   * @param string $source
-   *   Absolute path to the source, with links resolved.
-   *
-   * @throws \DrevOps\Sanitizer\Config\ConfigException
-   *   When the directory can't be used. Nothing is changed.
-   * @throws \DrevOps\Sanitizer\Files\FilesException
-   *   When the directory can't be read or written.
+   * Creates the directory if it doesn't exist.
    */
   public function open(string $source): void {
     if ($this->path === '') {
@@ -118,16 +112,9 @@ class FilesTarget {
   }
 
   /**
-   * Write 1 file, and the directories above it that don't exist yet.
-   *
-   * @param string $path
-   *   The path of the file, relative to the target.
-   * @param iterable<string> $chunks
-   *   The content.
-   * @param int $permissions
-   *   The permissions of the original. The umask applies to them.
+   * {@inheritdoc}
    */
-  public function write(string $path, iterable $chunks, int $permissions): void {
+  public function write(string $path, iterable $chunks, int $permissions, int $size): void {
     $this->createDirectory(dirname($path));
 
     $file = $this->target . '/' . $path;
@@ -148,7 +135,7 @@ class FilesTarget {
   }
 
   /**
-   * Mark the copy as complete.
+   * {@inheritdoc}
    */
   public function commit(): void {
     $this->call($this->getWriteError(), fn(): bool => unlink($this->target . '/' . $this->marker));
@@ -157,7 +144,9 @@ class FilesTarget {
   }
 
   /**
-   * Close the target. Without a commit, this removes everything in it.
+   * {@inheritdoc}
+   *
+   * Without a commit, this removes everything in the directory.
    */
   public function close(): void {
     try {

@@ -39,8 +39,8 @@ class FilesExporter {
    *   Decides what happens to each file.
    * @param \DrevOps\Sanitizer\Files\FileWalker $walker
    *   Gives the files of the source.
-   * @param \DrevOps\Sanitizer\Files\FilesTarget $target
-   *   The directory to write to. Only a complete copy stays there.
+   * @param \DrevOps\Sanitizer\Files\TargetInterface $target
+   *   The place to write to.
    *
    * @return \DrevOps\Sanitizer\Report\Report
    *   The numbers of files and links.
@@ -50,7 +50,7 @@ class FilesExporter {
    * @throws \DrevOps\Sanitizer\Files\FilesException
    *   When a file can't be read or written.
    */
-  public function export(FilesMap $map, FileWalker $walker, FilesTarget $target): Report {
+  public function export(FilesMap $map, FileWalker $walker, TargetInterface $target): Report {
     $root = $walker->getRoot();
     $counts = new FilesCounts();
 
@@ -80,7 +80,7 @@ class FilesExporter {
    * @return bool
    *   FALSE when the original is no longer there.
    */
-  protected function exportFile(string $original, string $path, Decision $decision, FilesTarget $target): bool {
+  protected function exportFile(string $original, string $path, Decision $decision, TargetInterface $target): bool {
     if ($decision->action === Action::Keep) {
       $handle = $this->openOriginal($original);
 
@@ -88,7 +88,8 @@ class FilesExporter {
         return FALSE;
       }
 
-      $target->write($path, $this->read($handle, $original), (int) (fstat($handle)['mode'] ?? 0));
+      $status = $this->getStatus($handle, $original);
+      $target->write($path, $this->read($handle, $original), $status['mode'], $status['size']);
 
       return TRUE;
     }
@@ -102,10 +103,11 @@ class FilesExporter {
     if ($decision->file !== NULL) {
       $file = $decision->file;
       $handle = $this->call(sprintf('Cannot read "%s"', $file), static fn(): mixed => fopen($file, 'rb'));
-      $target->write($path, $this->read($handle, $file), $permissions);
+      $target->write($path, $this->read($handle, $file), $permissions, $this->getStatus($handle, $file)['size']);
     }
     else {
-      $target->write($path, [$this->dummyGenerator->generate($original, $decision->text ?? DummyText::DEFAULT)], $permissions);
+      $dummy = $this->dummyGenerator->generate($original, $decision->text ?? DummyText::DEFAULT);
+      $target->write($path, [$dummy], $permissions, strlen($dummy));
     }
 
     return TRUE;
@@ -195,6 +197,21 @@ class FilesExporter {
     }
 
     return $is_found;
+  }
+
+  /**
+   * Get the permissions and the size of an open file.
+   *
+   * @param resource $handle
+   *   The open file.
+   * @param string $path
+   *   The path of the file, for the error message.
+   *
+   * @return array{mode: int, size: int, ...}
+   *   The status of the file.
+   */
+  protected function getStatus(mixed $handle, string $path): array {
+    return $this->call(sprintf('Cannot read "%s"', $path), static fn(): array|false => fstat($handle));
   }
 
   /**
