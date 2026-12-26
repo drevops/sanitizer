@@ -26,6 +26,12 @@ class DummyCache {
   protected const int WRITABLE_BY_OTHERS = 0022;
 
   /**
+   * The mode bits with the type of a file, and their value for a regular file.
+   */
+  protected const int TYPE_MASK = 0170000;
+  protected const int TYPE_FILE = 0100000;
+
+  /**
    * The length of the checksum at the start of an entry.
    */
   protected const int CHECKSUM_LENGTH = 64;
@@ -127,14 +133,15 @@ class DummyCache {
    *   The content, or NULL when there is no complete entry.
    */
   public function read(string $key): ?string {
-    $handle = $this->isReadable ? @fopen($this->getFile($key), 'rb') : FALSE;
+    // Without "n", opening a named pipe blocks until something writes to it.
+    $handle = $this->isReadable ? @fopen($this->getFile($key), 'rbn') : FALSE;
 
     if ($handle === FALSE) {
       return NULL;
     }
 
     $status = fstat($handle);
-    $data = $status !== FALSE && $this->isPrivate($status) ? (string) @stream_get_contents($handle) : '';
+    $data = $status !== FALSE && ($status['mode'] & self::TYPE_MASK) === self::TYPE_FILE && $this->isPrivate($status) ? (string) @stream_get_contents($handle) : '';
     fclose($handle);
     $content = substr($data, self::CHECKSUM_LENGTH);
 

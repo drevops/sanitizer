@@ -89,6 +89,7 @@ final class DummyCacheTest extends IntegrationTestCase {
     yield 'part of the content' => [static fn(string $file): int|false => file_put_contents($file, substr((string) file_get_contents($file), 0, -1))];
     yield 'changed content' => [static fn(string $file): int|false => file_put_contents($file, substr((string) file_get_contents($file), 0, -1) . 'x')];
     yield 'more content' => [static fn(string $file): int|false => file_put_contents($file, 'x', FILE_APPEND)];
+    yield 'named pipe' => [static fn(string $file): bool => unlink($file) && posix_mkfifo($file, 0600)];
     yield 'writable by other users' => [static fn(string $file): bool => chmod($file, 0666)];
   }
 
