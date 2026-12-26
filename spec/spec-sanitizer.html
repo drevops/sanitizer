@@ -405,7 +405,7 @@
 <header>
   <h1>Sanitizer</h1>
   <p class="doc-type">Technical specification</p>
-  <p class="subtitle">A standalone command line app that makes a sanitized copy of a site's database and files. The database part is built on <a href="https://github.com/Smile-SA/gdpr-dump">gdpr-dump</a>. 2026-12-25.</p>
+  <p class="subtitle">A standalone command line app that makes a sanitized copy of a site's database and files. The database part is built on <a href="https://github.com/Smile-SA/gdpr-dump">gdpr-dump</a>. 2026-12-26.</p>
 </header>
 
 <nav class="toc">
@@ -500,11 +500,12 @@ sanitizer <strong>check files</strong> &lt;source&gt;                   show whi
     <tr><td>None</td><td><code>SANITIZER_DB_PASSWORD</code></td><td><code>db</code></td><td>A variable only, so it isn't in a command's arguments</td></tr>
     <tr><td><code>--structure-tables</code></td><td><code>SANITIZER_DB_STRUCTURE_TABLES</code></td><td><code>db</code></td><td>More tables to write without their data, comma separated, <code>*</code> allowed</td></tr>
     <tr><td><code>--exclude-tables</code></td><td><code>SANITIZER_DB_EXCLUDE_TABLES</code></td><td><code>db</code></td><td>More tables to leave out completely</td></tr>
-    <tr><td><code>--exclude</code></td><td><code>SANITIZER_FILES_EXCLUDE</code></td><td><code>files</code></td><td>More paths to leave out, comma separated, <code>*</code> allowed</td></tr>
+    <tr><td><code>--exclude</code></td><td><code>SANITIZER_FILES_EXCLUDE</code></td><td><code>files</code></td><td>More paths to leave out, comma separated, with the wildcards of <code>files.map</code> (section 5)</td></tr>
     <tr><td><code>--in-place</code></td><td><code>SANITIZER_FILES_IN_PLACE</code></td><td><code>export files</code></td><td>Replace the files in <code>&lt;source&gt;</code> itself. Refused together with <code>&lt;directory&gt;</code></td></tr>
   </tbody>
 </table>
 <p><code>check db</code> runs the same checks as <code>export db</code> and stops before the dump, so the 2 always agree. It exits with <code>0</code> for good rules, <code>2</code> for bad ones and <code>1</code> when it can't connect. It lists the rules for tables that don't exist, and reads no rows.</p>
+<p><code>check files</code> shows what happens to each file and which line of <code>files.map</code> decided it. At the end it lists the lines and the <code>--exclude</code> paths that match no file, so a typo shows up.</p>
 <p>An empty variable counts as not set. An empty option isn't skipped, so <code>--profile=</code> is an error and never falls back to another profile.</p>
 <p>The table options are passed on as gdpr-dump's own <code>truncate</code> and <code>tables_blacklist</code>.</p>
 
@@ -529,13 +530,16 @@ profiles:
           legacy_import_*:
             truncate: true
     files:
-      map:
+      dummy:
+        text: 'This is a dummy file.'           <span class="c"># the text in every dummy</span>
+      map:                                      <span class="c"># the last line that matches wins</span>
         'logo.svg': keep                        <span class="c"># real content</span>
-        'icons/*': keep
-        '*.pdf': dummy                          <span class="c"># a dummy of the same kind</span>
+        'icons/**': keep
+        '**/*.pdf': dummy                       <span class="c"># a generated dummy of the same kind</span>
+        '**/*.html': {dummy: 'A dummy page.'}   <span class="c"># the same, with its own text</span>
         'forms/*.pdf': {file: dummies/form.pdf} <span class="c"># a file of the project's own</span>
-        '/invoice-\d+/': dummy                  <span class="c"># a regular expression</span>
-        'tmp/*': exclude                        <span class="c"># left out</span>
+        '/invoice-\d+/i': dummy                 <span class="c"># a regular expression</span>
+        'tmp/**': exclude                       <span class="c"># left out</span>
 
   migration:                                    <span class="c"># another database, with its own rules</span>
     db:
@@ -557,14 +561,15 @@ sanitizer export db --profile=migration --database=old_site</pre>
     <tr><td><code>profiles.&lt;name&gt;</code></td><td>1 set of rules, with a <code>db</code> section, a <code>files</code> section or both. Nothing is shared between profiles</td></tr>
     <tr><td><code>preset</code></td><td>The set of rules that the profile starts from. Without it, only the profile's own rules count</td></tr>
     <tr><td><code>db.gdpr_dump</code></td><td>gdpr-dump's own configuration, word for word, so there's nothing new to learn: <a href="https://github.com/Smile-SA/gdpr-dump/wiki/Configuration-File">its documentation</a> applies, and an existing file can be pasted in</td></tr>
-    <tr><td><code>files.map</code></td><td>What happens to each file, by path, with wildcards and regular expressions: <code>keep</code>, <code>dummy</code>, <code>exclude</code>, or a replacement file from the repository. The details come later (section 12)</td></tr>
+    <tr><td><code>files.map</code></td><td>What happens to each file, by path, with wildcards and regular expressions: <code>keep</code>, <code>dummy</code>, <code>exclude</code>, or a replacement file from the repository. <a href="#s-files-map">How <code>files.map</code> works</a> has the details</td></tr>
+    <tr><td><code>files.dummy</code></td><td>Settings for the generated dummies. <code>text</code> is the text that they show. Without it, they say that the file is a dummy</td></tr>
   </tbody>
 </table>
 <ul>
   <li><strong>The profile's rules win over the preset's</strong>, column by column. gdpr-dump merges them itself, as it does with <code>extends</code>.</li>
   <li><strong><code>gdpr_dump</code> is passed on as it is.</strong> gdpr-dump checks it, and its error messages are shown unchanged, except that a database URL and a value from the database are hidden.</li>
   <li><strong>The app adds 2 things to it</strong>: the connection, and where the dump goes, which comes from the command line.</li>
-  <li><strong>The app checks its own keys</strong>, in every profile and not only in the one a run uses. An unknown key or preset is an error. <code>db</code> has to have <code>gdpr_dump</code> in it, and <code>files</code> has to have <code>map</code>. Without any rules, they are written as <code>{}</code>.</li>
+  <li><strong>The app checks its own keys</strong>, in every profile and not only in the one a run uses. An unknown key or preset is an error. <code>db</code> has to have <code>gdpr_dump</code> in it, and <code>files</code> has to have <code>map</code>. Without any rules, they are written as <code>{}</code>. <code>files.dummy</code> is optional.</li>
   <li><strong>The <code>dump</code> settings have starting values</strong>, such as <code>utf8mb4</code> and no <code>DEFINER</code> (section 6). A value in <code>gdpr_dump</code> wins over them.</li>
   <li><strong>A path in <code>gdpr_dump.extends</code></strong> starts from the folder of <code>sanitizer.yml</code>.</li>
   <li><strong>gdpr-dump stops at a rule for a column that doesn't exist</strong>, and ignores a table that doesn't, so 1 profile works for sites with different modules.</li>
@@ -590,6 +595,88 @@ sanitizer export db --profile=migration --database=old_site</pre>
   <li><strong><code>unique</code> and <code>cache_key</code> use memory for every value</strong>: <code>unique</code> took 660 MB for 5 million emails. For large tables, a value with the row's ID in it is unique without that.</li>
   <li><strong><code>NULL</code> stays <code>NULL</code>.</strong> An empty text isn't <code>NULL</code>, so it can be replaced.</li>
 </ul>
+
+<h3 id="s-files-map">How <code>files.map</code> works</h3>
+<p>Each line has a path pattern and an action. A file that no line matches gets a generated dummy, so a forgotten line hides a file and never leaks it.</p>
+<h4 id="files-map-paths">Paths and wildcards</h4>
+<p>A pattern is compared with the whole path of a file. The path starts from <code>&lt;source&gt;</code>, has <code>/</code> between its parts and never starts with one: <code>forms/2024/leave.pdf</code>.</p>
+<table>
+  <thead>
+    <tr><th>Pattern</th><th>Matches</th><th>Doesn't match</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>logo.svg</code></td><td><code>logo.svg</code></td><td><code>uploads/logo.svg</code></td></tr>
+    <tr><td><code>icons/*</code></td><td><code>icons/home.svg</code></td><td><code>icons/social/x.svg</code></td></tr>
+    <tr><td><code>icons/**</code></td><td><code>icons/home.svg</code>, <code>icons/social/x.svg</code></td><td><code>old/icons/home.svg</code></td></tr>
+    <tr><td><code>*.pdf</code></td><td><code>report.pdf</code></td><td><code>2024/report.pdf</code></td></tr>
+    <tr><td><code>**/*.pdf</code></td><td><code>report.pdf</code>, <code>2024/report.pdf</code>, <code>2024/SCAN.PDF</code></td><td><code>2024/report.pdf.txt</code></td></tr>
+    <tr><td><code>**/private/**</code></td><td><code>private/a.txt</code>, <code>2024/private/b/a.txt</code></td><td><code>private.txt</code></td></tr>
+    <tr><td><code>**</code></td><td>Every file</td><td>None</td></tr>
+  </tbody>
+</table>
+<ul>
+  <li><strong><code>*</code> stands for any characters except <code>/</code></strong>, also for none. It matches a dot at the start of a name too.</li>
+  <li><strong><code>**</code> stands for any number of directories</strong>, also for none. At the end of a pattern, it stands for every file below. It has to be a whole part of the path, so <code>icons/**.svg</code> is an error.</li>
+  <li><strong>Every other character stands for itself</strong>, so <code>photo[1].jpg</code> and <code>why?.txt</code> are ordinary names.</li>
+  <li><strong>The case of the letters <code>A</code> to <code>Z</code> doesn't count.</strong> With <code>'docs/**': keep</code> and then <code>'docs/**/*.pdf': dummy</code>, <code>docs/SCAN.PDF</code> gets a dummy too.</li>
+  <li><strong>A pattern matches files, not directories.</strong> <code>tmp/**</code> covers a directory. <code>tmp</code> matches only a file with that name, and <code>tmp/</code> is an error.</li>
+</ul>
+<h4 id="files-map-regex">Regular expressions</h4>
+<p>A pattern that starts with <code>/</code> is a regular expression, as in PHP. No path starts with <code>/</code>, so the 2 can't be confused. <code>/invoice-\d+/i</code> matches <code>2024/Invoice-7.pdf</code>.</p>
+<ul>
+  <li><strong>It's compared with the same path as a wildcard</strong>, and can match any part of it. <code>/^forms\//</code> matches only at the start.</li>
+  <li><strong>It ends with <code>/</code></strong>, and a <code>/</code> inside it is written <code>\/</code>. After the last one, <code>i</code> ignores the case and <code>u</code> reads the path as UTF-8. Without <code>i</code>, the case counts.</li>
+  <li><strong>An expression that looks like a directory is an error</strong>, such as <code>/icons/</code>, which would match <code>my-icons-list.pdf</code> too. It needs at least 1 of the characters <code>\ ^ $ * + ? ( [ {</code> or <code>|</code>.</li>
+  <li><strong>If PHP can't compare an expression with a path</strong>, for example because the path isn't valid UTF-8, the file gets a generated dummy, whatever the other lines say.</li>
+</ul>
+<h4 id="files-map-order">Which line wins</h4>
+<p>The last line that matches wins, so general lines go first and exceptions after them. This map keeps every file except the ones in <code>private</code>, and keeps 1 of those:</p>
+<pre>map:
+  '**': keep
+  'private/**': dummy
+  'private/logo.svg': keep</pre>
+<ul>
+  <li><strong>The preset's lines go before the profile's</strong>, so the profile's win. A profile that repeats a pattern of the preset replaces that line.</li>
+  <li><strong><code>--exclude</code> wins over every line</strong>, <code>keep</code> included. <code>--exclude='private/**,**/*.zip'</code> leaves out <code>private/logo.svg</code> too. It takes no regular expressions, and a path with a comma in it needs an <code>exclude</code> line in the map.</li>
+</ul>
+<h4 id="files-map-actions">Actions</h4>
+<table>
+  <thead>
+    <tr><th>Action</th><th>In the copy</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>keep</code></td><td>The real content</td></tr>
+    <tr><td><code>dummy</code></td><td>A generated dummy with the text from <code>files.dummy.text</code></td></tr>
+    <tr><td><code>{dummy: 'A dummy page.'}</code></td><td>A generated dummy with this text</td></tr>
+    <tr><td><code>{file: dummies/form.pdf}</code></td><td>The content of that file, unchanged, under the original's name</td></tr>
+    <tr><td><code>exclude</code></td><td>Nothing: the file is left out</td></tr>
+  </tbody>
+</table>
+<ul>
+  <li><strong>A text is plain text.</strong> It's escaped for each type, so <code>&lt;b&gt;</code> in an HTML dummy shows as those 3 characters. A type that can't show a text, such as audio, ignores it. An empty text is an error.</li>
+  <li><strong>A path in <code>file</code> starts from the folder of <code>sanitizer.yml</code></strong>, as in <code>gdpr_dump.extends</code>. An absolute path works too.</li>
+  <li><strong>A replacement file is used only for its own type.</strong> With <code>'forms/**': {file: dummies/form.pdf}</code>, <code>forms/leave.pdf</code> gets the project's file and <code>forms/leave.docx</code> gets a generated dummy. Case doesn't count, and <code>jpeg</code> is the same as <code>jpg</code>.</li>
+  <li><strong>A line that can never use its file is an error</strong>, such as <code>'forms/*.docx': {file: dummies/form.pdf}</code>.</li>
+</ul>
+<p>The whole map is checked before the first file is read. An unknown action, a wrong pattern and a replacement file that can't be read each end the run with exit code <code>2</code>.</p>
+<h4 id="files-map-example">An example</h4>
+<p>The <code>site</code> profile at the start of this section does this, without its preset:</p>
+<table>
+  <thead>
+    <tr><th>File</th><th>In the copy</th><th>Line that decides</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>logo.svg</code></td><td>The real file</td><td><code>logo.svg</code></td></tr>
+    <tr><td><code>uploads/logo.svg</code></td><td>A dummy that says "This is a dummy file."</td><td>None</td></tr>
+    <tr><td><code>icons/social/x.svg</code></td><td>The real file</td><td><code>icons/**</code></td></tr>
+    <tr><td><code>icons/guide.pdf</code></td><td>A dummy that says "This is a dummy file."</td><td><code>**/*.pdf</code></td></tr>
+    <tr><td><code>pages/about.html</code></td><td>A dummy that says "A dummy page."</td><td><code>**/*.html</code></td></tr>
+    <tr><td><code>forms/leave.pdf</code></td><td>The project's <code>dummies/form.pdf</code></td><td><code>forms/*.pdf</code></td></tr>
+    <tr><td><code>forms/2024/leave.pdf</code></td><td>A dummy that says "This is a dummy file."</td><td><code>**/*.pdf</code></td></tr>
+    <tr><td><code>forms/Invoice-12.pdf</code></td><td>A dummy that says "This is a dummy file."</td><td><code>/invoice-\d+/i</code></td></tr>
+    <tr><td><code>tmp/import/users.csv</code></td><td>Nothing</td><td><code>tmp/**</code></td></tr>
+  </tbody>
+</table>
 
 <h2 id="s-database">6. Exporting a database</h2>
 <ol>
@@ -631,7 +718,8 @@ sanitizer export db --profile=migration --database=old_site</pre>
 </ul>
 
 <h2 id="s-files">7. Exporting files</h2>
-<p class="lead">Every file is still there, under its own name, private files included, so pages keep working. The sensitive ones have dummy content.</p>
+<p class="lead">Every file is still there, under its own name, private files included, so pages keep working. The only ones missing are links and the files that a rule leaves out. A file has its real content only if a <code>keep</code> line says so (section 5). Every other one has dummy content.</p>
+<p>A generated dummy depends on the kind of file:</p>
 <table>
   <thead>
     <tr><th>Kind</th><th>Dummy</th></tr>
@@ -655,7 +743,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
 </ul>
 
 <h2 id="s-drupal">8. The Drupal preset</h2>
-<p class="lead">An ordinary gdpr-dump configuration that ships with the app. It covers what <code>drush sql:sanitize</code> does, except fields added to users: gdpr-dump can't look up their types, so the project writes those rules. gdpr-dump has <code>drupal8</code> rules too, but they leave out comments.</p>
+<p class="lead">Rules for a Drupal site that ship with the app. The ones for the database are an ordinary gdpr-dump configuration. They cover what <code>drush sql:sanitize</code> does, except fields added to users: gdpr-dump can't look up their types, so the project writes those rules. gdpr-dump has <code>drupal8</code> rules too, but they leave out comments.</p>
 <table>
   <thead>
     <tr><th>Data</th><th>Drush 13</th><th>Preset</th></tr>
@@ -677,6 +765,18 @@ sanitizer export db --profile=migration --database=old_site</pre>
   <li><strong>An empty key that would remove a rule of the preset is refused</strong>, such as <code>tables:</code> with nothing under it. gdpr-dump's merge removes everything under such a key.</li>
   <li><strong>A database without <code>users_field_data</code> is refused.</strong> The preset has the table names without a prefix, so a site with a table prefix needs its own rules.</li>
   <li><strong>A change to the preset that protects less is a breaking change</strong> of the app.</li>
+</ul>
+<h3 id="drupal-files">Files</h3>
+<p>The preset also has lines for <code>files.map</code>. Their paths start from Drupal's public files directory, such as <code>sites/default/files</code>, so that has to be the <code>&lt;source&gt;</code>:</p>
+<pre>'css/css_*': exclude                            <span class="c"># CSS that Drupal has combined</span>
+'js/js_*': exclude                              <span class="c"># JavaScript that Drupal has combined</span>
+'php/**': exclude                               <span class="c"># compiled templates</span>
+'**/.htaccess': keep                            <span class="c"># protects the directories</span></pre>
+<ul>
+  <li><strong>Drupal makes the files that are left out again</strong> when a page needs them. Dummies in their place would be empty, and pages would lose their styles.</li>
+  <li><strong>An empty <code>.htaccess</code> would protect nothing</strong>, and Drupal doesn't replace one that exists. A project that has put anything private in its own adds <code>'**/.htaccess': exclude</code>.</li>
+  <li><strong>Image styles have no line.</strong> The files in <code>styles</code> get dummies of the same size, like every other image. To make a smaller copy, a project adds <code>'styles/**': exclude</code>, and Drupal makes them again from the dummy originals.</li>
+  <li><strong>The preset keeps nothing that people upload.</strong> The logo and other files that aren't sensitive need <code>keep</code> lines from the project.</li>
 </ul>
 
 <h2 id="s-output">9. Messages and exit codes</h2>
@@ -716,21 +816,12 @@ sanitizer export db --profile=migration --database=old_site</pre>
     <tr><td><strong>Credentials stay hidden</strong></td><td>The password isn't in the list of running programs, the messages or any file</td></tr>
     <tr><td><strong>It stops</strong></td><td>A rule with a typo, a full disk and a lost connection each give the right exit code and no finished copy</td></tr>
     <tr><td><strong>It runs on hosting</strong></td><td>A Lagoon and an Acquia project each make a sanitized dump in Production. Acquia hasn't been tried yet</td></tr>
-    <tr><td><strong>It's fast enough</strong></td><td>Suggested, not agreed yet (section 12): on a 10 GB database, <code>export db</code> takes at most twice as long as <code>mysqldump</code> on the same machine, and at most 128 MB of memory. That holds without rules and with the Drupal preset. Rules with <code>unique</code> or <code>cache_key</code> are left out, because their memory grows with the table</td></tr>
+    <tr><td><strong>It's fast enough</strong></td><td>On a 10 GB database, <code>export db</code> takes at most twice as long as <code>mysqldump</code> on the same machine, and at most 128 MB of memory. That holds without rules and with the Drupal preset. Rules with <code>unique</code> or <code>cache_key</code> are left out, because their memory grows with the table</td></tr>
   </tbody>
 </table>
 <p>The database and files are tested separately.</p>
 
 <h2 id="s-questions">12. Open questions</h2>
-<p class="lead">2 questions are left.</p>
-<table>
-  <thead>
-    <tr><th></th><th>Question</th><th>Suggestion</th></tr>
-  </thead>
-  <tbody>
-    <tr><td>1</td><td><strong>How <code>files.map</code> works in detail.</strong> How wildcards and regular expressions are written, which line wins when 2 match, and what happens to a file that no line covers.</td><td>To be worked out when the files part is designed</td></tr>
-    <tr><td>2</td><td><strong>Whether the limit in section 11 is right.</strong> An export without rules takes 1.1 times as long as <code>mysqldump</code>, and 42 MB of memory. A maintainer has to agree the limit.</td><td>Twice the time of <code>mysqldump</code> and 128 MB, which leaves room for sites with more rules than the preset</td></tr>
-  </tbody>
-</table>
+<p class="lead">None are left.</p>
 </body>
 </html>
