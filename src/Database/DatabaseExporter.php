@@ -7,451 +7,185 @@ namespace DrevOps\Sanitizer\Database;
 use AlexSkrypnyk\File\File;
 use DrevOps\Sanitizer\Config\ConfigException;
 use DrevOps\Sanitizer\Config\PresetLoader;
+use DrevOps\Sanitizer\Config\Profile;
+use DrevOps\Sanitizer\Database\Dump\Connection;
+use DrevOps\Sanitizer\Database\Dump\Dumper;
+use DrevOps\Sanitizer\Database\Dump\Plan;
+use DrevOps\Sanitizer\Database\Dump\Schema;
+use DrevOps\Sanitizer\Database\Rule\PlanBuilder;
+use DrevOps\Sanitizer\Database\Rule\RuleParser;
 use DrevOps\Sanitizer\Report\Report;
-use Druidfi\Mysqldump\Mysqldump;
-use Smile\GdprDump\AppKernel;
-use Smile\GdprDump\Config\Config;
-use Smile\GdprDump\Config\Loader\ConfigLoader;
-use Smile\GdprDump\Config\Validator\JsonSchemaValidator;
-use Smile\GdprDump\Database\DatabaseInterface;
-use Smile\GdprDump\Dumper\Config\DumperConfig;
-use Smile\GdprDump\Dumper\DumperInterface;
-use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
- * Writes a sanitized database dump with gdpr-dump, in the same process.
+ * Writes a sanitized database dump, or only checks the rules for it.
  *
- * Checks the rules in the same way with and without writing a dump.
+ * Both build the same plan in the same way, so they refuse the same rules.
  */
 class DatabaseExporter {
 
   /**
-   * Values of the "dump" settings that the configuration doesn't set.
+   * A table that a database has when a preset is for it, keyed by the preset.
    */
-  protected const array DUMP_SETTINGS = [
-    // An "INSERT" without column names doesn't load into a table that has an
-    // invisible column.
-    'complete_insert' => TRUE,
-    'default_character_set' => 'utf8mb4',
-    'hex_blob' => TRUE,
-    'single_transaction' => TRUE,
-    'skip_definer' => TRUE,
-  ];
-
-  /**
-   * Sets the SQL mode that the dump sets when it is loaded.
-   *
-   * The mode decides how values and names are quoted. With another one, a value
-   * can end its quotes early and run as SQL when the dump is loaded.
-   */
-  public const string SQL_MODE_COMMAND = "SET SESSION sql_mode='NO_AUTO_VALUE_ON_ZERO'";
+  protected const array PRESET_TABLES = ['drupal' => 'users_field_data'];
 
   /**
    * Tells how to set the connection.
    */
   protected const string CONNECTION_HELP = 'Set it with the "--host", "--port", "--user" and "--database" options, or the "SANITIZER_DB_HOST", "SANITIZER_DB_PORT", "SANITIZER_DB_USER" and "SANITIZER_DB_DATABASE" variables. Set the password with the "SANITIZER_DB_PASSWORD" variable.';
 
-  /**
-   * Keys of the "database" section that say where and how to connect.
-   */
-  protected const array CONNECTION_KEYS = ['host', 'name', 'password', 'port', 'unix_socket', 'user'];
-
   public function __construct(protected DrushConnection $drushConnection = new DrushConnection()) {}
 
   /**
    * Write a dump.
    *
-   * @param array<mixed> $rules
-   *   The gdpr-dump configuration.
-   * @param string $directory
-   *   Absolute path to the directory where relative paths in "extends" start.
-   *   Drush is looked for in it, and then in the current directory.
-   * @param array<string, string> $connection
-   *   Values that replace the ones in the "database" section of the rules.
+   * @param \DrevOps\Sanitizer\Config\Profile $profile
+   *   The profile with the rules. Drush is looked for in its directory, and
+   *   then in the current directory.
+   * @param array<string, mixed> $connection
+   *   The connection, keyed by the names that Connection uses. When it is
+   *   empty, the connection comes from Drush.
    * @param string $output
-   *   Path to the file to write, or "php://stdout". Replaces "dump.output" in
-   *   the rules. A file is created or replaced only by a complete dump.
-   * @param string|null $preset
-   *   The name of the preset that the rules are merged into.
+   *   Path to the file to write, or "php://stdout". A file is created or
+   *   replaced only by a complete dump.
    * @param list<string> $structure_tables
-   *   Names or patterns of tables to write without their data, in addition to
-   *   the ones in the rules.
+   *   Names or patterns of more tables to write without their rows.
    * @param list<string> $excluded_tables
-   *   Names or patterns of tables to leave out, in addition to the ones in the
-   *   rules.
+   *   Names or patterns of more tables to leave out.
    *
    * @return \DrevOps\Sanitizer\Report\Report
-   *   The tables without data, and the tables and columns with rules.
+   *   What the dump doesn't have, and what the rules did.
    *
    * @throws \DrevOps\Sanitizer\Config\ConfigException
-   *   When gdpr-dump refuses the configuration, or nothing gives a connection.
-   *   Nothing is written.
+   *   When a rule is wrong, or nothing gives a connection. Nothing is written.
    * @throws \DrevOps\Sanitizer\Database\ExportException
    *   When the connection or the export fails. Standard output can have an
    *   incomplete dump.
    */
-  public function export(array $rules, string $directory, array $connection, string $output, ?string $preset = NULL, array $structure_tables = [], array $excluded_tables = []): Report {
-    return $this->run($rules, $directory, $connection, $output, $preset, $structure_tables, $excluded_tables);
+  public function export(Profile $profile, #[\SensitiveParameter] array $connection, string $output, array $structure_tables = [], array $excluded_tables = []): Report {
+    $source = $this->connect($profile, $connection);
+    $plan = $this->createBuilder($profile, $source, $structure_tables, $excluded_tables)->build($source);
+    (new Dumper($source))->dump($plan, new DumpTarget($output));
+
+    return $this->createReport($plan);
   }
 
   /**
-   * Check the rules in the same way as an export, without writing a dump.
+   * Check the rules in the same way as an export, without reading any row.
    *
-   * No content of the tables is read.
-   *
-   * @param array<mixed> $rules
-   *   The gdpr-dump configuration.
-   * @param string $directory
-   *   Absolute path to the directory where relative paths in "extends" start.
-   *   Drush is looked for in it, and then in the current directory.
-   * @param array<string, string> $connection
-   *   Values that replace the ones in the "database" section of the rules.
-   * @param string|null $preset
-   *   The name of the preset that the rules are merged into.
+   * @param \DrevOps\Sanitizer\Config\Profile $profile
+   *   The profile with the rules.
+   * @param array<string, mixed> $connection
+   *   The connection, keyed by the names that Connection uses.
    * @param list<string> $structure_tables
-   *   Names or patterns of tables to write without their data.
+   *   Names or patterns of more tables to write without their rows.
    * @param list<string> $excluded_tables
-   *   Names or patterns of tables to leave out.
+   *   Names or patterns of more tables to leave out.
    *
    * @return \DrevOps\Sanitizer\Report\Report
-   *   The rules that match no table.
+   *   The entries that match no table, and the foreign keys to missing rows.
    *
    * @throws \DrevOps\Sanitizer\Config\ConfigException
-   *   When the configuration is refused, or nothing gives a connection.
+   *   When a rule is wrong, or nothing gives a connection.
    * @throws \DrevOps\Sanitizer\Database\ExportException
    *   When the connection fails.
    */
-  public function check(array $rules, string $directory, array $connection, ?string $preset = NULL, array $structure_tables = [], array $excluded_tables = []): Report {
-    return $this->run($rules, $directory, $connection, NULL, $preset, $structure_tables, $excluded_tables);
+  public function check(Profile $profile, #[\SensitiveParameter] array $connection, array $structure_tables = [], array $excluded_tables = []): Report {
+    $source = $this->connect($profile, $connection);
+    $builder = $this->createBuilder($profile, $source, $structure_tables, $excluded_tables);
+    $plan = $builder->build($source);
+
+    return (new Report())
+      ->addNames('Rules that match no table', array_fill_keys($builder->getUnmatchedPatterns(), []))
+      ->addNames('Tables with foreign keys to rows that are left out', $plan->getIncompleteForeignKeys());
   }
 
   /**
-   * Check the rules, and write a dump when there is an output for it.
-   *
-   * @param array<mixed> $rules
-   *   The gdpr-dump configuration.
-   * @param string $directory
-   *   Absolute path to the directory where relative paths in "extends" start.
-   * @param array<string, string> $connection
-   *   Values that replace the ones in the "database" section of the rules.
-   * @param string|null $output
-   *   Path to the file to write, "php://stdout", or NULL to write nothing.
-   * @param string|null $preset
-   *   The name of the preset that the rules are merged into.
-   * @param list<string> $structure_tables
-   *   Names or patterns of tables to write without their data.
-   * @param list<string> $excluded_tables
-   *   Names or patterns of tables to leave out.
-   *
-   * @return \DrevOps\Sanitizer\Report\Report
-   *   The report of the dump, or of the check when nothing is written.
-   */
-  protected function run(array $rules, string $directory, array $connection, ?string $output, ?string $preset, array $structure_tables, array $excluded_tables): Report {
-    $kernel = new AppKernel();
-    // Sets an error handler that turns PHP warnings into exceptions, so a
-    // failed write stops the export.
-    $kernel->boot();
-
-    try {
-      $container = $kernel->getContainer();
-      $config = $this->createConfig($container, $rules, $directory, $connection, $preset, $structure_tables, $excluded_tables);
-
-      // This sets the adapter for all instances. gdpr-dump creates its own one.
-      (new Mysqldump('mysql:host=localhost;dbname=any'))->addTypeAdapter(TypeAdapter::class);
-
-      /** @var \Smile\GdprDump\Dumper\DumperInterface $dumper */
-      $dumper = $container->get('dumper');
-      $unmatched = (new RuleChecker())->check($dumper, $config, $preset);
-
-      if ($output === NULL) {
-        return (new Report())->addNames('Rules that match no table', array_fill_keys($unmatched, []));
-      }
-
-      $this->dump($dumper, $config, new DumpTarget($output));
-
-      return $this->createReport($config);
-    }
-    finally {
-      restore_error_handler();
-    }
-  }
-
-  /**
-   * Create a complete and valid gdpr-dump configuration.
-   *
-   * @param \Symfony\Component\DependencyInjection\ContainerInterface $container
-   *   The gdpr-dump services.
-   * @param array<mixed> $rules
-   *   The gdpr-dump configuration.
-   * @param string $directory
-   *   Absolute path to the directory where relative paths in "extends" start.
-   * @param array<string, string> $connection
-   *   Values that replace the ones in the "database" section of the rules.
-   * @param string|null $preset
-   *   The name of the preset that the rules are merged into.
-   * @param list<string> $structure_tables
-   *   Names or patterns of tables to write without their data.
-   * @param list<string> $excluded_tables
-   *   Names or patterns of tables to leave out.
-   */
-  protected function createConfig(ContainerInterface $container, array $rules, string $directory, array $connection, ?string $preset, array $structure_tables, array $excluded_tables): Config {
-    $preset_rules = $preset === NULL ? [] : PresetLoader::load($preset);
-    $config = new Config($preset_rules);
-
-    try {
-      $this->loadParents($container, $config, $rules['extends'] ?? [], $directory);
-      unset($rules['extends']);
-      $config->merge($rules);
-
-      $this->checkPresetRules($preset_rules, $config->toArray());
-
-      // The schema refuses an empty section with a message about its type. With
-      // a driver in it, the check of the connection finds what is missing.
-      $this->overrideSection($config, 'database', static fn(array $section): array => $connection + $section ?: ['driver' => DatabaseInterface::DRIVER_MYSQL]);
-      $this->overrideSection($config, 'dump', static function (array $section): array {
-        unset($section['output']);
-        $commands = $section['init_commands'] ?? [];
-
-        if (is_array($commands)) {
-          $section['init_commands'] = [...array_values($commands), static::SQL_MODE_COMMAND];
-        }
-
-        return $section + static::DUMP_SETTINGS;
-      });
-
-      try {
-        /** @var \Smile\GdprDump\Config\Compiler\CompilerInterface $compiler */
-        $compiler = $container->get('config.compiler');
-        $compiler->compile($config);
-      }
-      catch (\Throwable $exception) {
-        // The compiler doesn't expect a section of a wrong type. The schema has
-        // a message for it.
-        if ($exception instanceof \TypeError) {
-          $this->validate($config);
-        }
-
-        throw $exception;
-      }
-
-      // The compiler merges the "if_version" rules, which could replace these.
-      $this->addStructureTables($config, $structure_tables);
-      $this->overrideSection($config, 'tables_blacklist', static fn(array $section): array => array_merge(array_values($section), $excluded_tables));
-
-      $this->validate($config);
-      $this->completeConnection($config, $directory);
-    }
-    catch (ConfigException | ExportException $exception) {
-      throw $exception;
-    }
-    catch (\Throwable $exception) {
-      throw new ConfigException($this->hideDatabaseUrl($exception->getMessage(), $config), 0, $exception);
-    }
-
-    return $config;
-  }
-
-  /**
-   * Add tables that are written without their data to the rules.
-   *
-   * @param \Smile\GdprDump\Config\Config $config
-   *   The configuration.
-   * @param list<string> $patterns
-   *   Names or patterns of the tables.
-   */
-  protected function addStructureTables(Config $config, array $patterns): void {
-    $this->overrideSection($config, 'tables', static function (array $section) use ($patterns): array {
-      $rules = [];
-
-      foreach ($patterns as $pattern) {
-        $rule = $section[$pattern] ?? [];
-        // A rule that isn't a map stays unchanged, for the schema to refuse.
-        $rules[$pattern] = is_array($rule) ? ['truncate' => TRUE] + $rule : $rule;
-      }
-
-      // For each setting of a table, gdpr-dump uses the first pattern that has
-      // it. After a pattern with "truncate: false", these would have no effect.
-      return $rules + $section;
-    });
-  }
-
-  /**
-   * Get the connection from Drush when nothing else sets a part of it.
+   * Connect to the source database.
    *
    * Values from different sources are never mixed: the password of the site
    * could go to another server.
+   *
+   * @param \DrevOps\Sanitizer\Config\Profile $profile
+   *   The profile.
+   * @param array<string, mixed> $connection
+   *   The connection, or an empty list to ask Drush for it.
    */
-  protected function completeConnection(Config $config, string $directory): void {
-    /** @var array<string, mixed> $section */
-    $section = $config->get('database');
-    $is_set = array_intersect_key($section, array_flip(static::CONNECTION_KEYS)) !== [];
-
-    if (!$is_set) {
-      $connection = $this->drushConnection->find([$directory, File::cwd()]);
-
-      if ($connection === NULL) {
-        throw new ConfigException(sprintf('No database connection is set, and Drush is not in "%s/vendor/bin" or in the same place in the current directory. %s', $directory, static::CONNECTION_HELP));
-      }
-
-      // Each driver option in the configuration wins over the one of the site.
-      if (isset($connection['driver_options'])) {
-        $connection['driver_options'] = (array) ($section['driver_options'] ?? []) + (array) $connection['driver_options'];
-      }
-
-      // The compiler has already run, so "%env()%" in a password stays as text.
-      $config->set('database', $connection + $section);
+  protected function connect(Profile $profile, #[\SensitiveParameter] array $connection): Connection {
+    if ($connection === []) {
+      $connection = $this->drushConnection->find([$profile->directory, File::cwd()]) ?? throw new ConfigException(sprintf('No database connection is set, and Drush is not in "%s/vendor/bin" or in the same place in the current directory. %s', $profile->directory, static::CONNECTION_HELP));
     }
-    elseif (!isset($section['name'])) {
+    elseif (!isset($connection['name'])) {
       throw new ConfigException('The database connection has no database name. ' . static::CONNECTION_HELP);
     }
+
+    return new Connection($connection);
   }
 
   /**
-   * Check that the merged configuration still has every rule of the preset.
+   * Create the builder of the plan.
    *
-   * A merge with an empty key, such as "tables:" with all lines under it
-   * commented out, removes everything that the preset has under the key.
-   *
-   * @param array<mixed> $preset_rules
-   *   The gdpr-dump configuration of the preset.
-   * @param array<mixed> $rules
-   *   The merged configuration.
-   * @param string $path
-   *   Where the rules are in the configuration. Empty for the top level.
+   * @param \DrevOps\Sanitizer\Config\Profile $profile
+   *   The profile.
+   * @param \DrevOps\Sanitizer\Database\Dump\Connection $source
+   *   The connection to the source database.
+   * @param list<string> $structure_tables
+   *   Names or patterns of more tables to write without their rows.
+   * @param list<string> $excluded_tables
+   *   Names or patterns of more tables to leave out.
    */
-  protected function checkPresetRules(array $preset_rules, array $rules, string $path = ''): void {
-    foreach ($preset_rules as $key => $preset_rule) {
-      $key_path = ltrim($path . '.' . $key, '.');
+  protected function createBuilder(Profile $profile, Connection $source, array $structure_tables, array $excluded_tables): PlanBuilder {
+    $schema = Schema::read($source);
+    $preset = [];
 
-      if (!array_key_exists($key, $rules)) {
-        throw new ConfigException(sprintf('An empty key in the gdpr-dump configuration removes "%s" of the preset. Delete the empty key. To switch a rule off, use "disabled: true" for a column or "truncate: false" for a table.', $key_path));
+    if ($profile->preset !== NULL) {
+      $table = static::PRESET_TABLES[$profile->preset];
+
+      if (!in_array($table, array_column($schema->tables, 'name'), TRUE)) {
+        throw new ConfigException(sprintf('The database has no "%s" table, so the preset "%s" does not match it. Remove the preset from the profile, and write the rules for the tables of this database.', $table, $profile->preset));
       }
 
-      $rule = $rules[$key];
-
-      // Another converter ignores the parameters of the preset's one.
-      if (is_array($preset_rule) && is_array($rule) && ($preset_rule['converter'] ?? NULL) === ($rule['converter'] ?? NULL)) {
-        $this->checkPresetRules($preset_rule, $rule, $key_path);
-      }
-    }
-  }
-
-  /**
-   * Load the configurations that the rules extend.
-   */
-  protected function loadParents(ContainerInterface $container, Config $config, mixed $parents, string $directory): void {
-    $parents = is_array($parents) ? $parents : [$parents];
-
-    foreach ($parents as $parent) {
-      if (!is_string($parent) || $parent === '') {
-        throw new ConfigException('"extends" in the gdpr-dump configuration must be a path or a list of paths.');
-      }
+      $preset = (new RuleParser())->parse((array) PresetLoader::load($profile->preset)['tables'], 'tables');
     }
 
-    // The public method reads the list of parents only from a file. This one
-    // takes the list, and loads each file once, however many others extend it.
-    $loader = $container->get('config.loader');
-    (new \ReflectionMethod(ConfigLoader::class, 'loadParentFiles'))->invoke($loader, $parents, $config, $directory);
-  }
-
-  /**
-   * Change a section of the configuration.
-   *
-   * A section that isn't a map stays unchanged, for the validation to refuse.
-   *
-   * @param \Smile\GdprDump\Config\Config $config
-   *   The configuration.
-   * @param string $key
-   *   The key of the section.
-   * @param \Closure(array<mixed>): array<mixed> $override
-   *   Returns the new section for the current one.
-   */
-  protected function overrideSection(Config $config, string $key, \Closure $override): void {
-    $section = $config->has($key) ? $config->get($key) : [];
-
-    if (is_array($section)) {
-      $config->set($key, $override($section));
-    }
-  }
-
-  /**
-   * Check the configuration against the gdpr-dump schema.
-   */
-  protected function validate(Config $config): void {
-    $schema = dirname((string) (new \ReflectionClass(AppKernel::class))->getFileName(), 2) . '/app/config/schema.json';
-    $result = (new JsonSchemaValidator($schema))->validate($config->toArray());
-
-    if (!$result->isValid()) {
-      throw new ConfigException("The following errors were detected:\n  - " . implode("\n  - ", $result->getMessages()));
-    }
-  }
-
-  /**
-   * Write the dump.
-   */
-  protected function dump(DumperInterface $dumper, Config $config, DumpTarget $target): void {
-    /** @var array{compress?: string} $settings */
-    $settings = (array) $config->get('dump');
-
-    try {
-      // The library ignores failed writes when it compresses, so the target
-      // compresses the dump.
-      $config->set('dump', ['output' => $target->open($settings['compress'] ?? 'none'), 'compress' => 'none'] + $settings);
-      $dumper->dump($config);
-      $target->commit();
-    }
-    catch (\Throwable $exception) {
-      // The date converters quote the value that they can't read.
-      $message = preg_replace('/(Failed to convert the value) ".*" (to a date\.)$/s', '$1 "***" $2', $exception->getMessage());
-
-      throw new ExportException((string) $message, 0, $exception);
-    }
-    finally {
-      $target->close();
-    }
+    return new PlanBuilder($schema, $profile->getTables(), $preset, $structure_tables, $excluded_tables);
   }
 
   /**
    * Create the report of a complete dump.
-   *
-   * @param \Smile\GdprDump\Config\Config $config
-   *   The configuration after the dump. The dumper has replaced the table
-   *   patterns in it with the names of the tables.
    */
-  protected function createReport(Config $config): Report {
-    $dumper_config = new DumperConfig($config);
-    $included = $dumper_config->getIncludedTables();
-    $excluded = $dumper_config->getExcludedTables();
-    $without_data = [];
+  protected function createReport(Plan $plan): Report {
+    $without_rows = [];
     $with_rules = [];
+    $emptied = [];
+    $missing = [];
 
-    foreach ($dumper_config->getTablesConfig()->all() as $table) {
-      $name = $table->getName();
+    foreach ($plan->getTables() as $table) {
+      if (!$plan->hasRows($table)) {
+        $without_rows[$table->name] = [];
 
-      // A table that is not in the dump has no place in the report.
-      if (in_array($name, $excluded, TRUE) || ($included !== [] && !in_array($name, $included, TRUE))) {
         continue;
       }
 
-      if ($table->getLimit() === 0) {
-        $without_data[$name] = [];
-      }
-      elseif ($table->getConverters() !== []) {
-        $with_rules[$name] = array_map(strval(...), array_keys($table->getConverters()));
+      foreach ($plan->getReplacers($table) as $replacer) {
+        $with_rules[$table->name][] = $replacer->column->name;
+        $name = $table->name . '.' . $replacer->column->name;
+
+        foreach ($replacer->getStructuredData() as $structured_data) {
+          $emptied[$name] = ($emptied[$name] ?? 0) + $structured_data->getEmptiedCount();
+          $missing[$name] = [...$missing[$name] ?? [], ...$structured_data->getMissingPaths()];
+        }
       }
     }
 
-    return (new Report())->addNames('Tables without data', $without_data)->addNames('Tables with rules', $with_rules);
-  }
+    $report = (new Report())->addNames('Tables without data', $without_rows)->addNames('Tables with rules', $with_rules);
 
-  /**
-   * Hide the database URL in a message, because it can contain a password.
-   */
-  protected function hideDatabaseUrl(string $message, Config $config): string {
-    $database = $config->get('database');
-    $url = is_array($database) ? $database['url'] ?? NULL : NULL;
+    if ($emptied === []) {
+      return $report;
+    }
 
-    return is_string($url) && $url !== '' ? str_replace($url, '***', $message) : $message;
+    return $report
+      ->addNames('Columns with values that could not be read and were emptied', array_map(static fn(int $count): array => [(string) $count], array_filter($emptied)))
+      ->addNames('Columns with paths that no row had', array_filter($missing));
   }
 
 }

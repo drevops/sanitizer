@@ -6,7 +6,6 @@ namespace DrevOps\Sanitizer\Tests\Integration\Dump;
 
 use AlexSkrypnyk\File\File;
 use DrevOps\Sanitizer\Database\Dump\Column;
-use DrevOps\Sanitizer\Database\Dump\ColumnType;
 use DrevOps\Sanitizer\Database\Dump\Connection;
 use DrevOps\Sanitizer\Database\Dump\Dumper;
 use DrevOps\Sanitizer\Database\Dump\Plan;
@@ -68,6 +67,38 @@ final class DumperTest extends IntegrationTestCase {
     $this->assertSame([], glob(self::$sut . '/.sanitizer-*.tmp'));
   }
 
+  public function testFailedCondition(): void {
+    $exception = new \PDOException('Invalid value: "real-secret"');
+    $exception->errorInfo = ['HY000', 3141, 'Invalid value: "real-secret"'];
+    $connection = $this->createStub(Connection::class);
+    $connection->method('stream')->willThrowException($exception);
+    $reader = new RowReader($connection);
+    $table = new Table('log', '', [new Column('id', 'int')]);
+
+    try {
+      iterator_to_array($reader->read($table, 'id > 1'));
+      $this->fail('The rows were read.');
+    }
+    catch (ExportException $exception) {
+      $this->assertStringNotContainsString('real-secret', (string) $exception);
+      $this->assertSame('Reading the table "log" with its "where" failed with the server error 3141.', $exception->getMessage());
+    }
+  }
+
+  public function testDeprecationIsIgnored(): void {
+    $queries = [];
+    $rows = (static function (): \Generator {
+      $message = 'Deprecated.';
+      @trigger_error($message, E_USER_DEPRECATED);
+
+      yield ['1'];
+    })();
+
+    (new Dumper($this->createConnection($rows, $queries)))->dump($this->createPlan(), new DumpTarget(self::$sut . '/dump.sql'));
+
+    $this->assertStringContainsString('INSERT INTO `log` (`id`) VALUES (1);', File::read(self::$sut . '/dump.sql'));
+  }
+
   #[DataProvider('dataProviderFailedConnection')]
   public function testFailedConnection(array $values, string $expected_error): void {
     try {
@@ -89,7 +120,7 @@ final class DumperTest extends IntegrationTestCase {
    * Create a plan with a table without rows, a table, a trigger and a view.
    */
   protected function createPlan(): Plan {
-    $columns = [new Column('id', ColumnType::Number)];
+    $columns = [new Column('id', 'int')];
 
     return new Plan(new Schema(
       [new Table('empty', 'CREATE TABLE `empty`', $columns), new Table('log', 'CREATE TABLE `log`', $columns)],

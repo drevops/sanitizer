@@ -66,11 +66,11 @@ Sanitizer has 4 commands of its own:
 
 ### Export a database
 
-`export db` runs [gdpr-dump](https://github.com/Smile-SA/gdpr-dump) with the rules in `sanitizer.yml`. The database user needs only the `SELECT` and `SHOW VIEW` privileges. To copy triggers too, grant it `TRIGGER`. Without that privilege, the server hides the triggers, and the dump leaves them out without an error.
+`export db` reads the database, applies the rules in `sanitizer.yml` and writes the dump. The database user needs only the `SELECT` and `SHOW VIEW` privileges. To copy triggers too, grant it `TRIGGER`. Without that privilege, the server hides the triggers, and the dump leaves them out without an error.
 
 To export a database:
 
-1. Create `sanitizer.yml` in the current directory. Under `gdpr_dump`, write an ordinary gdpr-dump configuration:
+1. Create `sanitizer.yml` in the current directory. This profile replaces the email addresses of customers and leaves out the rows of the `log` table:
 
    ```yaml
    sanitizer:
@@ -78,14 +78,14 @@ To export a database:
    profiles:
      site:
        db:
-         gdpr_dump:
-           tables:
-             customer:
-               converters:
-                 email:
-                   converter: randomizeEmail
+         tables:
+           customer:
+             columns:
+               email: randomizeEmail
+           log: structure
    ```
 
+   For the other rules, see [Write the rules](#write-the-rules).
 2. Set the password in the `SANITIZER_DB_PASSWORD` variable. It has no option, because other users of the machine can see the options of a running command.
 3. Write the dump to a file:
 
@@ -117,17 +117,21 @@ Without a filename, the dump goes to standard output:
 
 A failed run can leave an incomplete dump there. Before you use it, check the exit code of `export db`. In Bash, run `set -o pipefail` first, so the pipeline returns that code.
 
-Each connection value comes from the option, then the variable, then `database` in `gdpr_dump`:
+Each connection value comes from the option, or from the variable if the option isn't used:
 
-| Option       | Variable                | Key in `database` |
-|--------------|-------------------------|-------------------|
-| `--host`     | `SANITIZER_DB_HOST`     | `host`            |
-| `--port`     | `SANITIZER_DB_PORT`     | `port`            |
-| `--user`     | `SANITIZER_DB_USER`     | `user`            |
-| `--database` | `SANITIZER_DB_DATABASE` | `name`            |
-| None         | `SANITIZER_DB_PASSWORD` | `password`        |
+| Option       | Variable                | Value                                                    |
+|--------------|-------------------------|----------------------------------------------------------|
+| `--host`     | `SANITIZER_DB_HOST`     | The host of the server.                                  |
+| `--port`     | `SANITIZER_DB_PORT`     | The port of the server.                                  |
+| `--socket`   | `SANITIZER_DB_SOCKET`   | The path of a Unix socket, in place of a host and a port. |
+| `--user`     | `SANITIZER_DB_USER`     | The database user.                                       |
+| None         | `SANITIZER_DB_PASSWORD` | The password.                                            |
+| `--database` | `SANITIZER_DB_DATABASE` | The name of the database.                                |
+| `--ssl-ca`   | `SANITIZER_DB_SSL_CA`   | The path of a CA certificate.                            |
 
-For a Drupal site, you can leave out the whole connection. When no option, variable or key in the table is set, `export db` runs `drush sql:conf` to get the connection that Drupal uses, by host or by socket, with its TLS options. It looks for `vendor/bin/drush` in the directory of `sanitizer.yml`, then in the current directory:
+With `--ssl-ca`, the connection uses TLS or fails. The certificate must sign the server's certificate, which must name the host that you connect to.
+
+For a Drupal site, you can leave out the whole connection. When no option or variable in the table is set, `export db` runs `drush sql:conf` to get the connection that Drupal uses, by host or by socket, with its TLS options. It looks for `vendor/bin/drush` in the directory of `sanitizer.yml`, then in the current directory:
 
 ```bash
 ./sanitizer.phar export db dump.sql
@@ -139,8 +143,8 @@ To skip more tables than the profile does in 1 run, use these options. Both add 
 
 | Option               | Variable                        | Result                                                        |
 |----------------------|---------------------------------|---------------------------------------------------------------|
-| `--structure-tables` | `SANITIZER_DB_STRUCTURE_TABLES` | The dump has the tables without their data (`truncate`).      |
-| `--exclude-tables`   | `SANITIZER_DB_EXCLUDE_TABLES`   | The dump doesn't have the tables at all (`tables_blacklist`). |
+| `--structure-tables` | `SANITIZER_DB_STRUCTURE_TABLES` | The dump has the tables without their data (`structure`).     |
+| `--exclude-tables`   | `SANITIZER_DB_EXCLUDE_TABLES`   | The dump doesn't have the tables at all (`exclude`).          |
 
 Each one takes a comma-separated list of table names. In a name, `*` stands for any characters. Quote the list, so the shell doesn't expand `*`:
 
@@ -148,24 +152,12 @@ Each one takes a comma-separated list of table names. In a name, `*` stands for 
 ./sanitizer.phar export db --structure-tables='log,cache_*' --exclude-tables='legacy_*' dump.sql
 ```
 
-Check the spelling of each name, because a name that matches no table is ignored. To list these names, run `check db` with the same options. The options have 2 effects on other parts of the dump:
+Check the spelling of each name, because a name that matches no table is ignored. To list these names, run `check db` with the same options.
 
-- `--structure-tables` also leaves out the rows of other tables that point to the skipped rows with a foreign key. To keep those rows, set `enabled: false` under `filter_propagation` in `gdpr_dump`.
-- `--exclude-tables` keeps the views and triggers that use an excluded table, so the dump fails to load if there are any. Use `--structure-tables` for such a table.
+Skipped rows and tables can leave gaps in the dump:
 
-Sanitizer sets these values in the gdpr-dump `dump` settings. A value in `gdpr_dump` wins over them:
-
-| Setting                 | Value     |
-|-------------------------|-----------|
-| `complete_insert`       | `true`    |
-| `default_character_set` | `utf8mb4` |
-| `hex_blob`              | `true`    |
-| `single_transaction`    | `true`    |
-| `skip_definer`          | `true`    |
-
-When 2 table patterns match the same table, put all its converters under 1 of them. `export db` refuses a rule that gdpr-dump would ignore.
-
-A rule for a binary column, such as a `BLOB`, works only with `hex_blob: false`. The `setNull` converter works with both values.
+- Rows of other tables can point to a skipped row with a foreign key. The dump loads, but these rows point to nothing. `check db` lists the tables.
+- A view or trigger that uses an excluded table stays in the dump, so the dump fails to load. Use `--structure-tables` for such a table, or exclude the view too.
 
 The exit code shows the result:
 
@@ -175,6 +167,54 @@ The exit code shows the result:
 | 1         | Drush, the connection, the disk or the export failed.                      |
 | 2         | The configuration or the value of an option is wrong. Nothing was written. |
 | Over 128  | A signal stopped the run, such as 130 for <kbd>Ctrl-C</kbd>.               |
+
+### Write the rules
+
+Each entry in `tables` is for the table with that name. In a name, `*` stands for any characters. An entry is 1 of these words, or a map:
+
+| Word        | In the dump                  |
+|-------------|------------------------------|
+| `keep`      | The table with its rows.     |
+| `structure` | The table without its rows.  |
+| `exclude`   | Nothing.                     |
+
+This map uses each of its 3 keys, `mode`, `where` and `columns`:
+
+```yaml
+tables:
+  customer:
+    mode: keep
+    where: status <> 'deleted'
+    columns:
+      email: {replace: template, text: 'user+{id}@example.com'}
+      phone: randomizeNumber
+      settings: {replace: jsonData, values: {contact.name: setNull}}
+      name:
+        - {replace: keep, when: {type: company}}
+        - {replace: faker, formatter: name}
+```
+
+- `where` is an SQL condition. Only the rows that match it are in the dump.
+- `columns` has a replacement for each column. A column can also have a list of rules with `when`, as `name` does. The first rule that fits the row is used, and the last one has no `when`.
+
+These are all the replacements:
+
+| Replacement       | New value                                                     | Parameters                          |
+|-------------------|---------------------------------------------------------------|-------------------------------------|
+| `keep`            | The real value.                                               | None                                |
+| `setNull`         | `NULL`.                                                       | None                                |
+| `setValue`        | The value in the rule.                                        | `value`                             |
+| `template`        | The text in the rule, with `{id}` as the row's value of `id`. | `text`                              |
+| `randomizeText`   | Random letters and digits.                                    | None                                |
+| `randomizeNumber` | The same text with random digits.                             | None                                |
+| `randomizeEmail`  | A random address, such as at `example.com`.                   | None                                |
+| `faker`           | A made-up value from [Faker](https://fakerphp.org/formatters/). | `formatter`, optional `arguments` |
+| `jsonData`        | The JSON with new values at the paths in the rule.            | `values`                            |
+| `serializedData`  | The serialized PHP with new values at the paths in the rule.  | `values`                            |
+
+`NULL` values stay `NULL`. If `jsonData` or `serializedData` can't read a value, the dump has empty data in its place, and the report counts it.
+
+[Section 5 of the specification](spec/spec-sanitizer.html) has every detail of the format, such as which entry wins when 2 of them match a table.
 
 ### Start from the Drupal preset
 
@@ -186,8 +226,7 @@ sanitizer:
 profiles:
   site:
     preset: drupal
-    db:
-      gdpr_dump: {}
+    db: {}
 ```
 
 The preset has these rules:
@@ -203,30 +242,24 @@ The preset has these rules:
 | `sessions`, `cache_*`, `flood`, `watchdog`  | The table without its rows.                                             |
 | `search_dataset`, `search_index`, `search_total` | The table without its rows. Drupal fills the index again on cron.  |
 
-`NULL` values stay `NULL`. A rule for a table that the site doesn't have is ignored, so the preset works without the comment module. A database without a `users_field_data` table is an error. To export a Drupal 7 site or a site with a table prefix, write all the rules in `gdpr_dump` and leave `preset` out.
+`NULL` values stay `NULL`. A rule for a table that the site doesn't have is ignored, so the preset works without the comment module. A database without a `users_field_data` table is an error. To export a Drupal 7 site or a site with a table prefix, write all the rules in `tables` and leave `preset` out.
 
-The rules in `gdpr_dump` win over the preset, column by column. This example replaces the rule for `mail`, switches off the rule for `init` and keeps the rows of `watchdog`:
+The rules in `tables` win over the preset, column by column. This example replaces the rule for `mail`, switches off the rule for `init` and keeps the rows of `watchdog`:
 
 ```yaml
-gdpr_dump:
-  tables:
-    users_field_data:
-      converters:
-        mail:
-          converter: randomizeEmail
-        init:
-          disabled: true
-    watchdog:
-      truncate: false
+tables:
+  users_field_data:
+    columns:
+      mail: randomizeEmail
+      init: keep
+  watchdog: keep
 ```
 
-To switch a rule off, use `disabled: true` or `truncate: false`. An empty key, such as `users_field_data:` with nothing under it, is an error.
-
-Write the table names exactly as the preset has them. The preset's rules come first when another pattern, such as `users_*`, matches the same table.
+A pattern in the profile, such as `users_*`, also wins over the preset. An empty key, such as `users_field_data:` with nothing under it, is an error.
 
 #### Add rules for the rest of the personal data
 
-The preset leaves this data unchanged. Add a rule to `gdpr_dump` for each item that your site has:
+The preset leaves this data unchanged. Add a rule to `tables` for each item that your site has:
 
 - Fields added to users, such as a phone number in `user__field_phone`
 - User names, in `users_field_data`
@@ -378,20 +411,25 @@ You can set `SANITIZER_FILES_IN_PLACE=1` in place of the option. To write a copy
 
 `export db` runs the same checks before it writes a dump, so it refuses every rule that `check db` refuses. The checks find:
 
-- Converters for columns that don't exist
-- Converters with a wrong name or wrong parameters
-- Errors in the SQL of `where`, `order_by`, `variables` and `init_commands`
-- Errors in the PHP syntax of `condition` and `skip_conversion_if`
+- Rules for columns that don't exist
+- Unknown keys and replacements, and wrong or missing parameters
+- Replacements that don't fit their column, such as a text for a number column
+- Errors in the SQL of `where`
+- Patterns that give different rules to the same table or column
 
-`check db` reads the names and types of tables and columns, but no rows. An error that depends on a value, such as a date converter on a column of text, appears only during the export.
+`check db` reads the names and types of tables and columns, but no rows. An error that depends on a value, such as a `template` that gets too long for the column, appears only during the export.
 
 A rule for a table that doesn't exist isn't an error, so 1 profile can serve sites with different modules. `check db` lists these rules, including the ones from a preset:
 
 ```text
 The rules are valid.
 Rules that match no table: 1
-  tables: legacy_import_*
+  legacy_import_*
+Tables with foreign keys to rows that are left out: 1
+  customer_address: customer
 ```
+
+The last part lists each table with a foreign key to a table that the rules leave out, completely or in part.
 
 The exit code shows the result:
 
@@ -486,25 +524,21 @@ The following table shows the median of 3 runs on a 10 GB database with made-up 
 
 | Dump                                 | Time | Peak memory | Dump size |
 |--------------------------------------|------|-------------|-----------|
-| `mysqldump`                          | 48 s | 14 MB       | 7.8 GB    |
-| `export db` without rules            | 55 s | 42 MB       | 7.8 GB    |
-| `export db` with the `drupal` preset | 41 s | 39 MB       | 5.0 GB    |
+| `mysqldump`                          | 92 s | 14 MB       | 7.8 GB    |
+| `export db` without rules            | 95 s | 35 MB       | 7.8 GB    |
+| `export db` with the `drupal` preset | 73 s | 35 MB       | 5.0 GB    |
 
 The server was MySQL 8.4. It ran with both programs on 1 GitHub-hosted runner that has 4 CPUs and 16 GB of memory. To measure on your own machine, follow [Run the benchmark](CONTRIBUTING.md#run-the-benchmark).
 
-The `unique` parameter of a converter keeps every value in memory. These are the results for 1 table with 5 million rows and 1 replaced column:
+The memory doesn't grow with the number of rows, but the replacement changes the time. These are the results for 1 table with 5 million rows and 1 replaced column:
 
-| Rule for the column                       | Time | Peak memory |
-|-------------------------------------------|------|-------------|
-| `randomizeEmail`                          | 10 s | 38 MB       |
-| `randomizeEmail` with `unique: true`      | 13 s | 660 MB      |
-| `chain` that puts the row ID in the value | 9 s  | 38 MB       |
+| Replacement                   | Time | Peak memory |
+|-------------------------------|------|-------------|
+| `template` with the row ID    | 13 s | 34 MB       |
+| `randomizeEmail`              | 14 s | 34 MB       |
+| `faker` with an email address | 64 s | 34 MB       |
 
-For a large table, build the value from the row ID, as the `drupal` preset does for `mail`. Each row then gets its own value without `unique`. If you need `unique`, set the PHP `memory_limit` higher than the memory it uses:
-
-```bash
-php -d memory_limit=2G sanitizer.phar export db dump.sql
-```
+For a large table, use `faker` only when the values have to look real.
 
 ## Build the PHAR
 

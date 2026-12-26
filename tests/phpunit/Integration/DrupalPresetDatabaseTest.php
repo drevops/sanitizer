@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace DrevOps\Sanitizer\Tests\Integration;
 
-use AlexSkrypnyk\File\File;
 use DrevOps\Sanitizer\Command\ExportDbCommand;
 use DrevOps\Sanitizer\Database\DatabaseExporter;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -112,8 +111,6 @@ final class DrupalPresetDatabaseTest extends DatabaseTestCase {
 
   #[DataProvider('dataProviderOverride')]
   public function testOverride(string $rules, string $expected_mail, string $expected_init, string $expected_name): void {
-    File::dump(self::$sut . '/base.yml', 'tables: {users_field_data: {converters: {mail: {converter: setValue, parameters: {value: base@example.com}}}}}');
-
     $this->exportAndLoad($rules);
 
     $user = $this->databaseFetch($this->databaseTarget, "SELECT mail, init, name, pass FROM users_field_data WHERE uid = 7 AND langcode = 'en'")[0];
@@ -125,26 +122,25 @@ final class DrupalPresetDatabaseTest extends DatabaseTestCase {
   }
 
   public static function dataProviderOverride(): \Iterator {
-    $users = static fn(string $converters): string => sprintf("tables:\n  users_field_data: {converters: {%s}}", $converters);
-    $set_value = '{converter: setValue, parameters: {value: new@example.com}}';
+    $users = static fn(string $columns): string => sprintf('tables: {users_field_data: {columns: {%s}}}', $columns);
+    $set_value = '{replace: setValue, value: new@example.com}';
 
     yield 'column of the preset' => [$users('mail: ' . $set_value), 'new@example.com', self::USER_MAIL, 'editor'];
-    yield 'chain, without steps of the preset' => [$users('mail: {converter: chain, parameters: {converters: [' . $set_value . ']}}'), 'new@example.com', self::USER_MAIL, 'editor'];
-    yield 'same converter with an empty parameter' => [$users('mail: ' . $set_value) . "\n  comment_field_data: {converters: {homepage: {parameters: {value: null}}}}", 'new@example.com', self::USER_MAIL, 'editor'];
-    yield 'disabled rule' => [$users('mail: {disabled: true}'), 'secret-editor@example.com', self::USER_MAIL, 'editor'];
-    yield 'new column' => [$users('name: {converter: setValue, parameters: {value: person}}'), self::USER_MAIL, self::USER_MAIL, 'person'];
-    yield 'extended file' => ['extends: base.yml', 'base@example.com', self::USER_MAIL, 'editor'];
-    yield 'profile over an extended file' => ["extends: base.yml\n" . $users('mail: ' . $set_value), 'new@example.com', self::USER_MAIL, 'editor'];
+    yield 'own list of rules' => [$users('mail: [{replace: keep, when: {uid: 1}}, ' . $set_value . ']'), 'new@example.com', self::USER_MAIL, 'editor'];
+    yield 'pattern' => ['tables: {users_field_*: {columns: {mail: ' . $set_value . '}}}', 'new@example.com', self::USER_MAIL, 'editor'];
+    yield 'rule that is switched off' => [$users('mail: keep'), 'secret-editor@example.com', self::USER_MAIL, 'editor'];
+    yield 'new column' => [$users('name: {replace: setValue, value: person}'), self::USER_MAIL, self::USER_MAIL, 'person'];
+    yield 'mode of the table' => ['tables: {users_field_data: keep}', self::USER_MAIL, self::USER_MAIL, 'editor'];
   }
 
   public function testOverrideAppliesToUserZero(): void {
-    $this->exportAndLoad('tables: {users_field_data: {converters: {init: {converter: setValue, parameters: {value: new@example.com}}}}}');
+    $this->exportAndLoad('tables: {users_field_data: {columns: {init: {replace: setValue, value: new@example.com}}}}');
 
     $this->assertSame([['init' => 'new@example.com']], $this->databaseFetch($this->databaseTarget, 'SELECT init FROM users_field_data WHERE uid = 0'));
   }
 
   public function testTableWithData(): void {
-    $this->exportAndLoad('tables: {watchdog: {truncate: false}}');
+    $this->exportAndLoad('tables: {watchdog: keep}');
 
     $this->assertCount(1, $this->databaseFetch($this->databaseTarget, 'SELECT * FROM watchdog'));
     $this->assertSame([], $this->databaseFetch($this->databaseTarget, 'SELECT * FROM flood'));

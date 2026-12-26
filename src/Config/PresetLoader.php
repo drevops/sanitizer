@@ -22,7 +22,6 @@ final class PresetLoader {
    *   The rules.
    */
   public static function load(string $name): array {
-    // The gdpr-dump loader cannot find a file inside a PHAR by its path.
     /** @var array<string, mixed> $rules */
     $rules = Yaml::parse(File::read(dirname(__DIR__, 2) . '/resources/presets/' . $name . '.yml'));
 

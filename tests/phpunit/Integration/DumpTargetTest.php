@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace DrevOps\Sanitizer\Tests\Integration;
 
 use AlexSkrypnyk\File\File;
-use DrevOps\Sanitizer\Database\DumpStream;
 use DrevOps\Sanitizer\Database\DumpTarget;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -14,7 +13,6 @@ use PHPUnit\Framework\Attributes\DataProvider;
  * Integration test for writing a dump to a file.
  */
 #[CoversClass(DumpTarget::class)]
-#[CoversClass(DumpStream::class)]
 final class DumpTargetTest extends IntegrationTestCase {
 
   /**
@@ -39,15 +37,14 @@ final class DumpTargetTest extends IntegrationTestCase {
     parent::tearDown();
   }
 
-  #[DataProvider('dataProviderCommit')]
-  public function testCommit(string $compression, string $reader): void {
+  public function testCommit(): void {
     $file = $this->directory . '/dump.sql';
     $content = str_repeat("INSERT INTO log VALUES (1);\n", 20000);
     $umask = umask(0);
     $target = new DumpTarget($file);
 
     try {
-      $stream = $this->openStream($target, $compression);
+      $stream = $target->open();
       $files = $this->listDirectory();
       $this->assertCount(1, $files);
       $this->assertMatchesRegularExpression('/^\.sanitizer-[0-9a-f]{16}\.tmp$/', $files[0]);
@@ -55,7 +52,6 @@ final class DumpTargetTest extends IntegrationTestCase {
       $this->assertSame(0, umask());
 
       $this->assertSame(strlen($content), fwrite($stream, $content));
-      fclose($stream);
       $this->assertFileDoesNotExist($file);
       $target->commit();
     }
@@ -66,36 +62,42 @@ final class DumpTargetTest extends IntegrationTestCase {
 
     $this->assertSame(['dump.sql'], $this->listDirectory());
     $this->assertSame(0600, fileperms($file) & 0777);
-    $this->assertSame($content, file_get_contents($reader . $file));
-    $this->assertNotContains('sanitizer-dump', stream_get_wrappers());
+    $this->assertSame($content, File::read($file));
   }
 
-  public static function dataProviderCommit(): \Iterator {
-    yield 'no compression' => ['none', ''];
-    yield 'gzip' => ['gzip', 'compress.zlib://'];
-    yield 'bzip2' => ['bzip2', 'compress.bzip2://'];
+  public function testFileIsCreatedAfterCleanupIsReady(): void {
+    $path = (string) getenv('PATH');
+    $calls = self::$sut . '/bin/calls.log';
+    File::dump(self::$sut . '/bin/sh', "#!/bin/sh\nsleep 0.3\nls -A '" . $this->directory . "' > '" . $calls . "'\nexec /bin/sh \"\$@\"\n");
+    chmod(self::$sut . '/bin/sh', 0755);
+    putenv('PATH=' . self::$sut . '/bin:' . $path);
+    $target = new DumpTarget($this->directory . '/dump.sql');
+
+    try {
+      $target->open();
+      // The slow shell has started, and it found no file.
+      $this->assertFileExists($calls);
+      $this->assertSame('', File::read($calls));
+      $this->assertCount(1, $this->listDirectory());
+    }
+    finally {
+      $target->close();
+      putenv('PATH=' . $path);
+    }
   }
 
-  #[DataProvider('dataProviderCloseWithoutCommit')]
-  public function testCloseWithoutCommit(string $compression): void {
+  public function testCloseWithoutCommit(): void {
     $file = $this->directory . '/dump.sql';
     File::dump($file, 'existing');
 
     $target = new DumpTarget($file);
-    $stream = $this->openStream($target, $compression);
+    $stream = $target->open();
     fwrite($stream, 'partial');
-    fclose($stream);
     $target->close();
     $target->close();
 
     $this->assertSame(['dump.sql'], $this->listDirectory());
     $this->assertSame('existing', File::read($file));
-  }
-
-  public static function dataProviderCloseWithoutCommit(): \Iterator {
-    yield 'no compression' => ['none'];
-    yield 'gzip' => ['gzip'];
-    yield 'bzip2' => ['bzip2'];
   }
 
   public function testReplace(): void {
@@ -175,24 +177,6 @@ final class DumpTargetTest extends IntegrationTestCase {
     (new DumpTarget($this->directory . '/dump.sql'))->commit();
   }
 
-  public function testIncompleteWrite(): void {
-    [$reader, $writer] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0) ?: [NULL, NULL];
-    $this->assertIsResource($reader);
-    $this->assertIsResource($writer);
-    stream_set_blocking($writer, FALSE);
-    $url = DumpStream::add('dump', $writer);
-
-    try {
-      $stream = fopen($url, 'wb');
-      $this->assertIsResource($stream);
-      $this->expectException(\RuntimeException::class);
-      fwrite($stream, str_repeat('a', 10_000_000));
-    }
-    finally {
-      DumpStream::removeAll();
-    }
-  }
-
   /**
    * Write a complete dump.
    */
@@ -200,27 +184,13 @@ final class DumpTargetTest extends IntegrationTestCase {
     $target = new DumpTarget($path);
 
     try {
-      $stream = $this->openStream($target);
+      $stream = $target->open();
       fwrite($stream, 'dump');
-      fclose($stream);
       $target->commit();
     }
     finally {
       $target->close();
     }
-  }
-
-  /**
-   * Open a target the way that the dump library does.
-   *
-   * @return resource
-   *   The stream.
-   */
-  protected function openStream(DumpTarget $target, string $compression = 'none'): mixed {
-    $stream = fopen($target->open($compression), 'wb');
-    $this->assertIsResource($stream);
-
-    return $stream;
   }
 
   /**

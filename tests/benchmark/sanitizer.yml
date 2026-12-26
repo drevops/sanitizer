@@ -3,50 +3,36 @@ sanitizer:
 
 profiles:
   no-rules:
-    db:
-      gdpr_dump: {}
+    db: {}
 
   drupal:
     preset: drupal
-    db:
-      gdpr_dump: {}
+    db: {}
 
   # The next 3 profiles replace the same column of 1 large table.
   table-random:
     db:
-      gdpr_dump:
-        tables_whitelist: [webform_submission_data]
-        tables:
-          webform_submission_data:
-            converters:
-              value:
-                converter: randomizeEmail
+      tables:
+        '*': exclude
+        webform_submission_data:
+          mode: keep
+          columns:
+            value: randomizeEmail
 
-  table-unique:
+  table-faker:
     db:
-      gdpr_dump:
-        tables_whitelist: [webform_submission_data]
-        tables:
-          webform_submission_data:
-            converters:
-              value:
-                converter: randomizeEmail
-                unique: true
+      tables:
+        '*': exclude
+        webform_submission_data:
+          mode: keep
+          columns:
+            value: {replace: faker, formatter: email}
 
   table-row-id:
     db:
-      gdpr_dump:
-        tables_whitelist: [webform_submission_data]
-        tables:
-          webform_submission_data:
-            converters:
-              value:
-                converter: chain
-                parameters:
-                  converters:
-                    - converter: fromContext
-                      parameters: {key: row_data.sid}
-                    - converter: prependText
-                      parameters: {value: 'user+'}
-                    - converter: appendText
-                      parameters: {value: '@localhost.localdomain'}
+      tables:
+        '*': exclude
+        webform_submission_data:
+          mode: keep
+          columns:
+            value: {replace: template, text: 'user+{sid}@localhost.localdomain'}

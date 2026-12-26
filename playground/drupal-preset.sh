@@ -15,8 +15,7 @@ sanitizer:
 profiles:
   site:
     preset: drupal
-    db:
-      gdpr_dump: {}
+    db: {}
 YAML
 
 step "Fill the database 'drupal' with invented data"

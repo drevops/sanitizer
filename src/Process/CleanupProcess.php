@@ -14,10 +14,12 @@ class CleanupProcess {
   /**
    * Waits until the input ends.
    *
+   * It writes a line once a signal can't end it anymore.
+   *
    * The signals that end the app also reach the script, because both are in the
    * same process group.
    */
-  protected const string WAIT_SCRIPT = 'trap "" HUP INT QUIT TERM; read -r _; ';
+  protected const string WAIT_SCRIPT = 'trap "" HUP INT QUIT TERM; echo; exec >/dev/null; read -r _; ';
 
   /**
    * The running process.
@@ -52,7 +54,7 @@ class CleanupProcess {
 
     try {
       // The environment of the app can have the database password.
-      $process = proc_open($command, [['pipe', 'r'], $null, $null], $pipes, NULL, ['PATH' => (string) getenv('PATH')]);
+      $process = proc_open($command, [['pipe', 'r'], ['pipe', 'w'], $null], $pipes, NULL, ['PATH' => (string) getenv('PATH')]);
     }
     catch (\Throwable) {
       return;
@@ -61,6 +63,10 @@ class CleanupProcess {
     if (is_resource($process)) {
       $this->process = $process;
       $this->input = $pipes[0];
+      // A signal that arrives before the trap would end the process, so nothing
+      // would remove the files.
+      fgets($pipes[1]);
+      fclose($pipes[1]);
     }
   }
 

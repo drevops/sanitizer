@@ -23,15 +23,14 @@ class MeasureCommand extends Command {
   /**
    * The names of the measured dumps, keyed by the profile that makes them.
    *
-   * "mysqldump" and "own-export" aren't profiles.
+   * "mysqldump" isn't a profile.
    */
   protected const array DUMPS = [
     'mysqldump' => '`mysqldump`',
     'no-rules' => '`export db` without rules',
-    'own-export' => 'Own export without rules',
     'drupal' => '`export db` with the `drupal` preset',
     'table-random' => '1 table, random emails',
-    'table-unique' => '1 table, random emails with `unique`',
+    'table-faker' => '1 table, emails from Faker',
     'table-row-id' => '1 table, emails with the row ID',
   ];
 
@@ -123,7 +122,6 @@ class MeasureCommand extends Command {
         '--result-file=' . $file,
         $this->getVariable('DATABASE'),
       ],
-      'own-export' => [PHP_BINARY, __DIR__ . '/benchmark.php', 'export', $file],
       default => [PHP_BINARY, dirname(__DIR__, 2) . '/bin/sanitizer', 'export', 'db', '--config=' . __DIR__ . '/sanitizer.yml', '--profile=' . $name, $file],
     };
 

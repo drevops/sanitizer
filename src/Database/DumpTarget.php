@@ -18,16 +18,6 @@ use DrevOps\Sanitizer\Process\CleanupProcess;
 class DumpTarget {
 
   /**
-   * Stream filters and their parameters, keyed by the "compress" setting.
-   *
-   * With the window size 31, zlib writes the gzip format.
-   */
-  protected const array FILTERS = [
-    'gzip' => ['zlib.deflate', ['window' => 31]],
-    'bzip2' => ['bzip2.compress', ['blocks' => 9]],
-  ];
-
-  /**
    * Removes the file in its first argument.
    */
   protected const string CLEANUP_SCRIPT = 'rm -f -- "$1"';
@@ -38,20 +28,6 @@ class DumpTarget {
    * @var resource|null
    */
   protected mixed $file = NULL;
-
-  /**
-   * The stream that compresses the dump and writes it to the open file.
-   *
-   * @var resource|null
-   */
-  protected mixed $compressor = NULL;
-
-  /**
-   * The filter of the compressing stream.
-   *
-   * @var resource|null
-   */
-  protected mixed $filter = NULL;
 
   /**
    * Path to the file to create, with links resolved.
@@ -76,25 +52,13 @@ class DumpTarget {
   /**
    * Open the target.
    *
-   * @param string $compression
-   *   The value of the "compress" setting.
-   *
-   * @return string
-   *   The name of the stream to write the dump to.
+   * @return resource
+   *   The open file to write the dump to.
    */
-  public function open(string $compression = 'none'): string {
+  public function open(): mixed {
     $is_direct = $this->path === 'php://stdout' || (file_exists($this->path) && !is_file($this->path));
-    $this->file = $is_direct ? $this->openFile($this->path, 'wb') : $this->createTemporary();
 
-    if (!isset(static::FILTERS[$compression])) {
-      return DumpStream::add('dump', $this->file);
-    }
-
-    [$name, $parameters] = static::FILTERS[$compression];
-    $this->compressor = $this->openFile(DumpStream::add('compressed', $this->file), 'wb');
-    $this->filter = stream_filter_append($this->compressor, $name, STREAM_FILTER_WRITE, $parameters) ?: throw new \RuntimeException(sprintf('PHP cannot compress with %s.', $compression));
-
-    return DumpStream::add('dump', $this->compressor);
+    return $this->file = $is_direct ? $this->openFile($this->path, 'wb') : $this->createTemporary();
   }
 
   /**
@@ -103,13 +67,6 @@ class DumpTarget {
   public function commit(): void {
     if ($this->file === NULL) {
       throw new \LogicException('The dump target is not open.');
-    }
-
-    if ($this->filter !== NULL) {
-      // This writes the end of the compressed data.
-      $filter = $this->filter;
-      $this->filter = NULL;
-      stream_filter_remove($filter);
     }
 
     if ($this->temporary === '') {
@@ -133,17 +90,9 @@ class DumpTarget {
     set_error_handler(static fn(): bool => TRUE);
 
     try {
-      DumpStream::removeAll();
-
       if ($this->temporary !== '') {
         unlink($this->temporary);
         $this->temporary = '';
-      }
-
-      if ($this->compressor !== NULL) {
-        fclose($this->compressor);
-        $this->compressor = NULL;
-        $this->filter = NULL;
       }
 
       if ($this->file !== NULL) {

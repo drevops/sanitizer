@@ -8,7 +8,6 @@ use AlexSkrypnyk\File\File;
 use DrevOps\Sanitizer\Command\DatabaseCommand;
 use DrevOps\Sanitizer\Command\ExportDbCommand;
 use DrevOps\Sanitizer\Database\DatabaseExporter;
-use DrevOps\Sanitizer\Database\RuleChecker;
 use DrevOps\Sanitizer\Report\Report;
 use DrevOps\Sanitizer\Tests\Traits\DrushTrait;
 use Pdo\Mysql;
@@ -23,7 +22,6 @@ use Symfony\Component\Process\Process;
 #[CoversClass(ExportDbCommand::class)]
 #[CoversClass(DatabaseCommand::class)]
 #[CoversClass(DatabaseExporter::class)]
-#[CoversClass(RuleChecker::class)]
 #[CoversClass(Report::class)]
 #[Group('database')]
 final class ExportDbCommandDatabaseTest extends DatabaseTestCase {
@@ -52,7 +50,7 @@ final class ExportDbCommandDatabaseTest extends DatabaseTestCase {
 
   public function testFile(): void {
     $file = self::$sut . '/dump-{Y}.sql';
-    $this->runExport("tables:\n  customer: {converters: {email: {converter: setValue, parameters: {value: new@example.com}}}}\n  log: {truncate: true}\n  missing: {converters: {any: {converter: setNull}}}", [$file]);
+    $this->runExport('tables: {customer: {columns: {email: {replace: setValue, value: new@example.com}}}, log: structure, missing: {columns: {any: setNull}}}', [$file]);
 
     $this->assertProcessSuccessful();
     $this->assertSame('', $this->processGet()->getOutput());
@@ -63,9 +61,9 @@ final class ExportDbCommandDatabaseTest extends DatabaseTestCase {
     $this->assertStringNotContainsString('real-secret-1', $dump);
     $this->assertStringNotContainsString('real-secret-log', $dump);
     $this->assertStringNotContainsString($this->databasePassword, $dump);
-    $this->assertStringNotContainsString('DEFINER', $dump);
+    $this->assertStringNotContainsString('DEFINER=', $dump);
     $this->assertStringContainsString('SET NAMES utf8mb4', $dump);
-    $this->assertStringContainsString('0x00FF27005C0A80', $dump);
+    $this->assertStringContainsString('0x00ff27005c0a80', $dump);
 
     $this->databaseExecute($this->databaseTarget, $dump);
     $this->assertSame(['new@example.com', NULL], array_column($this->databaseFetch($this->databaseTarget, 'SELECT email FROM customer ORDER BY id'), 'email'));
@@ -80,7 +78,7 @@ final class ExportDbCommandDatabaseTest extends DatabaseTestCase {
    * Test the report of a complete dump.
    *
    * @param string $rules
-   *   The gdpr-dump configuration.
+   *   The "db" section of the profile.
    * @param list<string> $expected_without_data
    *   The lines for the tables without data.
    * @param list<string> $expected_with_rules
@@ -97,35 +95,34 @@ final class ExportDbCommandDatabaseTest extends DatabaseTestCase {
   }
 
   public static function dataProviderReport(): \Iterator {
-    $converters = 'converters: {name: {converter: randomizeText}, email: {converter: randomizeEmail}}';
+    $columns = 'columns: {name: randomizeText, email: randomizeEmail}';
 
     yield 'no rules' => ['{}', [], []];
-    yield 'pattern' => ['tables: {"log*": {truncate: true}, customer: {' . $converters . '}}', ['log', 'log_old'], ['customer: email, name']];
-    yield 'missing table' => ['tables: {missing: {truncate: true}, other: {' . $converters . '}}', [], []];
-    yield 'disabled rules' => ['tables: {log: {truncate: false}, log_old: {converters: {message: {converter: setNull, disabled: true}}}, customer: {converters: {name: {converter: setNull, disabled: true}, email: {converter: setNull}}}}', [], ['customer: email']];
-    yield 'table without data that has rules' => ['tables: {customer: {truncate: true, ' . $converters . '}}', ['customer'], []];
-    yield 'table with a part of its rows' => ['tables: {log: {limit: 1}}', [], []];
-    yield 'excluded tables' => ['{tables_blacklist: [customer, "log_*"], tables: {"log*": {truncate: true}, customer: {' . $converters . '}}}', ['log'], []];
-    yield 'included tables' => ['{tables_whitelist: [customer], tables: {"log*": {truncate: true}, customer: {' . $converters . '}}}', [], ['customer: email, name']];
-    yield 'names with formatting' => ['tables: {"<info>odd</info>": {converters: {"<b>": {converter: setNull}}}}', [], ['<info>odd</info>: <b>']];
+    yield 'pattern' => ['tables: {"log*": structure, customer: {' . $columns . '}}', ['log', 'log_old'], ['customer: email, name']];
+    yield 'missing table' => ['tables: {missing: structure, other: {' . $columns . '}}', [], []];
+    yield 'rules that keep the value' => ['tables: {log: keep, log_old: {columns: {message: keep}}, customer: {columns: {name: keep, email: setNull}}}', [], ['customer: email']];
+    yield 'table without data that has rules' => ['tables: {customer: {mode: structure, ' . $columns . '}}', ['customer'], []];
+    yield 'table with a part of its rows' => ['tables: {log: {where: id > 5}}', [], []];
+    yield 'excluded tables' => ['tables: {"log*": structure, log_old: exclude, customer: {mode: exclude, ' . $columns . '}}', ['log'], []];
+    yield 'only some tables' => ['tables: {"*": exclude, customer: {mode: keep, ' . $columns . '}}', [], ['customer: email, name']];
+    yield 'names with formatting' => ['tables: {"<info>odd</info>": {columns: {"<b>": setNull}}}', [], ['<info>odd</info>: <b>']];
   }
 
   #[DataProvider('dataProviderMessagesWithoutValues')]
   public function testMessagesWithoutValues(array $arguments, bool $is_reported): void {
-    $rules = '{email: {converter: setValue, parameters: {value: configured-value}}, name: {converter: %s}, note: {converter: randomizeText}, details: {converter: jsonData, parameters: {converters: {phone: {converter: setNull}}}}}';
-    $rules = '{dump: {hex_blob: false}, tables: {log: {truncate: true}, customer: {converters: ' . $rules . '}}}';
+    $rules = '{tables: {log: structure, customer: {columns: {email: {replace: setValue, value: configured-value}, name: %s, note: randomizeText, details: {replace: jsonData, values: {phone: setNull}}}}}}';
 
     $this->runExport(sprintf($rules, 'randomizeText'), [self::$sut . '/dump.sql', ...$arguments]);
     $this->assertProcessSuccessful();
     $this->assertSame('', $this->processGet()->getOutput());
-    $is_reported ? $this->assertReport(['log'], ['customer: details, email, name, note']) : $this->assertSame('', $this->processGet()->getErrorOutput());
+    $is_reported ? $this->assertProcessErrorOutputContains(['  log', '  customer: details, email, name, note', 'Columns with values that could not be read and were emptied: 0']) : $this->assertSame('', $this->processGet()->getErrorOutput());
     $this->assertNoValues($this->processGet()->getErrorOutput());
 
-    // This converter fails on the first row, after the dump has started.
-    $this->runExport(sprintf($rules, 'anonymizeDate'), [self::$sut . '/dump.sql', ...$arguments]);
+    // This rule fails on the first row, after the dump has started.
+    $this->runExport(sprintf($rules, '{replace: template, text: "' . str_repeat('a', 255) . '{id}"}'), [self::$sut . '/dump.sql', ...$arguments]);
     $this->assertSame(1, $this->processGet()->getExitCode());
     $this->assertSame('', $this->processGet()->getOutput());
-    $this->assertProcessErrorOutputContains('[customer.name] Failed to convert the value');
+    $this->assertProcessErrorOutputContains('The rule for "customer.name" gives a value that is too long for the column.');
     $this->assertProcessErrorOutputNotContains('Tables with');
     $this->assertNoValues($this->processGet()->getErrorOutput());
   }
@@ -148,7 +145,7 @@ final class ExportDbCommandDatabaseTest extends DatabaseTestCase {
   }
 
   public function testStandardOutput(): void {
-    $this->runExport('tables: {customer: {converters: {email: {converter: setValue, parameters: {value: new@example.com}}}}}');
+    $this->runExport('tables: {customer: {columns: {email: {replace: setValue, value: new@example.com}}}}');
 
     $this->assertProcessSuccessful();
     $this->assertReport([], ['customer: email']);
@@ -169,7 +166,7 @@ final class ExportDbCommandDatabaseTest extends DatabaseTestCase {
   }
 
   #[DataProvider('dataProviderConnection')]
-  public function testConnection(string $database_section, array $arguments, array $variables): void {
+  public function testConnection(array $arguments, array $variables): void {
     $replace = fn(string $value): string => strtr($value, [
       '{host}' => $this->databaseHost,
       '{port}' => $this->databasePort,
@@ -179,7 +176,7 @@ final class ExportDbCommandDatabaseTest extends DatabaseTestCase {
     ]);
     $unset_variables = array_fill_keys(array_keys($this->getVariables()), '');
 
-    $this->writeConfig('database: ' . $replace($database_section));
+    $this->writeConfig('{}');
     $this->processRun('./bin/sanitizer', ['export', 'db', '--config=' . self::$sut . '/sanitizer.yml', ...array_map($replace, $arguments)], [], array_map($replace, $variables) + $unset_variables);
 
     $this->assertProcessSuccessful();
@@ -190,46 +187,57 @@ final class ExportDbCommandDatabaseTest extends DatabaseTestCase {
     $options = ['--host={host}', '--port={port}', '--user={user}', '--database={name}'];
     $variables = ['SANITIZER_DB_HOST' => '{host}', 'SANITIZER_DB_PORT' => '{port}', 'SANITIZER_DB_USER' => '{user}', 'SANITIZER_DB_DATABASE' => '{name}', 'SANITIZER_DB_PASSWORD' => '{password}'];
     $wrong_variables = ['SANITIZER_DB_HOST' => 'wrong.invalid', 'SANITIZER_DB_PORT' => '1', 'SANITIZER_DB_USER' => 'wrong', 'SANITIZER_DB_DATABASE' => 'wrong', 'SANITIZER_DB_PASSWORD' => '{password}'];
-    $wrong_section = '{host: wrong.invalid, port: 1, user: wrong, name: wrong, password: wrong}';
 
-    yield 'configuration' => ['{host: "{host}", port: {port}, user: "{user}", password: "{password}", name: "{name}"}', [], []];
-    yield 'URL in the configuration' => ['{url: "mysql://{user}:{password}@{host}:{port}/{name}"}', [], []];
-    yield 'variables win over the configuration' => [$wrong_section, [], $variables];
-    yield 'variables win over a URL' => ['{url: "mysql://wrong:wrong@wrong.invalid:1/wrong"}', [], $variables];
-    yield 'variables win over a missing placeholder' => ['{password: "%env(SANITIZER_TEST_MISSING)%"}', [], $variables];
-    yield 'options win over variables' => [$wrong_section, $options, $wrong_variables];
-    yield 'password from the configuration' => ['{password: "{password}"}', $options, []];
+    yield 'variables' => [[], $variables];
+    yield 'options win over variables' => [$options, $wrong_variables];
   }
 
   public function testDrushConnection(): void {
-    $this->assertDrushConnection([], '{}');
+    $this->assertDrushConnection([]);
   }
 
-  #[DataProvider('dataProviderDrushTlsConnection')]
   #[Group('database-tls')]
-  public function testDrushTlsConnection(array $pdo_options, string $rules): void {
+  public function testDrushTlsConnection(): void {
+    $this->requireTls();
+
+    $this->assertDrushConnection([Mysql::ATTR_SSL_CIPHER => 'DEFAULT', Mysql::ATTR_SSL_VERIFY_SERVER_CERT => FALSE]);
+  }
+
+  #[Group('database-tls')]
+  public function testCertificate(): void {
+    $this->requireTls();
+    // This certificate didn't sign the one of the server.
+    $key = openssl_pkey_new(['private_key_bits' => 2048]);
+    $this->assertInstanceOf(\OpenSSLAsymmetricKey::class, $key);
+    $request = openssl_csr_new(['commonName' => 'Other'], $key);
+    $this->assertInstanceOf(\OpenSSLCertificateSigningRequest::class, $request);
+    $certificate = openssl_csr_sign($request, NULL, $key, 1);
+    $this->assertInstanceOf(\OpenSSLCertificate::class, $certificate);
+    openssl_x509_export_to_file($certificate, self::$sut . '/ca.pem');
+
+    $this->runExport('{}', ['--ssl-ca=' . self::$sut . '/ca.pem']);
+
+    $this->assertSame(1, $this->processGet()->getExitCode());
+    $this->assertSame('', $this->processGet()->getOutput());
+    $this->assertStringNotContainsString($this->databasePassword, $this->processGet()->getErrorOutput());
+  }
+
+  /**
+   * Make the server refuse the user without TLS.
+   */
+  protected function requireTls(): void {
     // MariaDB creates its own certificate only from version 11.4.
     if (($this->databaseFetch($this->databaseSource, "SHOW VARIABLES LIKE 'have_ssl'")[0]['Value'] ?? 'YES') !== 'YES') {
       $this->markTestSkipped('The server has no TLS.');
     }
 
-    // The server refuses this user without TLS.
     $this->databaseAdmin->exec(sprintf("ALTER USER '%s'@'%%' REQUIRE SSL", $this->databaseUser));
-
-    $this->assertDrushConnection($pdo_options, $rules);
-  }
-
-  public static function dataProviderDrushTlsConnection(): \Iterator {
-    $verify = Mysql::ATTR_SSL_VERIFY_SERVER_CERT;
-
-    yield 'TLS' => [[Mysql::ATTR_SSL_CIPHER => 'DEFAULT', $verify => FALSE], '{}'];
-    yield 'configuration wins over an option of the site' => [[Mysql::ATTR_SSL_CIPHER => 'DEFAULT', $verify => TRUE], sprintf('database: {driver_options: {%d: false}}', $verify)];
   }
 
   /**
    * Assert that an export works with a connection from Drush.
    */
-  protected function assertDrushConnection(array $pdo_options, string $rules): void {
+  protected function assertDrushConnection(array $pdo_options): void {
     $this->drushCreate(self::$sut, [
       'driver' => 'mysql',
       'database' => $this->databaseSource,
@@ -240,37 +248,12 @@ final class ExportDbCommandDatabaseTest extends DatabaseTestCase {
       'pdo' => $pdo_options,
     ]);
 
-    $this->runExport($rules, [], array_fill_keys(array_keys($this->getVariables()), ''));
+    $this->runExport('{}', [], array_fill_keys(array_keys($this->getVariables()), ''));
 
     $this->assertProcessSuccessful();
     $this->assertReport([], []);
     $this->assertDump($this->processGet()->getOutput());
     $this->assertStringNotContainsString($this->databasePassword, $this->processGet()->getOutput());
-  }
-
-  public function testDumpSettings(): void {
-    $this->runExport('dump: {default_character_set: utf8, hex_blob: false, output: ignored.sql, skip_dump_date: true}');
-
-    $this->assertProcessSuccessful();
-    $dump = $this->processGet()->getOutput();
-    $this->assertStringContainsString('SET NAMES utf8 ', $dump);
-    $this->assertStringNotContainsString('0x00FF27', $dump);
-    $this->assertStringEndsWith("-- Dump completed\n", $dump);
-    $this->assertFileDoesNotExist('ignored.sql');
-  }
-
-  public function testOverlappingPatterns(): void {
-    $this->runExport('tables: {"custom*": {converters: {note: {converter: setNull}}}, customer: {converters: {email: {converter: randomizeEmail}}}}');
-
-    $this->assertSame(2, $this->processGet()->getExitCode());
-    $this->assertSame('', $this->processGet()->getOutput());
-    $this->assertSame('The rule for the column "customer.email" under "customer" is not used, because an earlier table pattern matches the same table. Put all converters of the table under 1 name.', trim($this->processGet()->getErrorOutput()));
-  }
-
-  public function testOverlappingPatternsWithSameColumn(): void {
-    $this->runExport('tables: {customer: {converters: {email: {converter: setNull}}}, "custom*": {converters: {email: {converter: randomizeEmail}}}}');
-
-    $this->assertProcessSuccessful();
   }
 
   #[DataProvider('dataProviderTableOptions')]
@@ -313,20 +296,19 @@ final class ExportDbCommandDatabaseTest extends DatabaseTestCase {
     yield 'structure, variable' => ['{}', [], ['SANITIZER_DB_STRUCTURE_TABLES' => 'log'], ['log' => 0] + $all];
     yield 'structure, option wins over the variable' => ['{}', ['--structure-tables=cache'], ['SANITIZER_DB_STRUCTURE_TABLES' => 'log'], ['cache' => 0] + $all];
     yield 'structure, missing table' => ['{}', ['--structure-tables=missing'], [], $all];
-    yield 'structure, added to the profile' => ['tables: {cache: {truncate: true}}', ['--structure-tables=log'], [], ['cache' => 0, 'log' => 0] + $all];
-    yield 'structure, table with rules' => ['tables: {customer: {where: "id = 1", converters: {email: {converter: randomizeEmail}}}}', ['--structure-tables=customer'], [], ['customer' => 0] + $all];
-    yield 'structure, wildcard over a table with rules' => ['tables: {customer: {converters: {email: {converter: randomizeEmail}}}}', ['--structure-tables=cust*'], [], ['customer' => 0] + $all];
-    yield 'structure, wins over an earlier pattern' => ['tables: {"lo*": {truncate: false}, log: {limit: 1}}', ['--structure-tables=log'], [], ['log' => 0] + $all];
-    yield 'structure, wins over a version rule' => ["version: '2.0'\nif_version: {'>=1.0': {tables: {log: {truncate: false}}}}", ['--structure-tables=log'], [], ['log' => 0] + $all];
-    yield 'structure, pattern of the profile after another one' => ['tables: {customer: {converters: {email: {converter: setNull}, name: {converter: setNull}}}, "cust*": {converters: {email: {converter: setNull}}}}', ['--structure-tables=cust*'], [], ['customer' => 0] + $all];
+    yield 'structure, added to the profile' => ['tables: {cache: structure}', ['--structure-tables=log'], [], ['cache' => 0, 'log' => 0] + $all];
+    yield 'structure, table with rules' => ['tables: {customer: {where: "id = 1", columns: {email: randomizeEmail}}}', ['--structure-tables=customer'], [], ['customer' => 0] + $all];
+    yield 'structure, wildcard over a table with rules' => ['tables: {customer: {columns: {email: randomizeEmail}}}', ['--structure-tables=cust*'], [], ['customer' => 0] + $all];
+    yield 'structure, wins over the profile' => ['tables: {"lo*": keep, log: keep}', ['--structure-tables=log'], [], ['log' => 0] + $all];
 
     yield 'excluded, exact name' => ['{}', ['--exclude-tables=log'], [], $no_log];
     yield 'excluded, wildcard' => ['{}', ['--exclude-tables=log*'], [], ['cache' => 1, 'customer' => 2]];
     yield 'excluded, variable' => ['{}', [], ['SANITIZER_DB_EXCLUDE_TABLES' => 'log'], $no_log];
     yield 'excluded, missing table' => ['{}', ['--exclude-tables=missing'], [], $all];
-    yield 'excluded, added to the profile' => ['tables_blacklist: [cache]', ['--exclude-tables=log'], [], ['customer' => 2, 'log_archive' => 1]];
-    yield 'excluded, wins over the included tables of the profile' => ['tables_whitelist: [cache, log]', ['--exclude-tables=log'], [], ['cache' => 1]];
+    yield 'excluded, added to the profile' => ['tables: {cache: exclude}', ['--exclude-tables=log'], [], ['customer' => 2, 'log_archive' => 1]];
+    yield 'excluded, wins over the included tables of the profile' => ['tables: {"*": exclude, cache: keep, log: keep}', ['--exclude-tables=log'], [], ['cache' => 1]];
 
+    yield 'excluded table of the profile stays out' => ['tables: {log: exclude}', ['--structure-tables=log'], [], $no_log];
     yield 'excluded wins over structure' => ['{}', ['--structure-tables=log*', '--exclude-tables=log'], [], ['log_archive' => 0] + $no_log];
   }
 
@@ -334,31 +316,13 @@ final class ExportDbCommandDatabaseTest extends DatabaseTestCase {
     $note = "\\'); DROP TABLE log; -- ";
     $this->databaseExecute($this->databaseSource, 'UPDATE customer SET note = 0x' . bin2hex($note) . ' WHERE id = 1');
 
-    // The mode changes the quoting, and the dump is loaded without it.
-    $this->runExport("dump: {init_commands: [\"SET SESSION sql_mode='NO_BACKSLASH_ESCAPES,ANSI_QUOTES'\"]}");
+    $this->runExport('tables: {customer: {columns: {name: {replace: template, text: "{note}"}}}}');
 
     $this->assertProcessSuccessful();
     $this->databaseExecute($this->databaseTarget, $this->processGet()->getOutput());
     $this->assertSame([['note' => $note]], $this->databaseFetch($this->databaseTarget, 'SELECT note FROM customer WHERE id = 1'));
+    $this->assertSame([['name' => $note]], $this->databaseFetch($this->databaseTarget, 'SELECT name FROM customer WHERE id = 1'));
     $this->assertCount(1, $this->databaseFetch($this->databaseTarget, 'SELECT * FROM log'));
-  }
-
-  public function testBinaryColumnWithoutHexadecimalForm(): void {
-    $this->runExport("dump: {hex_blob: false}\ntables: {customer: {converters: {details: {converter: jsonData, parameters: {converters: {phone: {converter: setValue, parameters: {value: new-phone}}}}}}}}");
-
-    $this->assertProcessSuccessful();
-    $dump = $this->processGet()->getOutput();
-    $this->assertStringNotContainsString('real-secret-phone', $dump);
-    $this->databaseExecute($this->databaseTarget, $dump);
-    $this->assertSame([['details' => '{"phone":"new-phone"}']], $this->databaseFetch($this->databaseTarget, 'SELECT details FROM customer WHERE id = 1'));
-  }
-
-  public function testBinaryColumnAllowedRules(): void {
-    $this->runExport("tables: {customer: {converters: {picture: {converter: setNull}, details: {converter: jsonData, disabled: true}}}}");
-
-    $this->assertProcessSuccessful();
-    $this->databaseExecute($this->databaseTarget, $this->processGet()->getOutput());
-    $this->assertSame([['picture' => NULL]], $this->databaseFetch($this->databaseTarget, 'SELECT picture FROM customer WHERE id = 1'));
   }
 
   #[DataProvider('dataProviderRefusedConfiguration')]
@@ -373,10 +337,8 @@ final class ExportDbCommandDatabaseTest extends DatabaseTestCase {
   }
 
   public static function dataProviderRefusedConfiguration(): \Iterator {
-    yield 'missing column' => ['tables: {customer: {converters: {mail: {converter: setNull}}}}', 'The table "customer" uses a converter on an undefined column "mail".'];
-    yield 'unknown converter' => ['tables: {customer: {converters: {email: {converter: other}}}}', 'The converter "other" is not defined.'];
-    yield 'wrong converter parameters' => ['tables: {customer: {converters: {email: {converter: setValue}}}}', 'The parameter "value" is required.'];
-    yield 'binary column' => ['tables: {"cust*": {converters: {details: {converter: jsonData, parameters: {converters: {phone: {converter: setNull}}}}}}}', 'The rule for the binary column "customer.details" cannot be used while "dump.hex_blob" is on. Use the "setNull" converter, or set "hex_blob: false" in the "dump" section.'];
+    yield 'missing column' => ['tables: {customer: {columns: {mail: setNull}}}', 'The table "customer" has no column "mail".'];
+    yield 'missing parameter' => ['tables: {customer: {columns: {email: setValue}}}', '"profiles.site.db.tables.customer.columns.email" has no "value", which "setValue" needs.'];
   }
 
   #[DataProvider('dataProviderFailure')]
@@ -396,28 +358,27 @@ final class ExportDbCommandDatabaseTest extends DatabaseTestCase {
     yield 'wrong password' => ['{}', [], ['SANITIZER_DB_PASSWORD' => 'wrong-password'], 'Access denied for user'];
     yield 'unknown database' => ['{}', ['--database=sanitizer_missing'], [], 'sanitizer_missing'];
     yield 'missing directory' => ['{}', ['missing-directory/dump.sql'], [], 'Cannot write "missing-directory/dump.sql": No such file or directory.'];
-    yield 'value that a converter cannot read' => ['tables: {customer: {converters: {name: {converter: anonymizeDate}}}}', [], [], '[customer.name] Failed to convert the value "***" to a date.'];
+    yield 'value that does not fit' => ['tables: {customer: {columns: {email: {replace: template, text: "' . str_repeat('a', 250) . '{name}"}}}}', [], [], 'The rule for "customer.email" gives a value that is too long for the column.'];
+    yield 'condition that fails on a row' => ['tables: {customer: {where: "JSON_EXTRACT(name, \'$\') = 1 OR EXP(LENGTH(name) * 1000) > 1"}}', [], [], 'Reading the table "customer" with its "where" failed with the server error'];
   }
 
-  #[DataProvider('dataProviderFullDisk')]
-  public function testFullDisk(string $compression): void {
+  public function testFullDisk(): void {
     if (!file_exists('/dev/full')) {
       $this->markTestSkipped('The system has no /dev/full device.');
     }
 
-    $this->runExport('dump: {compress: ' . $compression . '}', ['/dev/full']);
+    $this->runExport('{}', ['/dev/full']);
 
     $this->assertSame(1, $this->processGet()->getExitCode());
     $this->assertProcessErrorOutputContains('No space left on device');
   }
 
-  #[DataProvider('dataProviderFullDiskWithFile')]
-  public function testFullDiskWithFile(string $compression): void {
+  public function testFullDiskWithFile(): void {
     $this->databaseExecute($this->databaseSource, "INSERT INTO log VALUES (2, '" . bin2hex(random_bytes(100)) . "')");
     $this->databaseExecute($this->databaseSource, 'INSERT INTO log SELECT id + 2, SHA2(RAND(), 512) FROM log');
     $this->databaseExecute($this->databaseSource, 'CREATE TABLE noise AS SELECT a.id, SHA2(RAND(), 512) AS value FROM log a, log b, log c, log d');
     $file = $this->createExistingDump();
-    $this->writeConfig('dump: {compress: ' . $compression . '}');
+    $this->writeConfig('{}');
 
     // A limit on the size of a file fails a write the same way as a full disk.
     $this->processRun('bash', ['-c', 'trap "" XFSZ; ulimit -f 4; exec "$@"', 'bash', './bin/sanitizer', 'export', 'db', '--config=' . self::$sut . '/sanitizer.yml', $file], [], $this->getVariables());
@@ -425,28 +386,6 @@ final class ExportDbCommandDatabaseTest extends DatabaseTestCase {
     $this->assertSame(1, $this->processGet()->getExitCode());
     $this->assertProcessErrorOutputContains('File too large');
     $this->assertExistingDump($file);
-  }
-
-  public static function dataProviderFullDisk(): \Iterator {
-    yield 'no compression' => ['none'];
-    yield 'gzip' => ['gzip'];
-    yield 'bzip2' => ['bzip2'];
-  }
-
-  public static function dataProviderFullDiskWithFile(): \Iterator {
-    yield from self::dataProviderFullDisk();
-  }
-
-  #[DataProvider('dataProviderCompressedDump')]
-  public function testCompressedDump(string $compression, string $reader): void {
-    $this->runExport('dump: {compress: ' . $compression . '}', [self::$sut . '/dump']);
-    $this->assertProcessSuccessful();
-    $this->assertDump((string) file_get_contents($reader . self::$sut . '/dump'));
-  }
-
-  public static function dataProviderCompressedDump(): \Iterator {
-    yield 'gzip' => ['gzip', 'compress.zlib://'];
-    yield 'bzip2' => ['bzip2', 'compress.bzip2://'];
   }
 
   #[DataProvider('dataProviderLostConnection')]

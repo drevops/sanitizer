@@ -12,8 +12,6 @@ use DrevOps\Sanitizer\Command\DatabaseCommand;
 use DrevOps\Sanitizer\Command\ExportDbCommand;
 use DrevOps\Sanitizer\Database\DatabaseExporter;
 use DrevOps\Sanitizer\Database\DumpTarget;
-use DrevOps\Sanitizer\Database\RuleChecker;
-use DrevOps\Sanitizer\Database\TypeAdapter;
 use DrevOps\Sanitizer\Report\Report;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -30,8 +28,6 @@ use PHPUnit\Framework\Attributes\Group;
 #[CoversClass(DumpTarget::class)]
 #[CoversClass(ExportDbCommand::class)]
 #[CoversClass(Report::class)]
-#[CoversClass(RuleChecker::class)]
-#[CoversClass(TypeAdapter::class)]
 #[Group('database')]
 final class DatabaseCommandInProcessTest extends DatabaseTestCase {
 
@@ -57,9 +53,8 @@ final class DatabaseCommandInProcessTest extends DatabaseTestCase {
     parent::tearDown();
   }
 
-  #[DataProvider('dataProviderExport')]
-  public function testExport(string $compression): void {
-    $this->writeConfig("dump: {compress: " . $compression . "}\ntables: {customer: {converters: {email: {converter: setValue, parameters: {value: new@example.com}}}}}");
+  public function testExport(): void {
+    $this->writeConfig('tables: {customer: {columns: {email: {replace: setValue, value: new@example.com}}}}');
     $this->applicationInitFromCommand(ExportDbCommand::class);
 
     $this->applicationRun(['file' => self::$sut . '/dump', '--config' => self::$sut . '/sanitizer.yml', '--structure-tables' => 'log']);
@@ -67,7 +62,6 @@ final class DatabaseCommandInProcessTest extends DatabaseTestCase {
     $this->assertApplicationSuccessful();
     $this->assertSame("Tables without data: 1\n  log\nTables with rules: 1\n  customer: email\n", $this->applicationGetTester()->getErrorOutput());
     $dump = File::read(self::$sut . '/dump');
-    $dump = $compression === 'gzip' ? (string) gzdecode($dump) : $dump;
     $this->assertDump($dump);
     $this->assertStringNotContainsString('real-secret', $dump);
     $this->databaseLoad($this->databaseTarget, $dump);
@@ -75,19 +69,41 @@ final class DatabaseCommandInProcessTest extends DatabaseTestCase {
     $this->assertSame([], $this->databaseFetch($this->databaseTarget, 'SELECT id FROM log'));
   }
 
-  public static function dataProviderExport(): \Iterator {
-    yield 'no compression' => ['none'];
-    yield 'gzip' => ['gzip'];
+  public function testExportOfStructuredData(): void {
+    $this->databaseExecute($this->databaseSource, "UPDATE customer SET picture = '{\"phone\":\"real-secret\"}'; INSERT INTO customer VALUES (2, NULL, 'damaged real-secret')");
+    $this->writeConfig('tables: {customer: {columns: {email: setNull, picture: {replace: jsonData, values: {phone: setNull, typo: setNull}}}}}');
+    $this->applicationInitFromCommand(ExportDbCommand::class);
+
+    $this->applicationRun(['file' => self::$sut . '/dump', '--config' => self::$sut . '/sanitizer.yml', '--exclude-tables' => 'log']);
+
+    $this->assertApplicationSuccessful();
+    $this->assertSame("Tables without data: 0\nTables with rules: 1\n  customer: email, picture\nColumns with values that could not be read and were emptied: 1\n  customer.picture: 1\nColumns with paths that no row had: 1\n  customer.picture: typo\n", $this->applicationGetTester()->getErrorOutput());
+    $this->databaseLoad($this->databaseTarget, File::read(self::$sut . '/dump'));
+    $this->assertSame([['picture' => '{"phone":null}'], ['picture' => '{}']], $this->databaseFetch($this->databaseTarget, 'SELECT picture FROM customer ORDER BY id'));
+  }
+
+  public function testPreset(): void {
+    $this->preset = 'drupal';
+    $this->writeConfig('{}');
+    $this->applicationInitFromCommand(CheckDbCommand::class);
+
+    $this->applicationRun(['--config' => self::$sut . '/sanitizer.yml'], [], TRUE);
+    $this->assertSame(2, $this->applicationGetTester()->getStatusCode());
+    $this->assertApplicationErrorOutputContains('The database has no "users_field_data" table');
+
+    $this->databaseExecute($this->databaseSource, 'CREATE TABLE users_field_data (uid INT PRIMARY KEY, pass VARCHAR(255), mail VARCHAR(254), init VARCHAR(254))');
+    $this->applicationRun(['--config' => self::$sut . '/sanitizer.yml']);
+    $this->assertApplicationSuccessful();
   }
 
   public function testCheck(): void {
-    $this->writeConfig('tables: {customer: {where: id = 1, order_by: id, converters: {email: {converter: setNull, condition: "{{id}} === 1"}}}, missing: {truncate: true}}');
+    $this->writeConfig('tables: {customer: {where: id = 1, columns: {email: [{replace: setNull, when: {id: 1}}, keep]}}, missing: structure}');
     $this->applicationInitFromCommand(CheckDbCommand::class);
 
     $this->applicationRun(['--config' => self::$sut . '/sanitizer.yml']);
 
     $this->assertApplicationSuccessful();
-    $this->assertSame("The rules are valid.\nRules that match no table: 1\n  tables: missing\n", $this->applicationGetTester()->getDisplay());
+    $this->assertSame("The rules are valid.\nRules that match no table: 1\n  missing\nTables with foreign keys to rows that are left out: 0\n", $this->applicationGetTester()->getDisplay());
   }
 
   #[DataProvider('dataProviderRefusedRules')]
@@ -103,9 +119,8 @@ final class DatabaseCommandInProcessTest extends DatabaseTestCase {
   }
 
   public static function dataProviderRefusedRules(): \Iterator {
-    yield 'missing column' => ['tables: {customer: {converters: {mail: {converter: setNull}}}}', 'The table "customer" uses a converter on an undefined column "mail".'];
-    yield 'binary column' => ['tables: {customer: {converters: {picture: {converter: randomizeText}}}}', 'The rule for the binary column "customer.picture" cannot be used'];
-    yield 'syntax of a condition' => ['tables: {customer: {skip_conversion_if: "{{id}} =="}}', 'The condition "{{id}} ==" of the table "customer" is not valid: '];
+    yield 'missing column' => ['tables: {customer: {columns: {mail: setNull}}}', 'The table "customer" has no column "mail".'];
+    yield 'required column' => ['tables: {customer: {columns: {id: setNull}}}', 'The rule for "customer.id" is "setNull", but the column cannot be NULL.'];
     yield 'missing column in a filter' => ['tables: {customer: {where: missing = 1}}', '"where" of the table "customer" is not valid: '];
   }
 

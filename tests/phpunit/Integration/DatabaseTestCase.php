@@ -35,7 +35,7 @@ abstract class DatabaseTestCase extends IntegrationTestCase {
    * Assert that a dump has nothing before its first or after its last line.
    */
   protected function assertDump(string $dump): void {
-    $this->assertStringStartsWith('-- mysqldump-php ', $dump);
+    $this->assertStringStartsWith("-- Sanitizer database dump\n", $dump);
     $this->assertMatchesRegularExpression('/\n-- Dump completed on: [^\n]+\n$/D', $dump);
   }
 
@@ -56,11 +56,14 @@ abstract class DatabaseTestCase extends IntegrationTestCase {
 
   /**
    * Write a configuration file with 1 profile.
+   *
+   * @param string $rules
+   *   The content of the "db" section.
    */
   protected function writeConfig(string $rules): void {
-    $rules = $rules === '{}' ? ' {}' : "\n        " . str_replace("\n", "\n        ", $rules);
+    $rules = $rules === '{}' ? ' {}' : "\n      " . str_replace("\n", "\n      ", $rules);
     $preset = $this->preset === '' ? '' : '    preset: ' . $this->preset . "\n";
-    File::dump(self::$sut . '/sanitizer.yml', "sanitizer: {profile: site}\nprofiles:\n  site:\n" . $preset . "    db:\n      gdpr_dump:" . $rules . "\n");
+    File::dump(self::$sut . '/sanitizer.yml', "sanitizer: {profile: site}\nprofiles:\n  site:\n" . $preset . "    db:" . $rules . "\n");
   }
 
   /**

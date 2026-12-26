@@ -49,12 +49,11 @@ final class DrupalSiteTest extends FunctionalTestCase {
    * The rules for the columns with JSON and serialized data.
    */
   protected const array STRUCTURED_RULES = [
-    'dump' => ['hex_blob' => FALSE],
     'tables' => [
       // The addresses that get notifications about updates of the site.
-      'config' => ['converters' => ['data' => ['converter' => 'serializedData', 'parameters' => ['converters' => ['notification.emails.0' => ['converter' => 'setValue', 'parameters' => ['value' => 'new@example.com']]]]]]],
-      'user__field_profile' => ['converters' => ['field_profile_value' => ['converter' => 'jsonData', 'parameters' => ['converters' => ['contact.phone' => ['converter' => 'setValue', 'parameters' => ['value' => 'new-phone']]]]]]],
-      'users_data' => ['converters' => ['value' => ['converter' => 'serializedData', 'parameters' => ['converters' => ['contact.address' => ['converter' => 'setValue', 'parameters' => ['value' => 'new-address']]]]]]],
+      'config' => ['columns' => ['data' => ['replace' => 'serializedData', 'values' => ['notification.emails.0' => ['replace' => 'setValue', 'value' => 'new@example.com']]]]],
+      'user__field_profile' => ['columns' => ['field_profile_value' => ['replace' => 'jsonData', 'values' => ['contact.phone' => ['replace' => 'setValue', 'value' => 'new-phone']]]]],
+      'users_data' => ['columns' => ['value' => ['replace' => 'serializedData', 'values' => ['contact.address' => ['replace' => 'setValue', 'value' => 'new-address']]]]],
     ],
   ];
 
@@ -104,7 +103,7 @@ final class DrupalSiteTest extends FunctionalTestCase {
    * Test a complete dump.
    *
    * @param array<string, mixed> $rules
-   *   The gdpr-dump configuration.
+   *   The "db" section of the profile.
    * @param bool $has_file
    *   Whether to write the dump to a file.
    * @param list<string> $expected_leaks
@@ -131,11 +130,12 @@ final class DrupalSiteTest extends FunctionalTestCase {
 
   #[DataProvider('dataProviderNothingLeaksFromFailedRun')]
   public function testNothingLeaksFromFailedRun(bool $has_file): void {
-    // The converter fails on a marked value, after other tables are written.
-    $this->exportSite(array_replace_recursive(self::STRUCTURED_RULES, ['tables' => ['users_field_data' => ['converters' => ['mail' => ['converter' => 'anonymizeDate']]]]]), $has_file);
+    // The new value of the first user is too long, after other tables are
+    // written. The name of the anonymous user is empty.
+    $this->exportSite(array_replace_recursive(self::STRUCTURED_RULES, ['tables' => ['users_field_data' => ['columns' => ['mail' => ['replace' => 'template', 'text' => str_repeat('a', 254) . '{name}']]]]]), $has_file);
 
     $this->assertSame(1, $this->processGet()->getExitCode());
-    $this->assertProcessErrorOutputContains('[users_field_data.mail] Failed to convert the value "***" to a date.');
+    $this->assertProcessErrorOutputContains('The rule for "users_field_data.mail" gives a value that is too long for the column.');
     $this->assertSame([], $this->findLeaks($this->processGet()->getErrorOutput()));
     $dump = $this->processGet()->getOutput();
     $has_file ? $this->assertSame('', $dump) : $this->assertStringContainsString('INSERT INTO `comment_field_data`', $dump);
@@ -155,9 +155,9 @@ final class DrupalSiteTest extends FunctionalTestCase {
   #[DataProvider('dataProviderDisabledRuleLeaks')]
   public function testDisabledRuleLeaks(string $rule, string $expected_leak): void {
     [$table, $column] = explode('.', $rule) + [1 => ''];
-    $disabled = $column === '' ? ['truncate' => FALSE] : ['converters' => [$column => ['disabled' => TRUE]]];
+    $disabled = $column === '' ? 'keep' : ['columns' => [$column => 'keep']];
 
-    $this->exportSite(array_replace_recursive(self::STRUCTURED_RULES, ['tables' => [$table => $disabled]]), FALSE);
+    $this->exportSite(['tables' => [$table => $disabled] + self::STRUCTURED_RULES['tables']], FALSE);
 
     $this->assertProcessSuccessful();
     $this->assertContains($expected_leak, $this->findLeaks($this->processGet()->getOutput()));
@@ -174,12 +174,12 @@ final class DrupalSiteTest extends FunctionalTestCase {
    * Test that a new rule of the preset can't be left out of the leak tests.
    */
   public function testEveryPresetRuleHasMark(): void {
-    /** @var array{tables: array<string, array{converters?: array<string, mixed>}>} $preset */
+    /** @var array{tables: array<string, string|array{columns: array<string, mixed>}>} $preset */
     $preset = Yaml::parse(File::read(self::$root . '/resources/presets/drupal.yml'));
     $places = [];
 
     foreach ($preset['tables'] as $table => $rule) {
-      $places = [...$places, ...(isset($rule['converters']) ? array_map(static fn(string $column): string => $table . '.' . $column, array_keys($rule['converters'])) : [$table])];
+      $places = [...$places, ...(is_array($rule) ? array_map(static fn(string $column): string => $table . '.' . $column, array_keys($rule['columns'])) : [$table])];
     }
 
     $this->assertEqualsCanonicalizing(array_column(iterator_to_array(self::dataProviderDisabledRuleLeaks()), 0), [...$places, ...self::STRUCTURED_COLUMNS]);
@@ -189,7 +189,7 @@ final class DrupalSiteTest extends FunctionalTestCase {
    * Test that Drupal works with a sanitized copy.
    *
    * @param array<string, mixed> $rules
-   *   The gdpr-dump configuration.
+   *   The "db" section of the profile.
    */
   #[DataProvider('dataProviderSiteWorks')]
   public function testSiteWorks(array $rules): void {
@@ -302,18 +302,36 @@ final class DrupalSiteTest extends FunctionalTestCase {
     $this->writeConfig('{}');
     $process = new Process($this->getExportCommand(TRUE), $this->processCwd, $variables);
     $programs = '';
-    $process->start();
+    $cleanup = 'rm -f -- "$1" sh ' . self::$sut . '/dumps/';
 
-    while ($process->isRunning()) {
-      $programs .= (new Process(['ps', '-axww', '-o', 'args']))->mustRun()->getOutput();
-      usleep(5000);
+    // The export waits for the rows of this table in the middle of the dump, so
+    // the list has every process that runs next to it.
+    $this->databaseAdmin->exec(sprintf('LOCK TABLES `%s`.users_field_data WRITE', $this->databaseSource));
+
+    try {
+      $end = microtime(TRUE) + 20;
+      $process->start();
+
+      while ($process->isRunning()) {
+        $programs .= (new Process(['ps', '-axww', '-o', 'args']))->mustRun()->getOutput();
+
+        if (str_contains($programs, $cleanup) || microtime(TRUE) > $end) {
+          $this->databaseAdmin->exec('UNLOCK TABLES');
+        }
+
+        usleep(5000);
+      }
+    }
+    finally {
+      $this->databaseAdmin->exec('UNLOCK TABLES');
+      $process->stop(0);
     }
 
     $this->assertSame(0, $process->getExitCode(), $process->getErrorOutput());
 
     // These parts show that the list has the arguments of the app, Drush and
     // the process that removes the temporary file.
-    foreach (['--config=' . self::$sut, '--show-passwords', 'rm -f -- "$1"'] as $argument) {
+    foreach (['--config=' . self::$sut, '--show-passwords', $cleanup] as $argument) {
       $this->assertStringContainsString($argument, $programs);
     }
 
@@ -437,7 +455,7 @@ final class DrupalSiteTest extends FunctionalTestCase {
    * Drush gives the connection, and the app writes its messages in full.
    *
    * @param array<string, mixed> $rules
-   *   The gdpr-dump configuration.
+   *   The "db" section of the profile.
    * @param bool $has_file
    *   Whether to write the dump to a file.
    */

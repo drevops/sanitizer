@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DrevOps\Sanitizer\Config;
 
 use AlexSkrypnyk\File\File;
+use DrevOps\Sanitizer\Database\Rule\RuleParser;
 use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
 
@@ -35,10 +36,10 @@ class ProfileLoader {
    */
   public function load(string $file, ?string $name = NULL): Profile {
     $config = $this->read($file);
-    $this->checkKeys($config, ['sanitizer', 'profiles'], '');
+    RuleParser::checkKeys($config, ['sanitizer', 'profiles'], '');
 
     $settings = $this->getMap($config, 'sanitizer', '') ?? [];
-    $this->checkKeys($settings, ['profile'], 'sanitizer');
+    RuleParser::checkKeys($settings, ['profile'], 'sanitizer');
     $default_name = $this->getText($settings, 'profile', 'sanitizer');
 
     $directory = dirname(File::absolute($file));
@@ -105,7 +106,7 @@ class ProfileLoader {
    */
   protected function createProfile(string $name, array $section, string $directory): Profile {
     $path = 'profiles.' . $name;
-    $this->checkKeys($section, ['preset', 'db', 'files'], $path);
+    RuleParser::checkKeys($section, ['preset', 'db', 'files'], $path);
 
     $preset = $this->getText($section, 'preset', $path);
 
@@ -117,10 +118,58 @@ class ProfileLoader {
       $name,
       $directory,
       $preset,
-      $this->getRules($section, 'db', 'gdpr_dump', $path),
-      $this->getRules($section, 'files', 'map', $path, ['dummy']),
+      $this->getTables($section, $path),
+      $this->getFilesMap($section, $path),
       $this->getDummyText($section, $path),
     );
+  }
+
+  /**
+   * Get the database rules of a profile.
+   *
+   * @param array<mixed> $profile
+   *   The profile's section of the file.
+   * @param string $path
+   *   Where the profile is in the file.
+   *
+   * @return list<\DrevOps\Sanitizer\Database\Rule\TableEntry>|null
+   *   The rules, or NULL when the profile has no "db" section.
+   */
+  protected function getTables(array $profile, string $path): ?array {
+    $section = $this->getMap($profile, 'db', $path);
+
+    if ($section === NULL) {
+      return NULL;
+    }
+
+    $path .= '.db';
+    RuleParser::checkKeys($section, ['tables'], $path);
+
+    return (new RuleParser())->parse($this->getMap($section, 'tables', $path) ?? [], $path . '.tables');
+  }
+
+  /**
+   * Get the files map of a profile.
+   *
+   * @param array<mixed> $profile
+   *   The profile's section of the file.
+   * @param string $path
+   *   Where the profile is in the file.
+   *
+   * @return array<mixed>|null
+   *   The map, or NULL when the profile has no "files" section.
+   */
+  protected function getFilesMap(array $profile, string $path): ?array {
+    $section = $this->getMap($profile, 'files', $path);
+
+    if ($section === NULL) {
+      return NULL;
+    }
+
+    $path .= '.files';
+    RuleParser::checkKeys($section, ['map', 'dummy'], $path);
+
+    return $this->getMap($section, 'map', $path) ?? throw new ConfigException(sprintf('"%s" has no "map" key.', $path));
   }
 
   /**
@@ -135,59 +184,9 @@ class ProfileLoader {
     $files = $this->getMap($profile, 'files', $path) ?? [];
     $dummy = $this->getMap($files, 'dummy', $path . '.files') ?? [];
     $path .= '.files.dummy';
-    $this->checkKeys($dummy, ['text'], $path);
+    RuleParser::checkKeys($dummy, ['text'], $path);
 
     return $this->getText($dummy, 'text', $path);
-  }
-
-  /**
-   * Get the rules from a section.
-   *
-   * @param array<mixed> $profile
-   *   The profile's section of the file.
-   * @param string $key
-   *   The key of the section.
-   * @param string $rules_key
-   *   The key of the rules in the section.
-   * @param string $path
-   *   Where the profile is in the file.
-   * @param list<string> $optional_keys
-   *   The other keys that the section can have.
-   *
-   * @return array<mixed>|null
-   *   The rules, or NULL when the profile doesn't have the section.
-   */
-  protected function getRules(array $profile, string $key, string $rules_key, string $path, array $optional_keys = []): ?array {
-    $section = $this->getMap($profile, $key, $path);
-
-    if ($section === NULL) {
-      return NULL;
-    }
-
-    $path .= '.' . $key;
-    $this->checkKeys($section, [$rules_key, ...$optional_keys], $path);
-
-    return $this->getMap($section, $rules_key, $path) ?? throw new ConfigException(sprintf('"%s" has no "%s" key.', $path, $rules_key));
-  }
-
-  /**
-   * Check that a map has only known keys.
-   *
-   * @param array<mixed> $map
-   *   The map to check.
-   * @param list<string> $known_keys
-   *   The keys that the map can have.
-   * @param string $path
-   *   Where the map is in the file. Empty for the top level.
-   */
-  protected function checkKeys(array $map, array $known_keys, string $path): void {
-    foreach (array_keys($map) as $key) {
-      if (!in_array($key, $known_keys, TRUE)) {
-        $location = $path === '' ? 'at the top level of the configuration file' : sprintf('in "%s"', $path);
-
-        throw new ConfigException(sprintf('Unknown key "%s" %s. Known keys: %s.', $key, $location, implode(', ', $known_keys)));
-      }
-    }
   }
 
   /**

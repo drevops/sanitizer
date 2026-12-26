@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace DrevOps\Sanitizer\Tests\Integration;
 
-use AlexSkrypnyk\File\File;
 use DrevOps\Sanitizer\Tests\Benchmark\DatabaseBench;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -42,21 +41,8 @@ final class BenchmarkDatabaseTest extends DatabaseTestCase {
     yield 'no rules' => ['no-rules', 'visitor1@mail.example', 'benchmark_'];
     yield 'preset' => ['drupal', 'user+1@localhost.localdomain', 'visitor1@mail.example'];
     yield 'random' => ['table-random', 'webform_submission_data', 'person1@mail.example'];
-    yield 'unique' => ['table-unique', 'webform_submission_data', 'person1@mail.example'];
+    yield 'faker' => ['table-faker', 'webform_submission_data', 'person1@mail.example'];
     yield 'row ID' => ['table-row-id', 'user+50@localhost.localdomain', 'person1@mail.example'];
-  }
-
-  public function testOwnExport(): void {
-    $file = self::$sut . '/dump.sql';
-    $this->processRun('php', ['tests/benchmark/benchmark.php', 'export', $file], [], $this->getVariables());
-
-    $this->assertProcessSuccessful();
-    $this->databaseLoad($this->databaseTarget, File::read($file));
-
-    foreach (['webform_submission_data', 'cache_render', 'comment__comment_body'] as $table) {
-      $query = sprintf('CHECKSUM TABLE %s', $table);
-      $this->assertSame($this->databaseFetch($this->databaseSource, $query)[0]['Checksum'], $this->databaseFetch($this->databaseTarget, $query)[0]['Checksum']);
-    }
   }
 
   public function testFillRefusesDatabaseWithTables(): void {
@@ -86,7 +72,7 @@ final class BenchmarkDatabaseTest extends DatabaseTestCase {
       $this->assertStringContainsString('| Check with Drupal preset: ' . $size . ' |', $output);
     }
 
-    $this->assertStringContainsString('| Convert column: email of a user |', $output);
+    $this->assertStringContainsString('| Replace column: email of a user |', $output);
   }
 
   /**

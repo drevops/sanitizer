@@ -144,6 +144,43 @@ class Connection {
   }
 
   /**
+   * Let the server parse a statement, without running it.
+   *
+   * @return string|null
+   *   What is wrong, or NULL. It has only the number of the server's error,
+   *   because the message of the server can quote a part of the statement.
+   *
+   * @throws \DrevOps\Sanitizer\Database\ExportException
+   *   When the connection fails.
+   */
+  public function findError(string $sql): ?string {
+    try {
+      // The prepared statements of the driver replace ":name" in the text.
+      $this->pdo->exec('PREPARE statement FROM ' . $this->pdo->quote($sql));
+      $this->pdo->exec('DEALLOCATE PREPARE statement');
+    }
+    catch (\PDOException $exception) {
+      $code = $exception->errorInfo[1] ?? 0;
+
+      // The codes from 2000 to 2999 are errors of the client.
+      if ($code < 1000 || ($code >= 2000 && $code < 3000)) {
+        throw new ExportException($exception->getMessage(), 0, $exception);
+      }
+
+      $reason = match ($code) {
+        1054 => 'it uses a column that does not exist',
+        1064 => 'it has a syntax error',
+        1146 => 'it uses a table that does not exist',
+        default => 'the server refuses it',
+      };
+
+      return sprintf('%s (server error %d).', $reason, $code);
+    }
+
+    return NULL;
+  }
+
+  /**
    * Get the function that quotes a value for the SQL mode and character set.
    *
    * @return \Closure(string): (string|false)

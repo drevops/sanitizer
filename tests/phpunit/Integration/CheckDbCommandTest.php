@@ -10,7 +10,6 @@ use DrevOps\Sanitizer\Application;
 use DrevOps\Sanitizer\Command\CheckDbCommand;
 use DrevOps\Sanitizer\Command\DatabaseCommand;
 use DrevOps\Sanitizer\Database\DatabaseExporter;
-use DrevOps\Sanitizer\Database\RuleChecker;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -22,7 +21,6 @@ use Symfony\Component\Console\Tester\ApplicationTester;
 #[CoversClass(CheckDbCommand::class)]
 #[CoversClass(DatabaseCommand::class)]
 #[CoversClass(DatabaseExporter::class)]
-#[CoversClass(RuleChecker::class)]
 #[Group('command')]
 final class CheckDbCommandTest extends IntegrationTestCase {
 
@@ -36,6 +34,8 @@ final class CheckDbCommandTest extends IntegrationTestCase {
     'SANITIZER_DB_USER',
     'SANITIZER_DB_PASSWORD',
     'SANITIZER_DB_DATABASE',
+    'SANITIZER_DB_SOCKET',
+    'SANITIZER_DB_SSL_CA',
     'SANITIZER_DB_STRUCTURE_TABLES',
     'SANITIZER_DB_EXCLUDE_TABLES',
   ];
@@ -71,13 +71,14 @@ final class CheckDbCommandTest extends IntegrationTestCase {
   public static function dataProviderFailure(): \Iterator {
     $connection = ['--host' => '127.0.0.1', '--port' => '1', '--database' => 'site'];
 
-    yield 'failed connection' => ['{db: {gdpr_dump: {}}}', $connection, 1, 'Connection refused'];
-    yield 'unknown key' => ['{db: {gdpr_dump: {other: 1}}}', $connection, 2, 'The property other is not defined'];
-    yield 'no database name' => ['{db: {gdpr_dump: {}}}', ['--host' => '127.0.0.1'], 2, 'The database connection has no database name.'];
-    yield 'empty option' => ['{db: {gdpr_dump: {}}}', ['--host' => ''], 2, 'The "--host" option is empty.'];
-    yield 'empty structure tables' => ['{db: {gdpr_dump: {}}}', ['--structure-tables' => ''], 2, 'The "--structure-tables" option is empty.'];
-    yield 'empty name in excluded tables' => ['{db: {gdpr_dump: {}}}', ['--exclude-tables' => 'log,'], 2, 'The "--exclude-tables" option has an empty table name.'];
-    yield 'preset with an empty key' => ['{preset: drupal, db: {gdpr_dump: {tables: null}}}', $connection, 2, 'An empty key in the gdpr-dump configuration removes "tables" of the preset.'];
+    yield 'failed connection' => ['{db: {}}', $connection, 1, 'Connection refused'];
+    yield 'unknown key' => ['{db: {other: 1}}', $connection, 2, 'Unknown key "other" in "profiles.site.db". Known keys: tables.'];
+    yield 'rules of gdpr-dump' => ['{db: {gdpr_dump: {}}}', $connection, 2, '"gdpr_dump" is a key of gdpr-dump. Write the rules under "tables".'];
+    yield 'wrong rule' => ['{db: {tables: {log: {columns: {message: other}}}}}', $connection, 2, 'Unknown replacement "other" in "profiles.site.db.tables.log.columns.message".'];
+    yield 'no database name' => ['{db: {}}', ['--host' => '127.0.0.1'], 2, 'The database connection has no database name.'];
+    yield 'empty option' => ['{db: {}}', ['--host' => ''], 2, 'The "--host" option is empty.'];
+    yield 'empty structure tables' => ['{db: {}}', ['--structure-tables' => ''], 2, 'The "--structure-tables" option is empty.'];
+    yield 'empty name in excluded tables' => ['{db: {}}', ['--exclude-tables' => 'log,'], 2, 'The "--exclude-tables" option has an empty table name.'];
   }
 
 }
