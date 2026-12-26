@@ -91,7 +91,7 @@ To run the benchmark:
    docker compose --file tests/benchmark/compose.yml down --volumes
    ```
 
-The `Benchmark` workflow runs `fill` and `measure` on a GitHub-hosted runner in about 15 minutes. It runs on every pull request that changes the benchmark. To start it yourself, open **Actions > Benchmark** and click **Run workflow**. The tables are in the summary of the run.
+The `Benchmark` workflow runs `fill` and `measure` on a GitHub-hosted runner in about 30 minutes. It runs on every pull request that changes the benchmark. To start it yourself, open **Actions > Benchmark** and click **Run workflow**. The tables are in the summary of the run.
 
 When the numbers change, update them in `README.md` and in `spec/spec-sanitizer.html`.
 

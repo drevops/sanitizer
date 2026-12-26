@@ -248,11 +248,14 @@ A copy differs from the original in these ways:
 
 The following table shows the median of 3 runs on a 10 GB database with made-up Drupal data:
 
-| Dump                                 | Time | Peak memory | Dump size |
-|--------------------------------------|------|-------------|-----------|
-| `mysqldump`                          | 92 s | 14 MB       | 7.8 GB    |
-| `export db` without rules            | 95 s | 35 MB       | 7.8 GB    |
-| `export db` with the `drupal` preset | 73 s | 35 MB       | 5.0 GB    |
+| Dump                                             | Time  | Peak memory | Dump size |
+|--------------------------------------------------|-------|-------------|-----------|
+| `mysqldump`                                      | 99 s  | 14 MB       | 7.8 GB    |
+| `export db` without rules                        | 101 s | 35 MB       | 7.8 GB    |
+| `export db` with replacements in 3 large tables  | 108 s | 36 MB       | 7.8 GB    |
+| `export db` with the `drupal` preset             | 78 s  | 35 MB       | 5.0 GB    |
+
+The first 3 dumps have every row. The preset is faster because it writes the caches, sessions, logs and search index as empty tables.
 
 The server was MySQL 8.4. It ran with both programs on 1 GitHub-hosted runner that has 4 CPUs and 16 GB of memory. To measure on your own machine, follow [Run the benchmark](CONTRIBUTING.md#run-the-benchmark).
 
@@ -260,11 +263,21 @@ The memory doesn't grow with the number of rows, but the replacement changes the
 
 | Replacement                   | Time | Peak memory |
 |-------------------------------|------|-------------|
-| `template` with the row ID    | 13 s | 34 MB       |
-| `randomizeEmail`              | 14 s | 34 MB       |
-| `faker` with an email address | 64 s | 34 MB       |
+| `template` with the row ID    | 13 s | 35 MB       |
+| `randomizeEmail`              | 14 s | 35 MB       |
+| `faker` with an email address | 62 s | 35 MB       |
 
 For a large table, use `faker` only when the values have to look real.
+
+These are the results for a directory of 10,000 made-up files, on the same runner:
+
+| Copy                                     | Time  | Peak memory | Size of the copy |
+|------------------------------------------|-------|-------------|------------------|
+| `cp -R`                                  | 0.6 s | 2 MB        | 257 MB           |
+| `export files` that keeps every file     | 2.9 s | 30 MB       | 257 MB           |
+| `export files` that replaces every file  | 1.5 s | 37 MB       | 71 MB            |
+
+A dummy takes less time than a copy, because Sanitizer writes a small file and doesn't read the whole original.
 
 ## Build the PHAR
 
