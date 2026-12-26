@@ -161,7 +161,8 @@ An error message names the pattern of a line, but never its value.
 ### File operations
 
 Use `AlexSkrypnyk\File\File` from `alexskrypnyk/file` for file operations in
-`src/` too.
+`src/` too. `FileWalker` reads directories with PHP's own functions, because the
+library returns a whole list of files.
 
 ### Dummy files
 

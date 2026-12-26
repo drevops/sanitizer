@@ -142,6 +142,10 @@ final class PatternTest extends UnitTestCase {
     yield 'end of another name of the extension' => ['*eg', 'jpg', TRUE];
     yield 'no extension' => ['*pdf', '', TRUE];
     yield 'extension for a file without one' => ['*.pdf', '', FALSE];
+    yield 'wildcard inside the extension' => ['*.p*df', 'pdf', TRUE];
+    yield 'wildcard inside the extension, for a file without one' => ['*.p*df', '', FALSE];
+    yield 'any extension' => ['a.*', 'pdf', TRUE];
+    yield 'any extension, for a name that ends with a dot' => ['a.*', '', TRUE];
     yield 'last part of a double extension' => ['*.gz', 'tar.gz', TRUE];
     yield 'single extension' => ['*.gz', 'gz', TRUE];
     yield 'double extension for a single one' => ['*.tar.gz', 'gz', FALSE];

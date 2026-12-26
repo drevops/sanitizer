@@ -116,14 +116,15 @@ final readonly class Pattern {
       return FileType::fromPath($this->name) === $type;
     }
 
-    // The wildcard can stand for any part of the extension that isn't in the
-    // text after it.
+    // Every name here matches the pattern. The last wildcard can stand for any
+    // part of the extension that isn't in the text after it.
+    $prefix = str_replace('*', 'x', substr($this->name, 0, $position));
     $suffix = strtolower(substr($this->name, $position + 1));
-    $names = ['x' . $suffix];
+    $names = [$prefix . 'x' . $suffix, $prefix . '.' . $suffix];
 
     foreach (FileType::getExtensions($type) as $extension) {
       if (str_ends_with('.' . $extension, $suffix)) {
-        $names[] = 'x.' . $extension;
+        $names[] = $prefix . 'x.' . $extension;
       }
     }
 
