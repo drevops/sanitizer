@@ -57,7 +57,7 @@ These tests run the built PHAR on a real Drupal site and search the dump for per
 
 ### Try the playground
 
-To see what a change does to real rows, run a scenario of the [playground](playground/README.md):
+To see what a change does to rows or files, run a scenario of the [playground](playground/README.md):
 
 ```bash
 playground/drupal-preset.sh

@@ -368,7 +368,7 @@ jobs:
 
       - name: Run every scenario, then again with the PHAR
         run: |
-          for scenario in drupal-preset own-rules two-profiles skip-tables check-rules; do
+          for scenario in drupal-preset own-rules two-profiles skip-tables check-rules files-rules dummy-text dummy-cache check-files; do
             "playground/$scenario.sh" --no-pause
             SANITIZER=dist/sanitizer.phar "playground/$scenario.sh" --no-pause
           done
