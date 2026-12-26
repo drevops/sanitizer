@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace DrevOps\Sanitizer\Tests\Functional;
+namespace DrevOps\Sanitizer\Tests\Integration;
 
 use AlexSkrypnyk\File\File;
 use DrevOps\Sanitizer\Command\DatabaseCommand;
@@ -18,7 +18,7 @@ use PHPUnit\Framework\Attributes\Group;
 use Symfony\Component\Process\Process;
 
 /**
- * Functional test for the "export db" command with a real database.
+ * Integration test for the "export db" command with a real database.
  */
 #[CoversClass(ExportDbCommand::class)]
 #[CoversClass(DatabaseCommand::class)]

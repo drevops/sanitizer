@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace DrevOps\Sanitizer\Tests\Functional;
+namespace DrevOps\Sanitizer\Tests\Integration;
 
 use AlexSkrypnyk\File\File;
 use DrevOps\Sanitizer\Tests\Traits\DatabaseTrait;
@@ -10,7 +10,7 @@ use DrevOps\Sanitizer\Tests\Traits\DatabaseTrait;
 /**
  * Base class for tests that run a command with a real database.
  */
-abstract class DatabaseTestCase extends FunctionalTestCase {
+abstract class DatabaseTestCase extends IntegrationTestCase {
 
   use DatabaseTrait;
 

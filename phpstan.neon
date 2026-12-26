@@ -15,6 +15,7 @@ parameters:
   excludePaths:
     - vendor/*
     - node_modules/*
+    - tests/phpunit/Fixtures/*
 
   ignoreErrors:
     -

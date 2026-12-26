@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace DrevOps\Sanitizer\Tests\Functional;
+namespace DrevOps\Sanitizer\Tests\Integration;
 
 use AlexSkrypnyk\File\File;
 use DrevOps\Sanitizer\Database\DrushConnection;
@@ -13,10 +13,10 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
- * Functional test for the DrushConnection class with a script as Drush.
+ * Integration test for the DrushConnection class with a script as Drush.
  */
 #[CoversClass(DrushConnection::class)]
-final class DrushConnectionTest extends FunctionalTestCase {
+final class DrushConnectionTest extends IntegrationTestCase {
 
   use DrushTrait;
 

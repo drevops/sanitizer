@@ -69,6 +69,9 @@
         },
         "classmap": [
             "tests/phpunit"
+        ],
+        "exclude-from-classmap": [
+            "tests/phpunit/Fixtures/"
         ]
     },
     "bin": [
@@ -115,6 +118,7 @@
         ],
         "reset": "rm -Rf vendor vendor-bin composer.lock",
         "test": "phpunit --no-coverage",
-        "test-coverage": "phpunit"
+        "test-coverage": "phpunit",
+        "test-functional": "phpunit --no-coverage --testsuite functional"
     }
 }

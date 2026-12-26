@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace DrevOps\Sanitizer\Tests\Functional;
+namespace DrevOps\Sanitizer\Tests\Integration;
 
 use AlexSkrypnyk\File\File;
 use AlexSkrypnyk\PhpunitHelpers\Traits\EnvTrait;
@@ -17,14 +17,14 @@ use PHPUnit\Framework\Attributes\Group;
 use Symfony\Component\Console\Tester\ApplicationTester;
 
 /**
- * Functional test for the "check db" command without a database.
+ * Integration test for the "check db" command without a database.
  */
 #[CoversClass(CheckDbCommand::class)]
 #[CoversClass(DatabaseCommand::class)]
 #[CoversClass(DatabaseExporter::class)]
 #[CoversClass(RuleChecker::class)]
 #[Group('command')]
-final class CheckDbCommandTest extends FunctionalTestCase {
+final class CheckDbCommandTest extends IntegrationTestCase {
 
   use EnvTrait;
 

@@ -2,19 +2,19 @@
 
 declare(strict_types=1);
 
-namespace DrevOps\Sanitizer\Tests\Functional\Dummy;
+namespace DrevOps\Sanitizer\Tests\Integration\Dummy;
 
 use AlexSkrypnyk\File\File;
 use DrevOps\Sanitizer\Dummy\DummyGenerator;
 use DrevOps\Sanitizer\Dummy\RasterImage;
-use DrevOps\Sanitizer\Tests\Functional\FunctionalTestCase;
+use DrevOps\Sanitizer\Tests\Integration\IntegrationTestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Symfony\Component\Process\ExecutableFinder;
 
 /**
- * Functional test for the dummy files.
+ * Integration test for the dummy files.
  *
  * Tests in the "parser" group open the dummies with other programs. They are
  * skipped if a program is not installed.
@@ -22,7 +22,7 @@ use Symfony\Component\Process\ExecutableFinder;
 #[CoversClass(DummyGenerator::class)]
 #[CoversClass(RasterImage::class)]
 #[Group('dummy')]
-final class DummyGeneratorTest extends FunctionalTestCase {
+final class DummyGeneratorTest extends IntegrationTestCase {
 
   #[DataProvider('dataProviderImageInRestrictedProcess')]
   public function testImageInRestrictedProcess(string $setting, string $format, int $width, int $height): void {

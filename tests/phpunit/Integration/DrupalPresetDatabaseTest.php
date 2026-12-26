@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace DrevOps\Sanitizer\Tests\Functional;
+namespace DrevOps\Sanitizer\Tests\Integration;
 
 use AlexSkrypnyk\File\File;
 use DrevOps\Sanitizer\Command\ExportDbCommand;
@@ -12,7 +12,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
- * Functional test for the Drupal preset with a real database.
+ * Integration test for the Drupal preset with a real database.
  */
 #[CoversClass(ExportDbCommand::class)]
 #[CoversClass(DatabaseExporter::class)]

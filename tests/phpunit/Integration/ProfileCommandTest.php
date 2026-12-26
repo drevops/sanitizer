@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace DrevOps\Sanitizer\Tests\Functional;
+namespace DrevOps\Sanitizer\Tests\Integration;
 
 use AlexSkrypnyk\File\File;
 use AlexSkrypnyk\PhpunitHelpers\Traits\EnvTrait;
@@ -18,11 +18,11 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Tester\ApplicationTester;
 
 /**
- * Functional test for the base class of the commands that use a profile.
+ * Integration test for the base class of the commands that use a profile.
  */
 #[CoversClass(ProfileCommand::class)]
 #[Group('command')]
-final class ProfileCommandTest extends FunctionalTestCase {
+final class ProfileCommandTest extends IntegrationTestCase {
 
   use EnvTrait;
 

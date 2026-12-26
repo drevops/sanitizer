@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace DrevOps\Sanitizer\Tests\Functional\Dump;
+namespace DrevOps\Sanitizer\Tests\Integration\Dump;
 
 use AlexSkrypnyk\File\File;
 use DrevOps\Sanitizer\Database\Dump\Column;
@@ -18,13 +18,13 @@ use DrevOps\Sanitizer\Database\Dump\Table;
 use DrevOps\Sanitizer\Database\Dump\TableMode;
 use DrevOps\Sanitizer\Database\DumpTarget;
 use DrevOps\Sanitizer\Database\ExportException;
-use DrevOps\Sanitizer\Tests\Functional\FaithfulTestCase;
+use DrevOps\Sanitizer\Tests\Integration\FaithfulTestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
- * Functional test for the streaming export with a real database.
+ * Integration test for the streaming export with a real database.
  */
 #[CoversClass(Connection::class)]
 #[CoversClass(Dumper::class)]

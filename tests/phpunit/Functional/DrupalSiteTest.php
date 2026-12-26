@@ -5,12 +5,8 @@ declare(strict_types=1);
 namespace DrevOps\Sanitizer\Tests\Functional;
 
 use AlexSkrypnyk\File\File;
-use DrevOps\Sanitizer\Command\ExportDbCommand;
-use DrevOps\Sanitizer\Database\DatabaseExporter;
-use DrevOps\Sanitizer\Database\DrushConnection;
-use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\Group;
 use Symfony\Component\Finder\Finder;
 use Symfony\Component\Process\Process;
 use Symfony\Component\Yaml\Yaml;
@@ -21,16 +17,8 @@ use Symfony\Component\Yaml\Yaml;
  * Every protected place of the site has its own mark, and the tests search for
  * the marks. The site is installed once, because an export only reads it.
  */
-#[CoversClass(ExportDbCommand::class)]
-#[CoversClass(DatabaseExporter::class)]
-#[CoversClass(DrushConnection::class)]
-#[Group('drupal')]
-final class DrupalSiteTest extends DatabaseTestCase {
-
-  /**
-   * The Composer project of the site.
-   */
-  protected const string SITE_DIR = 'tests/drupal';
+#[CoversNothing]
+final class DrupalSiteTest extends FunctionalTestCase {
 
   /**
    * The columns that a rule of the preset protects.
@@ -86,16 +74,12 @@ final class DrupalSiteTest extends DatabaseTestCase {
   protected function setUp(): void {
     parent::setUp();
 
-    if (!File::exists(self::$root . '/' . self::SITE_DIR . '/vendor/bin/drush')) {
-      $this->markTestSkipped(sprintf('The Drupal site is not installed. Run "composer install --working-dir=%s".', self::SITE_DIR));
-    }
-
-    $this->processCwd = self::$root . '/' . self::SITE_DIR;
-
     if (self::$siteDatabase === '') {
+      $this->createSite('drupal');
       $this->installSite();
     }
 
+    $this->processCwd = self::$siteDir;
     $this->databaseSource = self::$siteDatabase;
     $this->databaseAdmin->exec(sprintf("GRANT SELECT, SHOW VIEW ON `%s`.* TO '%s'@'%%'", $this->databaseSource, $this->databaseUser));
   }
@@ -332,7 +316,7 @@ final class DrupalSiteTest extends DatabaseTestCase {
    */
   protected function getExportCommand(bool $has_file): array {
     File::mkdir(self::$sut . '/dumps');
-    $command = [self::$root . '/bin/sanitizer', 'export', 'db', '-vvv', '--no-interaction', '--config=' . self::$sut . '/sanitizer.yml'];
+    $command = [self::$root . '/' . self::PHAR, 'export', 'db', '-vvv', '--no-interaction', '--config=' . self::$sut . '/sanitizer.yml'];
 
     return $has_file ? [...$command, self::$sut . '/dumps/dump.sql'] : $command;
   }
@@ -384,7 +368,6 @@ final class DrupalSiteTest extends DatabaseTestCase {
    */
   protected function installSite(): void {
     $web = $this->processCwd . '/web';
-    File::remove($web . '/sites/default/files');
     $this->copySettings();
     File::copy($this->processCwd . '/modules', $web . '/modules');
 

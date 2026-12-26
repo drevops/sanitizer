@@ -19,6 +19,9 @@
     <file>tests/benchmark</file>
     <file>tests/phpunit</file>
 
+    <!-- The scripts in the fixtures run inside a site. -->
+    <exclude-pattern>*/tests/phpunit/Fixtures/*</exclude-pattern>
+
     <!-- Allow long array lines in tests. -->
     <rule ref="Drupal.Arrays.Array.LongLineDeclaration">
         <exclude-pattern>*.Test\.php</exclude-pattern>

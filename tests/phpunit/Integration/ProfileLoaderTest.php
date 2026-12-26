@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace DrevOps\Sanitizer\Tests\Functional;
+namespace DrevOps\Sanitizer\Tests\Integration;
 
 use AlexSkrypnyk\File\File;
 use DrevOps\Sanitizer\Config\ConfigException;
@@ -12,11 +12,11 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
- * Functional test for loading a profile from a file.
+ * Integration test for loading a profile from a file.
  */
 #[CoversClass(ProfileLoader::class)]
 #[CoversClass(Profile::class)]
-final class ProfileLoaderTest extends FunctionalTestCase {
+final class ProfileLoaderTest extends IntegrationTestCase {
 
   protected const string CONFIG = <<<'YAML'
     sanitizer:

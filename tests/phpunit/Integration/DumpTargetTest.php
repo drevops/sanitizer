@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace DrevOps\Sanitizer\Tests\Functional;
+namespace DrevOps\Sanitizer\Tests\Integration;
 
 use AlexSkrypnyk\File\File;
 use DrevOps\Sanitizer\Database\DumpStream;
@@ -11,11 +11,11 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
- * Functional test for writing a dump to a file.
+ * Integration test for writing a dump to a file.
  */
 #[CoversClass(DumpTarget::class)]
 #[CoversClass(DumpStream::class)]
-final class DumpTargetTest extends FunctionalTestCase {
+final class DumpTargetTest extends IntegrationTestCase {
 
   /**
    * The directory of the dump file.

@@ -79,13 +79,13 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
 
 ### S3 Dependencies
 
-- paths: `composer.json`, `composer.lock`, `renovate.json`, `tests/drupal/composer.json`, `tests/drupal/composer.lock`
+- paths: `composer.json`, `composer.lock`, `renovate.json`, `tests/phpunit/Fixtures/drupal/composer.json`, `tests/phpunit/Fixtures/drupal/composer.lock`
 - reached by: P2
 - input: package versions and their code. The packages of the Drupal test site run in CI, in a job with only `contents: read` and no secrets, and do not ship in the PHAR
 - invariants:
   - I7 `smile/gdpr-dump` is pinned to a full commit hash of the project's fork. Enforced: `composer.json` `require`.
   - I8 Updates of runtime dependencies in `composer.json` are not merged automatically. Lock file maintenance is, and it can update packages that ship in the PHAR. Enforced: `renovate.json` `packageRules`.
-  - I28 A new version of a package is used only 3 days after its release, in both Composer projects. Enforced: `composer.json` and `tests/drupal/composer.json` `config.policy.cooldown`.
+  - I28 A new version of a package is used only 3 days after its release, in both Composer projects. Enforced: `composer.json` and `tests/phpunit/Fixtures/drupal/composer.json` `config.policy.cooldown`.
 - sinks: code that ships in the PHAR
 
 ### S4 Dummy files

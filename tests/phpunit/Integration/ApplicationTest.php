@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace DrevOps\Sanitizer\Tests\Functional;
+namespace DrevOps\Sanitizer\Tests\Integration;
 
 use AlexSkrypnyk\File\File;
 use DrevOps\Sanitizer\Application;
@@ -12,12 +12,12 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
- * Functional test for the application entry point.
+ * Integration test for the application entry point.
  */
 #[CoversClass(Application::class)]
 #[CoversClass(UnbuiltCommand::class)]
 #[Group('command')]
-final class ApplicationTest extends FunctionalTestCase {
+final class ApplicationTest extends IntegrationTestCase {
 
   #[DataProvider('dataProviderList')]
   public function testList(array $arguments): void {
