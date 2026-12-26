@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DrevOps\Sanitizer\Command;
 
+use DrevOps\Sanitizer\Files\Action;
 use DrevOps\Sanitizer\Files\FilesCounts;
 use DrevOps\Sanitizer\Files\FilesMap;
 use DrevOps\Sanitizer\Files\FileWalker;
@@ -31,11 +32,12 @@ class CheckFilesCommand extends FilesCommand {
    */
   protected function executeMap(FilesMap $map, FileWalker $walker, InputInterface $input, OutputInterface $output): void {
     $counts = new FilesCounts();
+    $root = $walker->getRoot();
     $unmatched = $map->getRules();
 
     foreach ($walker->walk() as $path) {
       $decision = $map->decide($path);
-      $counts->add($decision->action);
+      $counts->add($decision->action, $decision->action === Action::Keep ? @lstat($root . '/' . $path) : FALSE);
 
       foreach ($unmatched as $index => $rule) {
         // A line that PHP can't compare with the path can decide too.
@@ -58,6 +60,7 @@ class CheckFilesCommand extends FilesCommand {
     $report = $counts->createReport($walker)->addNames('Lines that match no file', $names);
 
     $output->writeln(['', ...$report->getLines()], OutputInterface::OUTPUT_RAW);
+    $this->writeWarnings($output, $report);
   }
 
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DrevOps\Sanitizer\Database\Dump;
 
 use DrevOps\Sanitizer\Database\ExportException;
+use DrevOps\Sanitizer\Report\Report;
 use Pdo\Mysql;
 
 /**
@@ -44,6 +45,17 @@ class Connection {
     'SET SESSION net_write_timeout = 3600 /*!80000 , max_execution_time = 0 */ /*M!100100 , max_statement_time = 0 */',
     'SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ',
     'START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY',
+  ];
+
+  /**
+   * PDO options that make the driver use TLS.
+   */
+  protected const array TLS_OPTIONS = [
+    Mysql::ATTR_SSL_KEY,
+    Mysql::ATTR_SSL_CERT,
+    Mysql::ATTR_SSL_CA,
+    Mysql::ATTR_SSL_CAPATH,
+    Mysql::ATTR_SSL_CIPHER,
   ];
 
   /**
@@ -98,11 +110,45 @@ class Connection {
       }
     }
     catch (\PDOException $exception) {
-      throw new ExportException($exception->getMessage(), 0, $exception);
+      throw new ExportException(Report::escapeControls($exception->getMessage()), 0, $exception);
     }
     finally {
       restore_error_handler();
     }
+  }
+
+  /**
+   * Tell whether a connection goes over a network without TLS.
+   *
+   * A name other than "localhost" counts as another machine, whatever its
+   * address is.
+   *
+   * @param array<string, mixed> $values
+   *   The connection, as the constructor takes it.
+   */
+  public static function isExposed(#[\SensitiveParameter] array $values): bool {
+    $host = $values['host'] ?? '';
+    // The driver accepts a port after the host, such as "[::1]:3306".
+    $host = is_string($host) ? preg_replace('/^(\[[^\]]*\]|[^:]*):\d+$/D', '$1', $host) : '';
+
+    if (isset($values['unix_socket']) || $host === NULL || $host === '' || strtolower($host) === 'localhost') {
+      return FALSE;
+    }
+
+    if (array_intersect_key((array) ($values['driver_options'] ?? []), array_flip(static::TLS_OPTIONS)) !== []) {
+      return FALSE;
+    }
+
+    $address = (string) @inet_pton(trim($host, '[]'));
+
+    // An IPv6 address can have an IPv4 address in its last 4 bytes.
+    if (strlen($address) === 16 && str_starts_with($address, str_repeat("\0", 10) . "\xFF\xFF")) {
+      $address = substr($address, 12);
+    }
+
+    $is_loopback = strlen($address) === 4 ? $address[0] === "\x7F" : $address === inet_pton('::1');
+
+    return !$is_loopback;
   }
 
   /**
@@ -127,7 +173,7 @@ class Connection {
       $rows = $this->query($sql, \PDO::FETCH_ASSOC)->fetchAll();
     }
     catch (\PDOException $exception) {
-      throw new ExportException($exception->getMessage(), 0, $exception);
+      throw new ExportException(Report::escapeControls($exception->getMessage()), 0, $exception);
     }
 
     return $rows;
@@ -164,7 +210,7 @@ class Connection {
 
       // The codes from 2000 to 2999 are errors of the client.
       if ($code < 1000 || ($code >= 2000 && $code < 3000)) {
-        throw new ExportException($exception->getMessage(), 0, $exception);
+        throw new ExportException(Report::escapeControls($exception->getMessage()), 0, $exception);
       }
 
       $reason = match ($code) {

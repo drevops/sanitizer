@@ -72,6 +72,24 @@ class DrushConnection {
   ];
 
   /**
+   * PDO options that are not passed on, because the export doesn't need them.
+   */
+  protected const array IGNORED_OPTIONS = [
+    Mysql::ATTR_USE_BUFFERED_QUERY,
+    Mysql::ATTR_LOCAL_INFILE,
+    Mysql::ATTR_COMPRESS,
+    Mysql::ATTR_DIRECT_QUERY,
+    Mysql::ATTR_FOUND_ROWS,
+    Mysql::ATTR_IGNORE_SPACE,
+    Mysql::ATTR_MULTI_STATEMENTS,
+  ];
+
+  /**
+   * The first number of the PDO options that belong to a driver.
+   */
+  protected const int FIRST_DRIVER_OPTION = 1000;
+
+  /**
    * The number of seconds that Drush can run.
    */
   protected const int TIMEOUT = 60;
@@ -209,8 +227,7 @@ class DrushConnection {
       throw $this->createException($directory, 'did not return a connection');
     }
 
-    $pdo_options = is_array($values['pdo'] ?? NULL) ? $values['pdo'] : [];
-    $tls_options = array_filter(array_intersect_key($pdo_options, array_flip(static::TLS_OPTIONS)), static fn(mixed $value): bool => is_bool($value) || is_int($value) || is_string($value));
+    $tls_options = $this->parseTlsOptions(is_array($values['pdo'] ?? NULL) ? $values['pdo'] : []);
 
     // An empty value is the same as a missing one.
     $values = array_map(strval(...), array_filter($values, static fn(mixed $value): bool => is_int($value) || (is_string($value) && $value !== '')));
@@ -243,13 +260,54 @@ class DrushConnection {
   }
 
   /**
+   * Get the TLS options, and refuse options that can't be told apart.
+   *
+   * The options have only numbers. A PHP that is built with another MySQL
+   * library uses other numbers for them, and a lost TLS option would leave the
+   * connection without protection.
+   *
+   * @param array<array-key, mixed> $options
+   *   The PDO options of the site.
+   *
+   * @return array<int, bool|int|string>
+   *   The TLS options.
+   */
+  protected function parseTlsOptions(array $options): array {
+    $tls_options = [];
+
+    foreach ($options as $key => $value) {
+      if ($value === NULL || !is_int($key) || $key < static::FIRST_DRIVER_OPTION || $key === Mysql::ATTR_INIT_COMMAND) {
+        continue;
+      }
+
+      $is_flag = is_bool($value) || is_int($value);
+
+      if ($is_flag && in_array($key, static::IGNORED_OPTIONS, TRUE)) {
+        continue;
+      }
+
+      // Every other TLS option is a path or a list of ciphers.
+      $is_known = in_array($key, static::TLS_OPTIONS, TRUE) && $is_flag === ($key === Mysql::ATTR_SSL_VERIFY_SERVER_CERT);
+
+      if (!$is_known || (!is_bool($value) && !is_int($value) && !is_string($value))) {
+        throw new ExportException(sprintf('The database connection of the site has the PDO option %d, which cannot be read. It can be a TLS option of another build of PHP. Set the connection with options or variables, and the CA certificate with "--ssl-ca".', $key));
+      }
+
+      $tls_options[$key] = $value;
+    }
+
+    return $tls_options;
+  }
+
+  /**
    * Create the exception for a failure of Drush.
    */
   protected function createException(string $directory, string $problem): ExportException {
-    $command = sprintf('"%s sql:conf"', static::DRUSH);
+    // Without "--all", the "mysql" client can show the password to every user.
+    $command = sprintf('"%s sql:conf --all"', static::DRUSH);
 
     if (File::exists($directory . '/' . static::DR)) {
-      $command .= sprintf(', or "%s sql:connect" for Drush 15,', static::DR);
+      $command .= sprintf(', or "%s sql:connect --format=json" for Drush 15,', static::DR);
     }
 
     return new ExportException(sprintf('Drush %s, so the database connection is unknown. To see why, run %s in "%s".', $problem, $command, $directory));

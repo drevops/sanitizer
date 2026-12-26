@@ -18,21 +18,31 @@ trait ErrorOutputTrait {
    * Print an error, even with the "--quiet" option.
    */
   protected function writeError(OutputInterface $output, string $message): void {
-    $this->getErrorOutput($output)->writeln(sprintf('<error>%s</error>', OutputFormatter::escape($message)), OutputInterface::VERBOSITY_QUIET);
+    $this->getErrorOutput($output)->writeln(sprintf('<error>%s</error>', OutputFormatter::escape(Report::escapeLines($message))), OutputInterface::VERBOSITY_QUIET);
   }
 
   /**
    * Print a warning, except with the "--quiet" option.
    */
   protected function writeWarning(OutputInterface $output, string $message): void {
-    $this->getErrorOutput($output)->writeln(sprintf('<comment>Warning: %s</comment>', OutputFormatter::escape($message)));
+    $this->getErrorOutput($output)->writeln(sprintf('<comment>Warning: %s</comment>', OutputFormatter::escape(Report::escapeLines($message))));
   }
 
   /**
    * Print the report of a complete run, except with the "--quiet" option.
    */
   protected function writeReport(OutputInterface $output, Report $report): void {
+    $this->writeWarnings($output, $report);
     $this->getErrorOutput($output)->writeln(array_map(OutputFormatter::escape(...), $report->getLines()));
+  }
+
+  /**
+   * Print the warnings of a report, except with the "--quiet" option.
+   */
+  protected function writeWarnings(OutputInterface $output, Report $report): void {
+    foreach ($report->getWarnings() as $warning) {
+      $this->writeWarning($output, $warning);
+    }
   }
 
   /**

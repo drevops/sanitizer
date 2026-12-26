@@ -52,7 +52,7 @@ final class DumperTest extends IntegrationTestCase {
     $rows = (static function (): \Generator {
       yield ['1'];
 
-      throw new \PDOException('The connection is lost.');
+      throw new \PDOException("The connection\e[2J is lost.");
     })();
 
     try {
@@ -60,7 +60,7 @@ final class DumperTest extends IntegrationTestCase {
       $this->fail('The dump was complete.');
     }
     catch (ExportException $exception) {
-      $this->assertSame('The connection is lost.', $exception->getMessage());
+      $this->assertSame('The connection\x1B[2J is lost.', $exception->getMessage());
     }
 
     $this->assertSame('existing', File::read($file));

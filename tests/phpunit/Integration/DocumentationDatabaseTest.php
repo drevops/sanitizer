@@ -118,9 +118,11 @@ final class DocumentationDatabaseTest extends DatabaseTestCase {
       INSERT INTO comment_field_data VALUES (1, 1, 'real', 'real@example.com', NULL, '192.0.2.1');
       CREATE TABLE comment_entity_statistics (entity_id INT PRIMARY KEY, last_comment_name VARCHAR(60));
       INSERT INTO comment_entity_statistics VALUES (1, 'real');
+      CREATE TABLE key_value (collection VARCHAR(128), name VARCHAR(128), value LONGBLOB);
+      INSERT INTO key_value VALUES ('state', 'system.private_key', 's:4:"real";'), ('state', 'system.cron_key', 's:4:"real";');
       SQL);
 
-    foreach (['access_log', 'cache_page', 'flood', 'legacy_import_1', 'log', 'old_backup_1', 'search_api_db_content', 'search_dataset', 'search_index', 'search_total', 'sessions', 'watchdog', 'webform_submission'] as $table) {
+    foreach (['access_log', 'batch', 'cache_page', 'config_snapshot', 'flood', 'key_value_expire', 'legacy_import_1', 'log', 'old_backup_1', 'queue', 'search_api_db_content', 'search_dataset', 'search_index', 'search_total', 'sessions', 'watchdog', 'webform_submission'] as $table) {
       $this->databaseExecute($this->databaseSource, sprintf('CREATE TABLE %s (id INT PRIMARY KEY)', $table));
     }
   }

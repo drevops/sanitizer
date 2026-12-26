@@ -60,9 +60,32 @@ final class DrushConnectionTest extends IntegrationTestCase {
       $required + ['pdo' => [Mysql::ATTR_FOUND_ROWS => TRUE, Mysql::ATTR_SSL_CA => '/ca.pem', Mysql::ATTR_SSL_VERIFY_SERVER_CERT => FALSE]],
       ['name' => 'site', 'driver_options' => [Mysql::ATTR_SSL_CA => '/ca.pem', Mysql::ATTR_SSL_VERIFY_SERVER_CERT => FALSE]],
     ];
+    yield 'options that the export does not need' => [$required + ['pdo' => [Mysql::ATTR_LOCAL_INFILE => FALSE, Mysql::ATTR_MULTI_STATEMENTS => FALSE, Mysql::ATTR_INIT_COMMAND => 'SET x = 1', Mysql::ATTR_SSL_KEY => NULL]], ['name' => 'site']];
     yield 'empty PDO options' => [$required + ['pdo' => []], ['name' => 'site']];
     yield 'MariaDB driver' => [['driver' => 'mariadb'] + $required, ['name' => 'site']];
     yield 'MySQLi driver' => [['driver' => 'mysqli'] + $required, ['name' => 'site']];
+  }
+
+  #[DataProvider('dataProviderRefusedOption')]
+  public function testRefusedOption(int $option, mixed $value): void {
+    $this->drushCreate(self::$sut, ['driver' => 'mysql', 'database' => 'site', 'pdo' => [$option => $value]]);
+
+    try {
+      (new DrushConnection())->find([self::$sut]);
+      $this->fail('No exception was thrown.');
+    }
+    catch (ExportException $exception) {
+      $this->assertStringStartsWith(sprintf('The database connection of the site has the PDO option %d, which cannot be read.', $option), $exception->getMessage());
+      $this->assertStringNotContainsString('secret', $exception->getMessage());
+    }
+  }
+
+  public static function dataProviderRefusedOption(): \Iterator {
+    yield 'unknown option' => [1099, '/secret.pem'];
+    yield 'path in an option that has none' => [Mysql::ATTR_SERVER_PUBLIC_KEY, '/secret.pem'];
+    yield 'path in a flag' => [Mysql::ATTR_MULTI_STATEMENTS, '/secret.pem'];
+    yield 'flag in place of a path' => [Mysql::ATTR_SSL_CA, FALSE];
+    yield 'path in place of the check of the server' => [Mysql::ATTR_SSL_VERIFY_SERVER_CERT, '/secret.pem'];
   }
 
   public function testFindAfterWarnings(): void {
@@ -189,7 +212,7 @@ final class DrushConnectionTest extends IntegrationTestCase {
     $this->drushCreateScript(self::$sut, $code, 'dr');
 
     $this->expectException(ExportException::class);
-    $this->expectExceptionMessage(sprintf('Drush %s, so the database connection is unknown. To see why, run "vendor/bin/drush sql:conf", or "vendor/bin/dr sql:connect" for Drush 15, in "%s".', $expected_problem, self::$sut));
+    $this->expectExceptionMessage(sprintf('Drush %s, so the database connection is unknown. To see why, run "vendor/bin/drush sql:conf --all", or "vendor/bin/dr sql:connect --format=json" for Drush 15, in "%s".', $expected_problem, self::$sut));
 
     (new DrushConnection())->find([self::$sut]);
   }
@@ -209,7 +232,7 @@ final class DrushConnectionTest extends IntegrationTestCase {
       $this->fail('No exception was thrown.');
     }
     catch (ExportException $exception) {
-      $this->assertSame(sprintf('Drush %s, so the database connection is unknown. To see why, run "vendor/bin/drush sql:conf" in "%s".', $expected_problem, self::$sut), $exception->getMessage());
+      $this->assertSame(sprintf('Drush %s, so the database connection is unknown. To see why, run "vendor/bin/drush sql:conf --all" in "%s".', $expected_problem, self::$sut), $exception->getMessage());
       $this->assertNotInstanceOf(\Throwable::class, $exception->getPrevious());
     }
   }

@@ -18,6 +18,7 @@ use DrevOps\Sanitizer\Files\FilesExporter;
 use DrevOps\Sanitizer\Files\FilesMap;
 use DrevOps\Sanitizer\Files\FilesTarget;
 use DrevOps\Sanitizer\Files\FileWalker;
+use DrevOps\Sanitizer\Files\OpenFileTrait;
 use DrevOps\Sanitizer\Files\TarTarget;
 use DrevOps\Sanitizer\Process\CleanupProcess;
 use DrevOps\Sanitizer\Tar\TarHeader;
@@ -36,6 +37,7 @@ use Symfony\Component\Process\Process;
 #[CoversClass(TarHeader::class)]
 #[CoversClass(TarTarget::class)]
 #[CoversTrait(FileCallTrait::class)]
+#[CoversTrait(OpenFileTrait::class)]
 #[Group('files')]
 final class FilesExporterTest extends IntegrationTestCase {
 
@@ -187,6 +189,161 @@ final class FilesExporterTest extends IntegrationTestCase {
     $this->assertSame(['a.txt'], array_values(array_diff(scandir($this->target) ?: [], ['.', '..'])));
   }
 
+  #[DataProvider('dataProviderReplacedDirectory')]
+  public function testReplacedDirectory(string $replaced, string $path): void {
+    $target = new FilesTarget($this->target);
+    $target->open($this->source);
+    $target->write('directory/a.txt', ['a'], 0644, 1);
+    rename($this->target . $replaced, self::$sut . '/moved');
+    symlink(self::$sut . '/outside', $this->target . $replaced);
+
+    try {
+      $target->write($path, ['b'], 0644, 1);
+      $this->fail('An exception was expected.');
+    }
+    catch (FilesException $exception) {
+      $this->assertStringEndsWith('was moved or replaced during the run.', $exception->getMessage());
+    }
+    finally {
+      $target->close();
+    }
+
+    $this->assertSame(['a.txt'], array_values(array_diff(scandir(self::$sut . '/outside') ?: [], ['.', '..'])));
+    $this->assertStringEqualsFile(self::$sut . '/outside/a.txt', 'real-secret');
+  }
+
+  public static function dataProviderReplacedDirectory(): \Iterator {
+    yield 'target' => ['', 'b.txt'];
+    yield 'directory in the target' => ['/directory', 'directory/b.txt'];
+    yield 'new directory in a replaced one' => ['/directory', 'directory/new/b.txt'];
+  }
+
+  public function testCommitOfReplacedTarget(): void {
+    $target = new FilesTarget($this->target);
+    $target->open($this->source);
+    rename($this->target, self::$sut . '/moved');
+    symlink(self::$sut . '/outside', $this->target);
+
+    try {
+      $target->commit();
+      $this->fail('An exception was expected.');
+    }
+    catch (FilesException $exception) {
+      $this->assertStringEndsWith('was moved or replaced during the run.', $exception->getMessage());
+    }
+    finally {
+      $target->close();
+    }
+
+    $this->assertFileExists(self::$sut . '/outside/a.txt');
+  }
+
+  public function testTargetReplacedBeforeItsPermissionsAreSet(): void {
+    $moved = self::$sut . '/moved';
+    $outside = self::$sut . '/outside';
+    chmod($outside, 0700);
+    $target = new class($this->target, $moved, $outside) extends FilesTarget {
+
+      public function __construct(string $path, protected string $moved, protected string $outside) {
+        parent::__construct($path);
+      }
+
+      /**
+       * Replace the directory with a link right after the check.
+       */
+      protected function checkDirectory(string $path): void {
+        parent::checkDirectory($path);
+        rename($this->target, $this->moved);
+        symlink($this->outside, $this->target);
+      }
+
+    };
+    $target->open($this->source);
+
+    try {
+      $target->commit();
+      $this->fail('An exception was expected.');
+    }
+    catch (FilesException $exception) {
+      $this->assertStringStartsWith('Cannot write "', $exception->getMessage());
+    }
+    finally {
+      $target->close();
+    }
+
+    clearstatcache();
+    $this->assertSame('700', decoct((int) fileperms($outside) & 0777));
+    $this->assertSame('700', decoct((int) fileperms($moved) & 0777));
+    $this->assertFileExists($outside . '/a.txt');
+  }
+
+  #[DataProvider('dataProviderRootPermissions')]
+  public function testRootPermissions(int $permissions, int $umask, int $expected): void {
+    chmod($this->source, $permissions);
+    $previous = umask($umask);
+    $target = new FilesTarget($this->target);
+
+    try {
+      $target->open($this->source);
+      $target->write('a.txt', ['a'], 0644, 1);
+      clearstatcache();
+      $this->assertSame('700', decoct((int) fileperms($this->target) & 0777));
+      $target->commit();
+    }
+    finally {
+      $target->close();
+      umask($previous);
+    }
+
+    clearstatcache();
+    $this->assertSame(decoct($expected), decoct((int) fileperms($this->target) & 0777));
+  }
+
+  public static function dataProviderRootPermissions(): \Iterator {
+    yield 'private source' => [0700, 0, 0700];
+    yield 'source of a group' => [0750, 0022, 0750];
+    yield 'open source' => [0777, 0022, 0755];
+    yield 'source without write access' => [0555, 0022, 0755];
+  }
+
+  public function testPermissionsOfReplacedFile(): void {
+    $setter = new class() {
+
+      use OpenFileTrait;
+
+      /**
+       * Make the method public.
+       *
+       * @param resource $handle
+       *   The open file.
+       * @param string $path
+       *   The path.
+       * @param int $permissions
+       *   The permissions.
+       */
+      public function set(mixed $handle, string $path, int $permissions): void {
+        $this->setOpenFilePermissions($handle, $path, $permissions);
+      }
+
+    };
+    $path = $this->source . '/directory/a.txt';
+    $outside = self::$sut . '/outside/a.txt';
+    chmod($outside, 0600);
+    $handle = fopen($path, 'rb');
+    $this->assertIsResource($handle);
+
+    $setter->set($handle, $path, 0640);
+    clearstatcache();
+    $this->assertSame('640', decoct((int) fileperms($path) & 0777));
+
+    unlink($path);
+    symlink($outside, $path);
+    $setter->set($handle, $path, 0644);
+    fclose($handle);
+    clearstatcache();
+    $this->assertSame('600', decoct((int) fileperms($outside) & 0777));
+  }
+
   public function testDummyIsGeneratedOnce(): void {
     for ($i = 0; $i < 200; $i++) {
       File::dump($this->source . '/' . $i . '.txt', 'real-secret');
@@ -223,14 +380,56 @@ final class FilesExporterTest extends IntegrationTestCase {
 
   public function testCleanupProcessNeedsMarker(): void {
     File::dump($this->target . '/a.txt', 'a');
-    $script = (new \ReflectionClassConstant(FilesTarget::class, 'CLEANUP_SCRIPT'))->getValue();
-    $this->assertIsString($script);
 
-    $process = new CleanupProcess();
-    $process->start($script, [$this->target, '.sanitizer-0.tmp', 'new']);
-    $process->stop();
+    $this->startCleanup()->stop();
 
     $this->assertFileExists($this->target . '/a.txt');
+  }
+
+  public function testCleanupProcessRemovesContent(): void {
+    File::dump($this->target . '/directory/a.txt', 'a');
+    File::dump($this->target . '/.sanitizer-0.tmp', '');
+
+    $this->startCleanup()->stop();
+
+    $this->assertDirectoryDoesNotExist($this->target);
+  }
+
+  public function testCleanupProcessIgnoresReplacedTarget(): void {
+    $moved = self::$sut . '/moved';
+    $outside = self::$sut . '/outside';
+    File::dump($this->target . '/a.txt', 'a');
+    File::dump($this->target . '/.sanitizer-0.tmp', '');
+    File::dump($outside . '/.sanitizer-0.tmp', '');
+
+    $process = $this->startCleanup();
+    rename($this->target, $moved);
+    symlink($outside, $this->target);
+    $process->stop();
+
+    $this->assertFileExists($outside . '/a.txt');
+    $this->assertFileExists($outside . '/.sanitizer-0.tmp');
+    $this->assertSame(['.', '..'], scandir($moved));
+  }
+
+  /**
+   * Start the process that removes an incomplete copy, as the target does.
+   */
+  protected function startCleanup(): CleanupProcess {
+    $script = (new \ReflectionClassConstant(FilesTarget::class, 'CLEANUP_SCRIPT'))->getValue();
+    $this->assertIsString($script);
+    $previous = (string) getcwd();
+    $process = new CleanupProcess();
+    chdir($this->target);
+
+    try {
+      $process->start($script, [$this->target, '.sanitizer-0.tmp', 'new']);
+    }
+    finally {
+      chdir($previous);
+    }
+
+    return $process;
   }
 
   #[DataProvider('dataProviderArchiveWithChangedSize')]

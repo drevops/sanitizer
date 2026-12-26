@@ -15,6 +15,7 @@ use DrevOps\Sanitizer\Report\Report;
 class FilesExporter {
 
   use FileCallTrait;
+  use OpenFileTrait;
 
   /**
    * The most bytes of a file to hold in memory.
@@ -25,11 +26,6 @@ class FilesExporter {
    * How many times to open a file that is replaced at the same moment.
    */
   protected const int OPEN_ATTEMPTS = 3;
-
-  /**
-   * The directory where Linux has a link for each open file of the process.
-   */
-  protected const string DESCRIPTORS_DIR = '/proc/self/fd';
 
   /**
    * Construct an exporter.
@@ -71,9 +67,13 @@ class FilesExporter {
       foreach ($walker->walk() as $path) {
         $decision = $map->decide($path);
 
-        if ($decision->action === Action::Exclude || $this->exportFile($root . '/' . $path, $path, $decision, $target)) {
+        if ($decision->action === Action::Exclude) {
           $counts->add($decision->action);
+
+          continue;
         }
+
+        $this->exportFile($root . '/' . $path, $path, $decision, $target, $counts);
       }
 
       $target->commit();
@@ -130,6 +130,7 @@ class FilesExporter {
       }
 
       $decision = $map->decide($path);
+      $status = @lstat($original);
 
       match ($decision->action) {
         Action::Keep => NULL,
@@ -137,41 +138,40 @@ class FilesExporter {
         Action::Dummy, Action::File => $target->replace($original, $this->createContent($original, $decision)[0]),
       };
 
-      $counts->add($decision->action);
+      $counts->add($decision->action, $status);
     }
 
     return $counts->createReport($walker, TRUE);
   }
 
   /**
-   * Write 1 file of the copy.
+   * Write 1 file of the copy and count it.
    *
-   * @return bool
-   *   FALSE when the original is no longer there.
+   * A file whose original is no longer there is skipped.
    */
-  protected function exportFile(string $original, string $path, Decision $decision, TargetInterface $target): bool {
+  protected function exportFile(string $original, string $path, Decision $decision, TargetInterface $target, FilesCounts $counts): void {
     if ($decision->action === Action::Keep) {
       $handle = $this->openOriginal($original);
 
       if ($handle === NULL) {
-        return FALSE;
+        return;
       }
 
       $status = $this->getStatus($handle, $original);
       $target->write($path, $this->read($handle, $original), $status['mode'], $status['size']);
+      $counts->add($decision->action, $status);
 
-      return TRUE;
+      return;
     }
 
     if (!$this->isOriginal($original)) {
-      return FALSE;
+      return;
     }
 
     $permissions = (int) @fileperms($original);
     [$chunks, $size] = $this->createContent($original, $decision);
     $target->write($path, $chunks, $permissions, $size);
-
-    return TRUE;
+    $counts->add($decision->action);
   }
 
   /**
@@ -257,14 +257,8 @@ class FilesExporter {
    *   Absolute path to the file, without links.
    */
   protected function isOpenedFrom(mixed $handle, string $path): bool {
-    $is_open_file = static function (array|false $status) use ($handle): bool {
-      $opened = fstat($handle);
-
-      return $opened !== FALSE && $status !== FALSE && $opened['ino'] === $status['ino'] && $opened['dev'] === $status['dev'];
-    };
-
     if (!is_dir(static::DESCRIPTORS_DIR)) {
-      return $is_open_file(@lstat($path));
+      return $this->isOpenFile($handle, @lstat($path));
     }
 
     $is_found = FALSE;
@@ -272,7 +266,7 @@ class FilesExporter {
     foreach (scandir(static::DESCRIPTORS_DIR) ?: [] as $name) {
       $descriptor = static::DESCRIPTORS_DIR . '/' . $name;
 
-      if ($is_open_file(@stat($descriptor))) {
+      if ($this->isOpenFile($handle, @stat($descriptor))) {
         if (@readlink($descriptor) !== $path) {
           return FALSE;
         }

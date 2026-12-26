@@ -47,6 +47,15 @@ readonly class Column {
   }
 
   /**
+   * Check if 2 names stand for the same column of a table.
+   *
+   * The server ignores the case of column names on every system.
+   */
+  public static function isSameName(string $name, string $other): bool {
+    return mb_strtolower($name, 'UTF-8') === mb_strtolower($other, 'UTF-8');
+  }
+
+  /**
    * Check if the column has text of any form.
    */
   public function isText(): bool {

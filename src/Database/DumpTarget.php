@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DrevOps\Sanitizer\Database;
 
 use DrevOps\Sanitizer\Process\CleanupProcess;
+use Symfony\Component\Process\Process;
 
 /**
  * The file or stream that a dump is written to.
@@ -21,6 +22,18 @@ class DumpTarget {
    * Removes the file in its first argument.
    */
   protected const string CLEANUP_SCRIPT = 'rm -f -- "$1"';
+
+  /**
+   * The mode bits with the type of a file, and their values for 2 types.
+   */
+  protected const int TYPE_MASK = 0170000;
+  protected const int TYPE_LINK = 0120000;
+  protected const int TYPE_PIPE = 0010000;
+
+  /**
+   * The permission bits that let other users write.
+   */
+  protected const int WRITABLE_BY_OTHERS = 0022;
 
   /**
    * The open file.
@@ -54,11 +67,33 @@ class DumpTarget {
    *
    * @return resource
    *   The open file to write the dump to.
+   *
+   * @throws \RuntimeException
+   *   When the target can't be written, or it is a link or a pipe that another
+   *   user can have put there.
    */
   public function open(): mixed {
-    $is_direct = $this->path === 'php://stdout' || (file_exists($this->path) && !is_file($this->path));
+    if ($this->path === 'php://stdout') {
+      return $this->file = $this->openFile($this->path, 'wb');
+    }
 
-    return $this->file = $is_direct ? $this->openFile($this->path, 'wb') : $this->createTemporary();
+    clearstatcache(TRUE);
+
+    if (is_link($this->path) || file_exists($this->path)) {
+      $this->checkOwner($this->path, lstat($this->path));
+    }
+
+    if (!file_exists($this->path) || is_file($this->path)) {
+      return $this->file = $this->createTemporary();
+    }
+
+    $file = $this->openFile($this->path, 'wb');
+    $this->file = $file;
+    // A link can lead to a pipe, and the pipe can be replaced before it is
+    // opened.
+    $this->checkOwner(realpath($this->path) ?: $this->path, fstat($file));
+
+    return $file;
   }
 
   /**
@@ -105,6 +140,42 @@ class DumpTarget {
     finally {
       restore_error_handler();
     }
+  }
+
+  /**
+   * Refuse a link or a pipe that another user can have put in a shared place.
+   *
+   * @param string $path
+   *   The path of the link or pipe.
+   * @param array<array-key, int>|false $status
+   *   Its status.
+   */
+  protected function checkOwner(string $path, array|false $status): void {
+    if ($status === FALSE || !in_array($status['mode'] & static::TYPE_MASK, [static::TYPE_LINK, static::TYPE_PIPE], TRUE)) {
+      return;
+    }
+
+    $directory = dirname($path);
+
+    if ((fileperms($directory) & static::WRITABLE_BY_OTHERS) !== 0 && !in_array($status['uid'], $this->getTrustedUsers($directory), TRUE)) {
+      throw new \RuntimeException(sprintf('Cannot write "%s", because it is a link or a pipe of another user.', $this->path));
+    }
+  }
+
+  /**
+   * Get the users who can put a link or a pipe in a directory for the dump.
+   *
+   * @return list<int|false>
+   *   The user of the run and the owner of the directory.
+   */
+  protected function getTrustedUsers(string $directory): array {
+    $user = match (TRUE) {
+      function_exists('posix_geteuid') => posix_geteuid(),
+      is_dir('/proc/self') => fileowner('/proc/self'),
+      default => (int) (new Process(['id', '-u']))->mustRun()->getOutput(),
+    };
+
+    return [$user, fileowner($directory)];
   }
 
   /**

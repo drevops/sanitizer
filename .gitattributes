@@ -9,6 +9,7 @@
 /playground      export-ignore
 /spec            export-ignore
 /tests           export-ignore
+/vendor-bin      export-ignore
 /phpbench.json   export-ignore
 /phpcs.xml       export-ignore
 /phpstan.neon    export-ignore

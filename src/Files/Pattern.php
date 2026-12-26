@@ -10,7 +10,8 @@ use DrevOps\Sanitizer\Dummy\FileType;
 /**
  * A path with wildcards, or a regular expression.
  *
- * It is compared with the whole path of a file, relative to the source.
+ * It is compared with the whole path of a file, relative to the source. A path
+ * with wildcards ignores the case of all letters.
  */
 final readonly class Pattern {
 
@@ -22,8 +23,10 @@ final readonly class Pattern {
    * @param string|null $name
    *   The last part of a path with wildcards. NULL when the pattern doesn't
    *   limit the file name, or is a regular expression.
+   * @param bool $isPath
+   *   Whether the pattern is a path with wildcards.
    */
-  protected function __construct(protected string $expression, protected ?string $name = NULL) {}
+  protected function __construct(protected string $expression, protected ?string $name = NULL, protected bool $isPath = FALSE) {}
 
   /**
    * Create a pattern from a line of the map.
@@ -80,7 +83,7 @@ final readonly class Pattern {
 
     $expression .= $last === '**' ? '.+' : self::quote($last);
 
-    return new self('/^' . str_replace('/', '\/', $expression) . '$/isD', $last === '**' ? NULL : $last);
+    return new self('/^' . str_replace('/', '\/', self::toUtf8($expression)) . '$/isuD', $last === '**' ? NULL : $last, TRUE);
   }
 
   /**
@@ -91,6 +94,10 @@ final readonly class Pattern {
    */
   public function matches(string $path): ?bool {
     $result = preg_match($this->expression, $path);
+
+    if ($result === FALSE && $this->isPath && preg_last_error() === PREG_BAD_UTF8_ERROR) {
+      $result = preg_match($this->expression, self::toUtf8($path));
+    }
 
     return $result === FALSE ? NULL : $result === 1;
   }
@@ -156,6 +163,23 @@ final readonly class Pattern {
   protected static function quote(string $part): string {
     // The slashes are escaped later, for the whole expression.
     return str_replace('\*', '[^/]*', preg_quote($part));
+  }
+
+  /**
+   * Replace each byte that is not valid UTF-8 with a character of its own.
+   *
+   * The name of a file can have any bytes. The rest of the name still has to be
+   * compared without case. The characters are at the end of the last private
+   * use area of Unicode, so names don't have them.
+   */
+  protected static function toUtf8(string $text): string {
+    if (preg_match('//u', $text) === 1) {
+      return $text;
+    }
+
+    $valid = '[\x00-\x7F]++|[\xC2-\xDF][\x80-\xBF]|\xE0[\xA0-\xBF][\x80-\xBF]|[\xE1-\xEC\xEE\xEF][\x80-\xBF]{2}|\xED[\x80-\x9F][\x80-\xBF]|\xF0[\x90-\xBF][\x80-\xBF]{2}|[\xF1-\xF3][\x80-\xBF]{3}|\xF4[\x80-\x8F][\x80-\xBF]{2}';
+
+    return (string) preg_replace_callback('/(?:' . $valid . ')(*SKIP)(*FAIL)|./s', static fn(array $matches): string => mb_chr(0x10FF00 + ord($matches[0]), 'UTF-8'), $text);
   }
 
   /**

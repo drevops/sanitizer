@@ -1,7 +1,7 @@
 {
     "extends": ["config:recommended"],
     "ignorePaths": ["**/node_modules/**", "**/vendor/**"],
-    "automerge": true,
+    "automerge": false,
     "rangeStrategy": "bump",
     "dependencyDashboard": {
         "enabled": true
@@ -12,11 +12,7 @@
     "minimumReleaseAgePackageManagerSync": true,
     "internalChecksFilter": "strict",
     "lockFileMaintenance": {
-        "enabled": true,
-        "automerge": true
-    },
-    "vulnerabilityAlerts": {
-        "automerge": false
+        "enabled": true
     },
     "packageRules": [
         {
@@ -40,17 +36,35 @@
             "groupSlug": "all"
         },
         {
-            "matchPackageNames": ["*"],
-            "matchUpdateTypes": ["major"],
-            "automerge": false
-        },
-        {
             "matchManagers": ["composer"],
             "matchFileNames": ["composer.json"],
             "matchDepTypes": ["require"],
             "groupName": "runtime dependencies",
-            "groupSlug": "runtime",
-            "automerge": false
+            "groupSlug": "runtime"
+        },
+        {
+            "description": "Box, Composer and PHP create the PHAR of a release",
+            "matchFileNames": ["vendor-bin/box/**", ".github/workflows/release-php.yml"],
+            "matchManagers": ["composer", "custom.regex"],
+            "groupName": "build tools",
+            "groupSlug": "build-tools"
+        }
+    ],
+    "customManagers": [
+        {
+            "customType": "regex",
+            "description": "The image that builds the PHAR",
+            "managerFilePatterns": ["/^\\.github/workflows/release-php\\.yml$/"],
+            "matchStrings": ["BUILD_IMAGE: (?<depName>[^:\\s]+):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[0-9a-f]{64})"],
+            "datasourceTemplate": "docker"
+        },
+        {
+            "customType": "regex",
+            "description": "The Codecov command-line tool",
+            "managerFilePatterns": ["/^\\.github/workflows/test-php\\.yml$/"],
+            "matchStrings": ["CODECOV_CLI_VERSION: (?<currentValue>v\\S+)"],
+            "depNameTemplate": "codecov/codecov-cli",
+            "datasourceTemplate": "github-releases"
         }
     ]
 }

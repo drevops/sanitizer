@@ -45,6 +45,10 @@ build the same plan in the same way, so they can't disagree. `check()` stops the
 
 Only the dump goes to standard output.
 
+`Connection::isExposed()` tells if a connection goes to another machine without TLS.
+`DatabaseExporter` then gives a warning, for `check db` too. It names no part of the
+connection.
+
 `export()` returns a `Report`, which `ErrorOutputTrait::writeReport()` prints to
 standard error. The `Report` of `check()` is the result of `check db`, so it goes
 to standard output. `src/Report/Report.php` holds names and counts for any command.
@@ -80,6 +84,8 @@ Keep these rules when you change them:
 - A replacement never returns the real value because it can't read it.
   `StructuredData` returns an empty structure and counts the value.
 - Never create an object from serialized data.
+- Compare the names of columns with `Column::isSameName()`, because the server ignores
+  their case.
 - No message has a value from the database or from the rules.
 - A preset that protects less is a breaking change.
 
@@ -153,7 +159,8 @@ To build a command:
 - `FilesMap::decide()` returns a `Decision`: the action, the line that decided and
   the dummy text or the replacement file. It compares every line with every path,
   because an expression that PHP can't compare always gives a dummy.
-- `Pattern` is 1 path with wildcards or 1 regular expression.
+- `Pattern` is 1 path with wildcards or 1 regular expression. A path ignores the case of
+  all letters. Its expression reads UTF-8, so `toUtf8()` replaces every other byte.
 - `FileWalker` yields the paths 1 at a time and counts what it leaves out. Never
   collect them in a list. A directory it can't read is a `FilesException` (exit
   code 1).
@@ -178,6 +185,8 @@ and for `check files`, so both have the same labels:
   can replace a directory with a link at any time. On Linux, `/proc/self/fd` names
   the open file.
 - It skips a file that is no longer there.
+- It keeps a file with more than 1 name (a hard link), because every file of a backup can
+  be one. `FilesCounts` counts the kept ones, and the `Report` has a warning.
 
 `TargetInterface` is where the copy goes. `FilesTarget` is a directory and `TarTarget`
 is a tar archive on standard output. `FilesExporter` makes the same decisions for both.
@@ -187,6 +196,12 @@ is a tar archive on standard output. `FilesExporter` makes the same decisions fo
 - It has a marker file, `.sanitizer-*.tmp`, from the start of the run to the end.
   While the marker is there, everything in the directory is removed when the run
   ends. `commit()` deletes the marker, and nothing is removed after that.
+- A target that the run creates is open only to its owner until `commit()`, which
+  gives it the permissions of the source.
+- Another process can replace a directory of the target with a link. Call
+  `checkDirectory()` before each change in a directory, and set permissions with
+  `OpenFileTrait`, never by path after the file is closed. `write()` creates a file
+  with its permissions, because `OpenFileTrait` is slow for every file.
 - `FileCallTrait` turns PHP's warnings into a `FilesException`. A read that fails in
   the middle of a file gives only a warning.
 
@@ -231,7 +246,7 @@ library returns a whole list of files.
 
 `src/Dummy/DummyGenerator.php` returns the dummy content for an original file, with
 the text that it gets. It picks the type by extension and opens the original only
-to read an image's size:
+to read an image's size, always with `OriginalFile::open()`:
 
 - `TextFile` writes `txt`, `html`, `csv`, `json`, `xml`, `yml` and `rtf`.
 - `PdfDocument` writes `pdf`.
@@ -322,10 +337,15 @@ composer test-coverage
 ```bash
 # Build PHAR executable into dist/ (installs Box first)
 composer build
+
+# Update Box
+composer bin box update
 ```
 
 Box compiles the same `bin/` launcher that Composer links into `vendor/bin`.
 The `dist/` directory is git-ignored; the PHAR ships only as a release asset.
+`vendor-bin/box/` has the lock file of Box. The release workflow builds in a Composer
+image that is pinned by digest, so it uses no PHP or Composer of the runner.
 
 
 ```bash
@@ -428,9 +448,12 @@ change:
 
 ### Code coverage
 
-Every `Unit tests` CI job uploads its coverage to Codecov, which combines them.
-The `MySQL 9.7` job also posts the coverage as a comment on the pull request and
-fails if it is below 90%. To change the limit, set the
+The `upload-coverage` job uploads the coverage of every `Unit tests` CI job to
+Codecov, which combines them. Its matrix has the names of these jobs, so change both
+together. The `comment-coverage` job posts the coverage of the `MySQL 9.7` job as a
+comment on the pull request. Neither job runs code of the project, and the jobs that
+do have no secrets and only `contents: read`. Keep it that way.
+The `MySQL 9.7` job fails if the coverage is below 90%. To change the limit, set the
 `CI_CODE_COVERAGE_THRESHOLD` variable of the GitHub repository.
 
 PHPUnit measures only its own process, so a test that runs `bin/sanitizer` adds no
@@ -532,9 +555,14 @@ The `main` branch ruleset requires these checks by name:
 - `Functional tests, Drupal`
 - `codecov/project` and `codecov/patch`, which the Codecov app reports
 
+Renovate opens the pull requests for updates, and a person merges each one. An update can
+change what a release contains or run in a job that can write to the repository. Keep
+`automerge` off in `renovate.json`, because the ruleset asks for no approval.
+
 A renamed or removed check never reports, so it blocks every merge. Before you
 change one of these job names or its `test-php.yml` matrix values, update the
-ruleset. To test another database version, add it to the matrix of the `test-php` job.
+ruleset. To test another database version, add it to the matrix of the `test-php` job and to
+the one of the `upload-coverage` job.
 
 ## Dogfood
 

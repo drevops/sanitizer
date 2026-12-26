@@ -33,7 +33,20 @@ class DatabaseExporter {
    */
   protected const string CONNECTION_HELP = 'Set it with the "--host", "--port", "--user" and "--database" options, or the "SANITIZER_DB_HOST", "SANITIZER_DB_PORT", "SANITIZER_DB_USER" and "SANITIZER_DB_DATABASE" variables. Set the password with the "SANITIZER_DB_PASSWORD" variable.';
 
-  public function __construct(protected DrushConnection $drushConnection = new DrushConnection()) {}
+  /**
+   * The warning about a connection that others on the network can read.
+   */
+  protected const string EXPOSED_WARNING = 'The connection to the database server does not use TLS, and the server is not on this machine. Others on the network between them can read or change the data. To use TLS, set the whole connection with options or variables, and the CA certificate with "--ssl-ca".';
+
+  /**
+   * Create an exporter.
+   *
+   * @param \DrevOps\Sanitizer\Database\DrushConnection $drushConnection
+   *   Gives the connection when no part of it is set.
+   * @param \Closure(string): void|null $warn
+   *   Gets each warning as soon as the connection is open.
+   */
+  public function __construct(protected DrushConnection $drushConnection = new DrushConnection(), protected ?\Closure $warn = NULL) {}
 
   /**
    * Write a dump.
@@ -118,7 +131,13 @@ class DatabaseExporter {
       throw new ConfigException('The database connection has no database name. ' . static::CONNECTION_HELP);
     }
 
-    return new Connection($connection);
+    $source = new Connection($connection);
+
+    if ($this->warn instanceof \Closure && Connection::isExposed($connection)) {
+      ($this->warn)(static::EXPOSED_WARNING);
+    }
+
+    return $source;
   }
 
   /**

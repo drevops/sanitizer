@@ -6,6 +6,7 @@ namespace DrevOps\Sanitizer\Database\Replacement;
 
 use Faker\Factory;
 use Faker\Generator;
+use Faker\Provider\Base;
 
 /**
  * Writes a made-up value that looks real, from a formatter of Faker.
@@ -26,7 +27,7 @@ class FakerValue implements ReplacementInterface {
   ];
 
   /**
-   * The generator that all formatters share.
+   * The generator that the formatters share.
    */
   protected static ?Generator $generator = NULL;
 
@@ -48,26 +49,12 @@ class FakerValue implements ReplacementInterface {
    *   arguments, or doesn't return a text or a number.
    */
   public function __construct(protected string $formatter, protected array $arguments = []) {
-    static::$generator ??= Factory::create('en_US');
-
     // Faker also accepts "Class->method", which would get around the list.
     if (preg_match('/^[a-z]\w*$/iD', $formatter) !== 1 || in_array(strtolower($formatter), static::REFUSED, TRUE)) {
       throw new \InvalidArgumentException('is not a formatter that can be used');
     }
 
-    try {
-      $callback = static::$generator->getFormatter($formatter);
-    }
-    catch (\InvalidArgumentException $exception) {
-      throw new \InvalidArgumentException('is unknown', 0, $exception);
-    }
-
-    // The generator makes its protected methods callable too.
-    if (!is_array($callback) || !(new \ReflectionMethod(...$callback))->isPublic()) {
-      throw new \InvalidArgumentException('is unknown');
-    }
-
-    $this->callback = $callback(...);
+    $this->callback = static::findFormatter($formatter);
 
     try {
       $value = ($this->callback)(...$arguments);
@@ -100,6 +87,39 @@ class FakerValue implements ReplacementInterface {
     }
 
     return $result;
+  }
+
+  /**
+   * Find the method of a formatter.
+   *
+   * The generator and all providers together use almost 2 MB of memory. The
+   * formatters of the base provider are static, so they work without them.
+   *
+   * @throws \InvalidArgumentException
+   *   When Faker doesn't have the formatter.
+   */
+  protected static function findFormatter(string $formatter): \Closure {
+    if (method_exists(Base::class, $formatter)) {
+      $method = new \ReflectionMethod(Base::class, $formatter);
+
+      return $method->isPublic() ? $method->getClosure() : throw new \InvalidArgumentException('is unknown');
+    }
+
+    static::$generator ??= Factory::create('en_US');
+
+    try {
+      $callback = static::$generator->getFormatter($formatter);
+    }
+    catch (\InvalidArgumentException $exception) {
+      throw new \InvalidArgumentException('is unknown', 0, $exception);
+    }
+
+    // The generator makes its protected methods callable too.
+    if (!is_array($callback) || !(new \ReflectionMethod(...$callback))->isPublic()) {
+      throw new \InvalidArgumentException('is unknown');
+    }
+
+    return $callback(...);
   }
 
   /**

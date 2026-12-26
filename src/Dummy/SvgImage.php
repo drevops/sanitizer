@@ -15,6 +15,13 @@ class SvgImage {
   protected const int MAX_READ = 65536;
 
   /**
+   * How much of a compressed original to decompress at a time, in bytes.
+   *
+   * The result can be 1000 times larger.
+   */
+  protected const int COMPRESSED_CHUNK = 512;
+
+  /**
    * Largest width or height to accept, in any unit.
    */
   protected const int MAX_LENGTH = 9999999;
@@ -85,9 +92,7 @@ class SvgImage {
    *   The width and height, or NULL if they cannot be read.
    */
   protected function readSize(string $path): ?array {
-    // Opening a named pipe blocks until something writes to it.
-    $content = is_file($path) ? (string) @file_get_contents('compress.zlib://' . $path, FALSE, NULL, 0, self::MAX_READ) : '';
-    $content = (string) preg_replace('/<!--.*?-->/s', '', $content);
+    $content = (string) preg_replace('/<!--.*?-->/s', '', $this->readStart($path));
 
     if (!preg_match('/<(?:[\w-]+:)?svg(?=[\s>\/])((?:[^>"\']++|"[^"]*+"|\'[^\']*+\')*+)>/', $content, $root)) {
       return NULL;
@@ -99,6 +104,52 @@ class SvgImage {
 
     return $this->parseSize($attributes['width'] ?? '', $attributes['height'] ?? '')
       ?? $this->parseSize($view_box[2] ?? '', $view_box[3] ?? '');
+  }
+
+  /**
+   * Read the start of a drawing, and decompress it if necessary.
+   *
+   * @return string
+   *   The text, or an empty string if it cannot be read.
+   */
+  protected function readStart(string $path): string {
+    $handle = OriginalFile::open($path);
+
+    if ($handle === NULL) {
+      return '';
+    }
+
+    try {
+      $start = (string) @stream_get_contents($handle, self::MAX_READ);
+    }
+    finally {
+      fclose($handle);
+    }
+
+    if (!str_starts_with($start, "\x1F\x8B")) {
+      return $start;
+    }
+
+    $inflate = inflate_init(ZLIB_ENCODING_GZIP);
+
+    if ($inflate === FALSE) {
+      return '';
+    }
+
+    $content = '';
+
+    // PHP has no limit for the size of the result, so it gets small parts.
+    foreach (str_split($start, self::COMPRESSED_CHUNK) as $chunk) {
+      $part = strlen($content) < self::MAX_READ ? @inflate_add($inflate, $chunk) : FALSE;
+
+      if ($part === FALSE) {
+        break;
+      }
+
+      $content .= $part;
+    }
+
+    return substr($content, 0, self::MAX_READ);
   }
 
   /**

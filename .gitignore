@@ -5,7 +5,7 @@
 /playground/output
 /.phpunit.cache
 /vendor
-/vendor-bin
+/vendor-bin/*/vendor
 
 # Code coverage and test logs.
 /.logs

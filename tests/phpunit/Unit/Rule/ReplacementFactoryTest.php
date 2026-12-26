@@ -69,11 +69,14 @@ final class ReplacementFactoryTest extends UnitTestCase {
     yield 'keep on a special type' => ['{place: keep}', []];
     yield 'null on a special type' => ['{place: setNull}', ['place' => NULL]];
     yield 'template' => ['{mail: {replace: template, text: "{id}+{name}{nothing}@example.com"}}', ['mail' => '7+Real@example.com']];
+    yield 'column in another case' => ['{NAME: setNull}', ['name' => NULL]];
+    yield 'template with a column in another case' => ['{name: {replace: template, text: "a{ID}"}}', ['name' => 'a7']];
     yield 'template in a date column' => ['{born: {replace: template, text: "2000-01-0{id}"}}', ['born' => '2000-01-07']];
     yield 'json' => ['{data: {replace: jsonData, values: {a: {replace: template, text: "{id}"}}}}', ['data' => '{"a":"7"}']];
 
     $when = static fn(string $when): string => '{name: [{replace: setNull, when: ' . $when . '}, keep]}';
     yield 'number' => [$when('{id: 7}'), ['name' => NULL]];
+    yield 'column in another case in a condition' => [$when('{ID: 7}'), ['name' => NULL]];
     yield 'number as text' => [$when('{id: "7.0"}'), ['name' => NULL]];
     yield 'number with an exponent' => [$when('{id: "70e-1"}'), ['name' => NULL]];
     yield 'template with a column that has only "keep"' => ['{mail: keep, name: {replace: template, text: "{status}{id}"}, status: [{replace: keep, when: {id: 7}}, keep]}', ['name' => 'On7']];
@@ -117,6 +120,7 @@ final class ReplacementFactoryTest extends UnitTestCase {
   public static function dataProviderRefusedRules(): \Iterator {
     yield 'missing column' => ['{other: setNull}', 'The rule for "member.other" uses the column "other", which the table does not have.'];
     yield 'generated column' => ['{total: setNull}', 'The rule for "member.total" uses the generated column "total".'];
+    yield 'generated column in another case' => ['{TOTAL: setNull}', 'The rule for "member.TOTAL" uses the generated column "TOTAL".'];
     yield 'null in a required column' => ['{id: setNull}', 'The rule for "member.id" is "setNull", but the column cannot be NULL.'];
     yield 'long value' => ['{name: {replace: setValue, value: "12345678901234567"}}', 'The rule for "member.name" has a value that is too long for the column.'];
     yield 'value out of range' => ['{id: {replace: setValue, value: 5000000000}}', 'The rule for "member.id" has a value that is out of the range of the column.'];

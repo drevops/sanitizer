@@ -48,10 +48,20 @@ readonly class Table {
   }
 
   /**
+   * Get the names of all columns, the generated ones last.
+   *
+   * @return list<string>
+   *   The names.
+   */
+  public function getColumnNames(): array {
+    return [...array_column($this->columns, 'name'), ...$this->generatedColumns];
+  }
+
+  /**
    * Check if the table has a column, also a generated one.
    */
   public function hasColumn(string $name): bool {
-    return in_array($name, [...array_column($this->columns, 'name'), ...$this->generatedColumns], TRUE);
+    return array_any($this->getColumnNames(), static fn(string $column): bool => Column::isSameName($column, $name));
   }
 
 }

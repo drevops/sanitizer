@@ -27,8 +27,8 @@ class JsonData extends StructuredData {
   /**
    * {@inheritdoc}
    */
-  public function __construct(array $replacements) {
-    parent::__construct($replacements);
+  public function __construct(array $replacements, int $max_length = PHP_INT_MAX) {
+    parent::__construct($replacements, $max_length);
 
     // The data can't have a mark that it doesn't know.
     $this->mark = bin2hex(random_bytes(16)) . ':';

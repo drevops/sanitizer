@@ -10,6 +10,7 @@ use AlexSkrypnyk\PhpunitHelpers\UnitTestCase;
 use DrevOps\Sanitizer\Dummy\DummyGenerator;
 use DrevOps\Sanitizer\Dummy\DummyText;
 use DrevOps\Sanitizer\Dummy\OfficeDocument;
+use DrevOps\Sanitizer\Dummy\OriginalFile;
 use DrevOps\Sanitizer\Dummy\PdfDocument;
 use DrevOps\Sanitizer\Dummy\RasterImage;
 use DrevOps\Sanitizer\Dummy\SvgImage;
@@ -28,6 +29,7 @@ use Symfony\Component\Yaml\Yaml;
 #[CoversClass(DummyGenerator::class)]
 #[CoversClass(DummyText::class)]
 #[CoversClass(OfficeDocument::class)]
+#[CoversClass(OriginalFile::class)]
 #[CoversClass(PdfDocument::class)]
 #[CoversClass(RasterImage::class)]
 #[CoversClass(SvgImage::class)]
@@ -101,6 +103,12 @@ final class DummyGeneratorTest extends UnitTestCase {
     yield 'broken gif' => ['a.gif', 'GIF89a'];
     yield 'broken webp' => ['a.webp', "RIFF\0\0\0\0WEBP" . self::MARK];
     yield 'broken avif' => ['a.avif', "\0\0\0\x20ftypavif" . self::MARK];
+    yield 'jpg with a wrong segment length' => ['a.jpg', "\xFF\xD8\xFF\xE0\0\x01"];
+    yield 'jpg that ends in a segment' => ['a.jpg', "\xFF\xD8\xFF\xE0\xFF\xFFabc"];
+    yield 'jpg that ends in the size' => ['a.jpg', "\xFF\xD8\xFF\xC0\0\x11\x08\0"];
+    yield 'jpg without a size' => ['a.jpg', "\xFF\xD8\xFF\xE0\0\x02\xFF\xD9"];
+    yield 'jpg with other bytes in place of a segment' => ['a.jpg', "\xFF\xD8\xFF\xE0\0\x02" . str_repeat('x', 8 * 1024 * 1024)];
+    yield 'jpg with too many segments' => ['a.jpg', "\xFF\xD8" . str_repeat("\xFF\xE0\0\x02", 20000) . "\xFF\xC0\0\x11\x08\0\x1E\0\x28"];
     yield 'zero size' => ['a.png', self::createPngHeader(0, 0)];
     yield 'huge area' => ['a.png', self::createPngHeader(900000, 900000)];
     yield 'huge area, jpg' => ['a.jpg', self::createPngHeader(60000, 60000)];
@@ -115,6 +123,37 @@ final class DummyGeneratorTest extends UnitTestCase {
     yield 'avif with a wrong box size' => ['a.avif', "\0\0\0\x04ftypavif" . str_repeat('x', 8 * 1024 * 1024)];
     yield 'compressed flash file with the type of avif' => ['a.avif', "CWS\x08ftypavif" . str_repeat('x', 8 * 1024 * 1024)];
     yield 'compressed flash file' => ['a.png', "CWS\x08" . pack('V', 1 << 30) . gzcompress(str_repeat("\0", 8 * 1024 * 1024))];
+  }
+
+  #[DataProvider('dataProviderJpegSegments')]
+  #[Group('gd')]
+  #[RequiresPhpExtension('gd')]
+  public function testJpegSegments(string $segments): void {
+    $original = substr_replace(self::createImage('jpeg', 40, 30), $segments, 2, 0);
+    $memory = memory_get_usage();
+    memory_reset_peak_usage();
+
+    $dummy = $this->generate('a.jpg', $original);
+
+    $this->assertLessThan(4 * 1024 * 1024, memory_get_peak_usage() - $memory);
+    $this->assertSame([40, 30], array_slice((array) getimagesizefromstring($dummy), 0, 2));
+  }
+
+  public static function dataProviderJpegSegments(): \Iterator {
+    yield 'large segments' => [str_repeat("\xFF\xE2\xFF\xFF" . str_repeat('x', 65533), 100)];
+    yield 'many segments' => [str_repeat("\xFF\xE2\0\x02", 5000)];
+    yield 'fill bytes' => [str_repeat("\xFF", 100)];
+    yield 'other bytes between segments' => ["\xFF\xE2\0\x03abc\0"];
+  }
+
+  public function testOriginalIsReplacedWithPipe(): void {
+    $path = self::$tmp . '/a.png';
+    File::dump($path, self::createPngHeader(40, 30));
+    // PHP remembers that the path is a file, as it can between 2 calls.
+    $this->assertTrue(is_file($path));
+    exec(sprintf('rm %1$s && mkfifo %1$s', escapeshellarg($path)));
+
+    $this->assertNull(OriginalFile::open($path));
   }
 
   #[Group('gd')]
@@ -165,6 +204,8 @@ final class DummyGeneratorTest extends UnitTestCase {
     yield 'root in a comment' => ['<!-- <svg width="1" height="1"> --><svg width="3" height="4"/>', '3', '4'];
     yield 'sizes in another attribute' => ['<svg data-a="> width=\'1\' height=\'1\'" stroke-width="9" width="3" height="4"/>', '3', '4'];
     yield 'compressed' => ['<svg width="3" height="4"/>', '3', '4', TRUE];
+    yield 'compressed, very long' => ['<svg width="3" height="4">' . str_repeat(' ', 4 * 1024 * 1024) . '</svg>', '3', '4', TRUE];
+    yield 'damaged compression' => ["\x1F\x8B<svg width=\"3\" height=\"4\"/>", '100', '100'];
     yield 'compressed without a size' => ['', '100', '100', TRUE];
     yield 'no size' => ['<svg/>', '100', '100'];
     yield 'text as a size' => ['<svg width="' . self::MARK . '" height="4"/>', '100', '100'];

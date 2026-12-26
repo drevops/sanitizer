@@ -6,7 +6,6 @@ namespace DrevOps\Sanitizer\Command;
 
 use DrevOps\Sanitizer\Config\ConfigException;
 use DrevOps\Sanitizer\Config\Profile;
-use DrevOps\Sanitizer\Database\DatabaseExporter;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -41,7 +40,7 @@ class ExportDbCommand extends DatabaseCommand {
       throw new ConfigException(sprintf('The dump file "%s" is a URL, not a path.', $file));
     }
 
-    $report = (new DatabaseExporter())->export($profile, $connection, $file, $this->getList($this->structureTablesOption, $input, 'table name'), $this->getList($this->excludeTablesOption, $input, 'table name'));
+    $report = $this->createExporter($output)->export($profile, $connection, $file, $this->getList($this->structureTablesOption, $input, 'table name'), $this->getList($this->excludeTablesOption, $input, 'table name'));
     $this->writeReport($output, $report);
   }
 

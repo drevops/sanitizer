@@ -164,29 +164,16 @@ class PlanBuilder {
    * Get the rules of the columns of a table.
    *
    * @return array<array-key, list<\DrevOps\Sanitizer\Database\Rule\Rule>>
-   *   The rules, keyed by column.
+   *   The rules, keyed by column. A column without rules is not there.
    */
   protected function getColumnRules(Table $table): array {
-    $columns = [];
-
-    foreach ([...$this->profile, ...$this->preset] as $entry) {
-      if ($entry->matches($table->name)) {
-        $columns += $entry->columns;
-      }
-    }
-
     $rules = [];
 
-    foreach (array_map(strval(...), array_keys($columns)) as $column) {
-      // A pattern can match tables that don't have all of its columns.
-      if (!$table->hasColumn($column)) {
-        continue;
-      }
-
-      $rules[$column] = $this->resolve($table->name, sprintf('rules for the column "%s"', $column), static fn(TableEntry $entry): ?array => $entry->columns[$column] ?? NULL) ?? [];
+    foreach ($table->getColumnNames() as $column) {
+      $rules[$column] = $this->resolve($table->name, sprintf('rules for the column "%s"', $column), static fn(TableEntry $entry): ?array => $entry->getRules($column));
     }
 
-    return $rules;
+    return array_filter($rules);
   }
 
   /**

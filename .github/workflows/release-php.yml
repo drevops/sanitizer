@@ -18,6 +18,9 @@ jobs:
       id-token: write # Sign the attestation.
       attestations: write # Record the attestation.
 
+    env:
+      BUILD_IMAGE: composer:2.11.4@sha256:e9b7acaf51666397cca0df2e570b7e1bf01a3bb8154737244025b6e215baaa0e
+
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -36,25 +39,19 @@ jobs:
           echo "RELEASE_VERSION=${GITHUB_REF_NAME}" >> "${GITHUB_ENV}"
           echo "RELEASE_NAME=${REPOSITORY_NAME}-php-${GITHUB_REF_NAME}" >> "${GITHUB_ENV}"
 
-      - name: Setup PHP
-        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
-        with:
-          php-version: 8.4
-
-      - name: Install dependencies
-        run: composer install --no-scripts
-
       - name: Set PHAR version
         run: |
           sed -i "s/\"sanitizer-version\": \"development\"/\"sanitizer-version\": \"${RELEASE_VERSION}\"/g" box.json
 
+      # The image has PHP and Composer. It has no 'pdo_mysql' extension, which
+      # only a connection to a database needs.
       - name: Build PHAR
-        run: composer build
-
-      - name: Test PHAR
         run: |
-          ./dist/sanitizer.phar --version
-          ./dist/sanitizer.phar list || exit 1
+          build() { docker run --rm --volume "${PWD}:/app" --env BOX_REQUIREMENT_CHECKER=0 "${BUILD_IMAGE}" "$@"; }
+          build composer install --no-scripts --ignore-platform-req=ext-pdo_mysql
+          build composer build
+          build ./dist/sanitizer.phar --version
+          build ./dist/sanitizer.phar list
 
       - name: Collect release assets
         run: |

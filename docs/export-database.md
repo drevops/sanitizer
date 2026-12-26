@@ -48,6 +48,8 @@ The dump doesn't delete existing tables, so load it into an empty database.
 
 Sanitizer writes the dump to a temporary file in the same directory and renames it when the dump is complete. A failed or interrupted run removes the temporary file and leaves an existing `dump.sql` unchanged. If PHP can't start `sh`, an interrupted run leaves the temporary file, named `.sanitizer-*.tmp`.
 
+`dump.sql` can also be a link to a file, or a named pipe. In a directory that other users can write to, Sanitizer refuses a link or a pipe that belongs to neither you nor the owner of the directory.
+
 ## Read the report
 
 After a complete dump, `export db` prints a report to standard error. It lists the tables written without data, then the tables and columns that have rules:
@@ -78,6 +80,10 @@ Set the connection with [options or variables](commands.md#export-db-and-check-d
 
 With `--ssl-ca`, the connection uses TLS or fails. The certificate of the server must be signed by that CA and must name the host that you connect to.
 
+Without `--ssl-ca`, the connection isn't encrypted and nothing checks the server, so anyone on the network between them can read the real data. Use that only for a server on the same machine or a network that you trust.
+
+`export db` and `check db` print a warning when a connection doesn't use TLS and the server isn't on the same machine. The run continues. A server is on the same machine when you connect by socket, to `localhost` or to a loopback address, such as `127.0.0.1`. Any other name gets the warning, also the name of a container on the same machine.
+
 ## Connect to a Drupal site
 
 For a Drupal site with Drush 13, 14 or 15, set no part of the connection:
@@ -86,7 +92,7 @@ For a Drupal site with Drush 13, 14 or 15, set no part of the connection:
 ./sanitizer.phar export db dump.sql
 ```
 
-Sanitizer then asks Drush for the connection that Drupal uses, by host or by socket, with its TLS options. It looks for `vendor/bin/drush` in the directory of `sanitizer.yml`, then in the current directory. Drush 15 runs its commands with Drupal's `vendor/bin/dr`, so Sanitizer runs that when `drush` says to use it.
+Sanitizer then asks Drush for the connection that Drupal uses, by host or by socket, with its TLS options. The [warning about TLS](#connect-to-a-server) applies here too. If Sanitizer can't read a TLS option, it stops before it connects. It looks for `vendor/bin/drush` in the directory of `sanitizer.yml`, then in the current directory. Drush 15 runs its commands with Drupal's `vendor/bin/dr`, so Sanitizer runs that when `drush` says to use it.
 
 If you set any part of the connection, Sanitizer doesn't ask Drush, so set all the parts that the server needs. This way, the password of the site never goes to another server.
 

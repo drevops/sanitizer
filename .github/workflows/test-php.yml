@@ -60,7 +60,6 @@ jobs:
 
     permissions:
       contents: read
-      pull-requests: write # Post the coverage summary as a PR comment.
 
     strategy:
       fail-fast: false
@@ -81,7 +80,7 @@ jobs:
             image: mysql:9.7@sha256:5f4a2cb7e07ec00c119d129fea05b4f6013017ff1967eec9754c33dbb076be96
             healthcheck: mysqladmin ping --host=127.0.0.1
             arguments: --exclude-group parser
-            coverage-comment: true
+            coverage-threshold: true
           # - name: MariaDB 10.6
           #   image: mariadb:10.6@sha256:75079c0fb96894284d00d035bc4bef94234814f6f6c28b79877bc69d3285d760
           #   healthcheck: healthcheck.sh --connect --innodb_initialized
@@ -162,27 +161,8 @@ jobs:
           SANITIZER_TEST_DB_PORT: ${{ job.services.database.ports[3306] }}
           SANITIZER_TEST_DB_PASSWORD: root
 
-      - name: Read the coverage summary
-        if: matrix.coverage-comment
-        run: |
-          { echo "COVERAGE_CONTENT<<EOF"; sed '/./,$!d' .logs/coverage.txt; echo "EOF"; } >> "$GITHUB_ENV"
-
-      - name: Post coverage summary as PR comment
-        if: matrix.coverage-comment && github.event_name == 'pull_request'
-        uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe # v4.0.2
-        with:
-          header: coverage-php
-          message: |
-            **PHP code coverage**
-
-            ```
-            ${{ env.COVERAGE_CONTENT }}
-            ```
-          # Post a new comment every time to keep the coverage history.
-          hide_and_recreate: true
-
       - name: Check code coverage threshold
-        if: matrix.coverage-comment
+        if: matrix.coverage-threshold
         run: |
           RATE=$(grep -o 'line-rate="[0-9.]*"' .logs/cobertura.xml | head -1 | tr -cd '0-9.')
           PERCENT=$(awk "BEGIN {printf \"%.2f\", $RATE*100}")
@@ -203,10 +183,83 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
 
+  # The reports come from jobs that run the code of the project, so the 2 jobs
+  # below use them only as data.
+  comment-coverage:
+    name: Coverage comment
+    needs: test-php
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork }}
+    runs-on: ubuntu-latest
+
+    permissions:
+      pull-requests: write # Post the coverage summary as a PR comment.
+
+    steps:
+      - name: Download the coverage report
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: code-coverage-report-MySQL 9.7
+          path: report
+
+      # A backtick would end the code block of the comment.
+      - name: Write the comment
+        run: |
+          {
+            printf '**PHP code coverage**\n\n```\n'
+            sed '/./,$!d' report/coverage.txt | tr -d '`' | head --bytes=60000
+            printf '\n```\n'
+          } > comment.md
+
+      - name: Post coverage summary as PR comment
+        uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe # v4.0.2
+        with:
+          header: coverage-php
+          path: comment.md
+          # Post a new comment every time to keep the coverage history.
+          hide_and_recreate: true
+
+  upload-coverage:
+    name: Upload to Codecov, ${{ matrix.name }}
+    needs: test-php
+    if: ${{ !cancelled() && !github.event.pull_request.head.repo.fork }}
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # The names of the enabled 'test-php' jobs.
+        name:
+          - MySQL 8.4
+          - MySQL 9.7
+          - MariaDB 11.8
+          - MariaDB 12.3
+          - MySQL 9.7 without GD
+
+    env:
+      # Version of the Codecov command-line tool that the action downloads.
+      CODECOV_CLI_VERSION: v11.3.2
+
+    steps:
+      # Codecov compares the paths in the reports with the files of the project.
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Download the coverage report
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: code-coverage-report-${{ matrix.name }}
+          path: .logs
+
       - name: Upload test results to Codecov
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
-        if: ${{ !cancelled() && env.CODECOV_TOKEN != '' && !github.event.pull_request.head.repo.fork }}
+        if: env.CODECOV_TOKEN != ''
         with:
+          version: ${{ env.CODECOV_CLI_VERSION }}
           files: .logs/junit.xml
           report_type: test_results
           fail_ci_if_error: true
@@ -215,8 +268,9 @@ jobs:
 
       - name: Upload coverage report to Codecov
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
-        if: env.CODECOV_TOKEN != '' && !github.event.pull_request.head.repo.fork
+        if: env.CODECOV_TOKEN != '' && hashFiles('.logs/cobertura.xml') != ''
         with:
+          version: ${{ env.CODECOV_CLI_VERSION }}
           files: .logs/cobertura.xml
           fail_ci_if_error: true
         env:

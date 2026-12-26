@@ -7,25 +7,31 @@ namespace DrevOps\Sanitizer\Files;
 use AlexSkrypnyk\File\File;
 use DrevOps\Sanitizer\Config\ConfigException;
 use DrevOps\Sanitizer\Process\CleanupProcess;
+use DrevOps\Sanitizer\Report\Report;
 
 /**
  * The directory that a sanitized copy is written to.
  *
  * It has a marker file until the copy is complete. While the marker is there,
  * everything in the directory belongs to the run and is removed with it.
+ *
+ * Other users can have access to an existing directory. A new one is private
+ * until the copy is complete.
  */
 class FilesTarget implements TargetInterface {
 
   use FileCallTrait;
+  use OpenFileTrait;
 
   /**
    * Removes an incomplete copy.
    *
    * The arguments are the directory, the name of the marker, and "new" when the
    * run created the directory. The marker goes last, so it stays for as long as
-   * there is anything else to remove.
+   * there is anything else to remove. The script starts inside the directory,
+   * because the path can lead to another one at the end of the run.
    */
-  protected const string CLEANUP_SCRIPT = '[ -f "$1/$2" ] || exit 0; cd -- "$1" && find . ! -name . ! -name "$2" -prune -exec rm -rf -- {} + && rm -f -- "$2" && cd / && [ "$3" = new ] && rmdir -- "$1"';
+  protected const string CLEANUP_SCRIPT = '[ -f "./$2" ] || exit 0; find . ! -name . ! -name "$2" -prune -exec rm -rf -- {} + && rm -f -- "$2" && cd / && [ "$3" = new ] && rmdir -- "$1"';
 
   /**
    * Absolute path to the directory, with links resolved.
@@ -51,6 +57,13 @@ class FilesTarget implements TargetInterface {
    * The umask of the app, or NULL when the target isn't open.
    */
   protected ?int $umask = NULL;
+
+  /**
+   * The status of the open target directory.
+   *
+   * @var array<array-key, int>
+   */
+  protected array $status = [];
 
   /**
    * Construct a target.
@@ -88,11 +101,11 @@ class FilesTarget implements TargetInterface {
     $this->umask = umask(0077);
 
     if ($is_new) {
-      $this->call($this->getWriteError(), fn(): bool => mkdir($this->target));
+      $this->call($this->getWriteError(), fn(): bool => mkdir($this->target, 0700));
       $this->isCreated = TRUE;
-      $this->setPermissions($this->target, 0777);
     }
 
+    $this->status = $this->call($this->getWriteError(), fn(): array|false => stat($this->target));
     $marker = '.sanitizer-' . bin2hex(random_bytes(8)) . '.tmp';
     fclose($this->call($this->getWriteError(), fn(): mixed => fopen($this->target . '/' . $marker, 'xb')));
 
@@ -108,7 +121,8 @@ class FilesTarget implements TargetInterface {
     }
 
     $this->marker = $marker;
-    $this->cleanupProcess->start(static::CLEANUP_SCRIPT, [$this->target, $marker, $is_new ? 'new' : '']);
+    $arguments = [$this->target, $marker, $is_new ? 'new' : ''];
+    $this->runInTarget(fn() => $this->cleanupProcess->start(static::CLEANUP_SCRIPT, $arguments));
   }
 
   /**
@@ -123,28 +137,51 @@ class FilesTarget implements TargetInterface {
    */
   public function write(string $path, iterable $chunks, int $permissions, int $size): void {
     $this->createDirectory(dirname($path));
+    $this->checkDirectory(dirname($path));
 
     $file = $this->target . '/' . $path;
-    // An existing file is an error. On a file system that ignores case, 2 files
-    // of the source can have the same name.
-    $handle = $this->call($this->getWriteError($path), static fn(): mixed => fopen($file, 'xb'));
+    $permissions = $permissions & 0777 & ~(int) $this->umask;
+    $umask = umask(~$permissions & 0777);
+
+    try {
+      // An existing file is an error. On a file system that ignores case, 2
+      // files of the source can have the same name.
+      $handle = $this->call($this->getWriteError($path), static fn(): mixed => fopen($file, 'xb'));
+    }
+    finally {
+      umask($umask);
+    }
 
     try {
       foreach ($chunks as $chunk) {
         $this->call($this->getWriteError($path), static fn(): bool => fwrite($handle, $chunk) === strlen($chunk));
       }
+
+      $status = fstat($handle);
+
+      // A new file is never executable, and a default ACL replaces the umask.
+      if ($status === FALSE || ($status['mode'] & 0777) !== $permissions) {
+        $this->setOpenFilePermissions($handle, $file, $permissions);
+      }
     }
     finally {
       fclose($handle);
     }
-
-    $this->setPermissions($file, $permissions);
   }
 
   /**
    * {@inheritdoc}
    */
   public function commit(): void {
+    $this->checkDirectory('.');
+
+    if ($this->isCreated) {
+      // Some file systems have no permissions and refuse this. Without it, only
+      // the owner has access.
+      $permissions = $this->getPermissions('.') & ~(int) $this->umask;
+      $this->runInTarget(static fn(): bool => @chmod('.', $permissions));
+    }
+
     $this->call($this->getWriteError(), fn(): bool => unlink($this->target . '/' . $this->marker));
     $this->marker = '';
     $this->isCreated = FALSE;
@@ -158,9 +195,7 @@ class FilesTarget implements TargetInterface {
   public function close(): void {
     try {
       if ($this->marker !== '') {
-        $names = array_diff(@scandir($this->target) ?: [], ['.', '..', $this->marker]);
-        File::remove(array_map(fn(string $name): string => $this->target . '/' . $name, $names));
-        @unlink($this->target . '/' . $this->marker);
+        $this->removeContent();
       }
 
       if ($this->isCreated) {
@@ -181,6 +216,63 @@ class FilesTarget implements TargetInterface {
         $this->umask = NULL;
       }
     }
+  }
+
+  /**
+   * Remove everything in the directory.
+   */
+  protected function removeContent(): void {
+    $this->runInTarget(function (): void {
+      if (!is_file('./' . $this->marker)) {
+        return;
+      }
+
+      $names = array_diff(@scandir('.') ?: [], ['.', '..', $this->marker]);
+      File::remove(array_map(static fn(string $name): string => './' . $name, $names));
+      @unlink('./' . $this->marker);
+    });
+  }
+
+  /**
+   * Call a function from inside the target directory, and never another one.
+   *
+   * The path can lead to another directory by now, so the current directory is
+   * compared with the open one. The function uses only relative paths.
+   *
+   * @param \Closure(): mixed $callback
+   *   The function.
+   */
+  protected function runInTarget(\Closure $callback): void {
+    $previous = getcwd();
+
+    if (!@chdir($this->target)) {
+      return;
+    }
+
+    try {
+      clearstatcache(TRUE);
+
+      if ($this->isTarget(@stat('.'))) {
+        $callback();
+      }
+    }
+    finally {
+      if ($previous !== FALSE) {
+        chdir($previous);
+      }
+
+      clearstatcache(TRUE);
+    }
+  }
+
+  /**
+   * Tell whether a status is the one of the open target directory.
+   *
+   * @param array<array-key, int>|false $status
+   *   The result of stat().
+   */
+  protected function isTarget(array|false $status): bool {
+    return $status !== FALSE && $this->status !== [] && $status['ino'] === $this->status['ino'] && $status['dev'] === $this->status['dev'];
   }
 
   /**
@@ -239,19 +331,50 @@ class FilesTarget implements TargetInterface {
     }
 
     $this->createDirectory(dirname($path));
-    $this->call($this->getWriteError($path), static fn(): bool => mkdir($directory));
-    // The run has to write into the directory, also when the site can't.
-    $this->setPermissions($directory, (int) @fileperms($this->source . '/' . $path) | 0700);
+    $this->checkDirectory(dirname($path));
+    $umask = umask((int) $this->umask);
+
+    try {
+      // Linux ignores the umask when the directory above has a default ACL.
+      $this->call($this->getWriteError($path), fn(): bool => mkdir($directory, $this->getPermissions($path) & ~(int) $this->umask));
+    }
+    finally {
+      umask($umask);
+    }
   }
 
   /**
-   * Set the permissions of a file or a directory, limited by the umask.
+   * Refuse a directory that another process replaced, for example with a link.
    *
-   * Some file systems have no permissions and refuse this. Without it, only the
-   * owner has access.
+   * @param string $path
+   *   The path of the directory, relative to the target.
    */
-  protected function setPermissions(string $path, int $permissions): void {
-    @chmod($path, $permissions & 0777 & ~(int) $this->umask);
+  protected function checkDirectory(string $path): void {
+    clearstatcache();
+    $directory = $this->target;
+    $is_same = $this->isTarget(@stat($directory));
+
+    // This runs for every file. Resolving the whole path would also look at
+    // each directory above the target.
+    foreach ($path === '.' ? [] : explode('/', $path) as $name) {
+      $directory .= '/' . $name;
+      $is_same = $is_same && @filetype($directory) === 'dir';
+    }
+
+    if (!$is_same) {
+      throw new FilesException(sprintf('The directory "%s" was moved or replaced during the run.', Report::escapeControls($directory)));
+    }
+  }
+
+  /**
+   * Get the permissions of a new directory, which are the ones of the original.
+   *
+   * @param string $path
+   *   The path of the directory, relative to the source.
+   */
+  protected function getPermissions(string $path): int {
+    // The run has to write into the directory, also when the site can't.
+    return ((int) @fileperms($this->source . '/' . $path) | 0700) & 0777;
   }
 
   /**

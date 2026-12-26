@@ -46,9 +46,10 @@ Files replaced with a file of the project: 2
 Files left out: 25
 Links left out: 1
 Sockets, pipes and devices left out: 0
+Kept files with more than 1 name (hard links): 0
 ```
 
-The copy has no empty directories. Files and directories keep their permissions, limited by the umask.
+The copy has no empty directories. Files and directories keep their permissions, limited by the umask. Until the copy is complete, only you can open a target that Sanitizer creates. An existing target keeps its permissions, so use one that other users can't write to.
 
 Until the copy is complete, the target directory has a file named `.sanitizer-*.tmp`. A failed or interrupted run normally removes everything it wrote. If that file is still there after a run, the copy is incomplete, so delete the copy.
 
@@ -76,11 +77,24 @@ Until the copy is complete, the target directory has a file named `.sanitizer-*.
    Files left out: 1
    Links left out: 0
    Sockets, pipes and devices left out: 0
+   Kept files with more than 1 name (hard links): 0
    Lines that match no file: 1
      icnos/**
    ```
 
 2. Look for typos under `Lines that match no file`, such as `icnos/**` in this example. The list includes the lines of the profile's preset.
+
+## Check files with more than 1 name
+
+A hard link gives a file a second name, which can be in another directory. If someone can write to the source, they can add a hard link to a file from outside it. When a `keep` line matches the new name, the copy gets the real content of that file.
+
+Backups also use hard links, often for every file, so Sanitizer keeps these files. It counts the kept ones in the report and prints a warning. If you didn't expect any, list them before you share the copy:
+
+```bash
+find sites/default/files -type f -links +1
+```
+
+Then add an `exclude` line for each file that doesn't belong there. Files that get a dummy aren't counted, because their content isn't in the copy.
 
 ## Leave out more files in 1 run
 

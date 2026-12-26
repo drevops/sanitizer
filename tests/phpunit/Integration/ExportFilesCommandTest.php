@@ -109,7 +109,7 @@ final class ExportFilesCommandTest extends IntegrationTestCase {
     $map = "{'0': keep, 'große Datei.txt': keep, 'keep/**': keep, '*break.txt': keep, .htaccess: keep, '**/*.html': {dummy: A page.}, 'forms/**': {file: dummies/form.pdf}, 'tmp/**': exclude}";
     $tester = $this->runCommand($map, ['--exclude' => 'logs/**'], 'dummy: {text: The default.}');
 
-    $this->assertSame("Files kept: 6\nFiles replaced with a dummy: 4\nFiles replaced with a file of the project: 1\nFiles left out: 3\nLinks left out: 2\nSockets, pipes and devices left out: 0\n", $tester->getErrorOutput());
+    $this->assertSame("Files kept: 6\nFiles replaced with a dummy: 4\nFiles replaced with a file of the project: 1\nFiles left out: 3\nLinks left out: 2\nSockets, pipes and devices left out: 0\nKept files with more than 1 name (hard links): 0\n", $tester->getErrorOutput());
     $this->assertSame('', $tester->getDisplay());
     $this->assertSame(Command::SUCCESS, $tester->getStatusCode());
 
@@ -132,6 +132,34 @@ final class ExportFilesCommandTest extends IntegrationTestCase {
   public static function dataProviderExport(): \Iterator {
     yield 'new directory' => [FALSE];
     yield 'empty directory' => [TRUE];
+  }
+
+  public function testFilesWithMoreNames(): void {
+    foreach (['a.txt', 'b.txt', 'c.txt', 'd.txt'] as $name) {
+      File::dump($this->source . '/' . $name, 'content of ' . $name);
+      link($this->source . '/' . $name, self::$sut . '/' . $name);
+    }
+
+    File::dump($this->source . '/e.txt', 'content of e.txt');
+    $warning = "Warning: 2 of the kept files have more than 1 name (hard links). The other name can be outside the source, so check that you can share their content.\n";
+    $count = "\nKept files with more than 1 name (hard links): 2\n";
+    $map = "{'**': keep, c.txt: dummy, d.txt: exclude}";
+
+    $tester = $this->runCommand($map);
+
+    $this->assertSame(Command::SUCCESS, $tester->getStatusCode());
+    $this->assertStringStartsWith($warning . "Files kept: 3\n", $tester->getErrorOutput());
+    $this->assertStringEndsWith($count, $tester->getErrorOutput());
+    $this->assertSame(['a.txt' => 'content of a.txt', 'b.txt' => 'content of b.txt', 'c.txt' => "This is a dummy file.\n", 'e.txt' => 'content of e.txt'], $this->readTree($this->target));
+
+    $process = $this->startArchive($map);
+    $this->assertSame(Command::SUCCESS, $process->wait());
+    $this->assertStringStartsWith($warning, $process->getErrorOutput());
+    $this->assertStringContainsString($count, $process->getErrorOutput());
+    $this->assertStringContainsString('content of a.txt', $process->getOutput());
+
+    $quiet = $this->runCommand($map, ['directory' => self::$sut . '/quiet', '--quiet' => TRUE]);
+    $this->assertSame('', $quiet->getErrorOutput());
   }
 
   public function testEmptySource(): void {
@@ -671,7 +699,7 @@ final class ExportFilesCommandTest extends IntegrationTestCase {
 
     $tester = new ApplicationTester($application);
     $input = $arguments + ['source' => $this->source, 'directory' => $this->target];
-    $tester->run(['command' => 'export files', '--config' => self::$sut . '/sanitizer.yml', ...array_filter($input, is_string(...))], ['capture_stderr_separately' => TRUE]);
+    $tester->run(['command' => 'export files', '--config' => self::$sut . '/sanitizer.yml', ...array_filter($input, static fn(mixed $value): bool => $value !== NULL)], ['capture_stderr_separately' => TRUE]);
 
     return $tester;
   }

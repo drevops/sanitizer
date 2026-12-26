@@ -10,9 +10,11 @@ use AlexSkrypnyk\PhpunitHelpers\Traits\EnvTrait;
 use DrevOps\Sanitizer\Command\CheckDbCommand;
 use DrevOps\Sanitizer\Command\DatabaseCommand;
 use DrevOps\Sanitizer\Command\ExportDbCommand;
+use DrevOps\Sanitizer\Database\Dump\Connection;
 use DrevOps\Sanitizer\Database\DatabaseExporter;
 use DrevOps\Sanitizer\Database\DumpTarget;
 use DrevOps\Sanitizer\Report\Report;
+use DrevOps\Sanitizer\Tests\Traits\DrushTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -23,6 +25,7 @@ use PHPUnit\Framework\Attributes\Group;
  * PHPUnit measures the coverage of its own process only.
  */
 #[CoversClass(CheckDbCommand::class)]
+#[CoversClass(Connection::class)]
 #[CoversClass(DatabaseCommand::class)]
 #[CoversClass(DatabaseExporter::class)]
 #[CoversClass(DumpTarget::class)]
@@ -32,6 +35,7 @@ use PHPUnit\Framework\Attributes\Group;
 final class DatabaseCommandInProcessTest extends DatabaseTestCase {
 
   use ApplicationTrait;
+  use DrushTrait;
   use EnvTrait;
 
   protected function setUp(): void {
@@ -67,6 +71,56 @@ final class DatabaseCommandInProcessTest extends DatabaseTestCase {
     $this->databaseLoad($this->databaseTarget, $dump);
     $this->assertSame([['email' => 'new@example.com', 'picture' => '00FF']], $this->databaseFetch($this->databaseTarget, 'SELECT email, HEX(picture) AS picture FROM customer'));
     $this->assertSame([], $this->databaseFetch($this->databaseTarget, 'SELECT id FROM log'));
+  }
+
+  /**
+   * Test the warning about a connection without TLS.
+   *
+   * The address 0.0.0.0 reaches this machine, but is not a loopback address. It
+   * replaces the address of a test server that is on this machine.
+   */
+  #[DataProvider('dataProviderExposedConnection')]
+  public function testExposedConnection(string $command, string $source): void {
+    $host = Connection::isExposed(['host' => $this->databaseHost]) ? $this->databaseHost : '0.0.0.0';
+    $options = [];
+
+    if ($source === 'option') {
+      $options = ['--host' => $host];
+    }
+    elseif ($source === 'variable') {
+      self::envSet('SANITIZER_DB_HOST', $host);
+    }
+    else {
+      self::envSetMultiple(array_fill_keys(array_keys($this->getVariables()), ''));
+      $this->drushCreate(self::$sut, ['driver' => 'mysql', 'database' => $this->databaseSource, 'username' => $this->databaseUser, 'password' => $this->databasePassword, 'host' => $host, 'port' => $this->databasePort]);
+    }
+
+    $this->writeConfig('{}');
+    $this->applicationInitFromCommand($command);
+    $arguments = $options + ['--config' => self::$sut . '/sanitizer.yml'] + ($command === ExportDbCommand::class ? ['file' => self::$sut . '/dump'] : []);
+    $this->applicationRun($arguments);
+
+    $this->assertApplicationSuccessful();
+    $error = $this->applicationGetTester()->getErrorOutput();
+    $this->assertStringStartsWith('Warning: The connection to the database server does not use TLS, and the server is not on this machine.', $error);
+    $this->assertSame(1, substr_count($error, 'Warning: '));
+
+    foreach ([$host, $this->databasePort, $this->databaseUser, $this->databasePassword, $this->databaseSource] as $value) {
+      $this->assertStringNotContainsString($value, $error);
+    }
+
+    $this->assertStringNotContainsString('Warning', $this->applicationGetTester()->getDisplay());
+
+    $this->applicationRun($arguments + ['--quiet' => TRUE]);
+    $this->assertSame('', $this->applicationGetTester()->getErrorOutput());
+  }
+
+  public static function dataProviderExposedConnection(): \Iterator {
+    foreach (['export' => ExportDbCommand::class, 'check' => CheckDbCommand::class] as $name => $command) {
+      foreach (['option', 'variable', 'Drush'] as $source) {
+        yield $name . ', ' . $source => [$command, $source];
+      }
+    }
   }
 
   public function testExportOfStructuredData(): void {

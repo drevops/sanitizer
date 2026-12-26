@@ -14,8 +14,10 @@ use DrevOps\Sanitizer\Database\Replacement\ReplacementInterface;
 use DrevOps\Sanitizer\Database\Replacement\SetNull;
 use DrevOps\Sanitizer\Database\Replacement\SetValue;
 use DrevOps\Sanitizer\Database\Replacement\Template;
+use Faker\Factory;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 
 /**
  * Unit test for the replacements of a whole value.
@@ -82,6 +84,9 @@ final class ReplacementTest extends UnitTestCase {
     yield 'email, no name' => [new RandomizeEmail(), '@mail.example', '/^[0-9a-z]{3}@example\.(com|net|org)$/D'];
     yield 'email, long name in a short column' => [new RandomizeEmail(20), str_repeat('a', 30), '/^[0-9a-z]{8}@example\.(com|net|org)$/D'];
     yield 'number, text' => [new RandomizeNumber(), '+61 491 570 006', '/^\+\d\d \d{3} \d{3} \d{3}$/D'];
+    yield 'number, digits of other scripts' => [new RandomizeNumber(), '+٦١ ४९१ ５７０', '/^\+\d\d \d{3} \d{3}$/D'];
+    yield 'number, malformed UTF-8' => [new RandomizeNumber(), "\xFF123", '/^\xFF\d{3}$/D'];
+    yield 'number, digits of other scripts in malformed UTF-8' => [new RandomizeNumber(), "\xFF٦١ é४\xE0५\xF0\u{1D7D8}7\xD9", '/^\xFF\d\d é\d\xE0\d\xF0\d\d\xD9$/D'];
     yield 'number, maximum' => [new RandomizeNumber('255'), '200', '/^([01]\d\d|2[0-4]\d|25[0-5])$/D'];
     yield 'number, negative' => [new RandomizeNumber('127'), '-100', '/^-(0\d\d|1[01]\d|12[0-7])$/D'];
     yield 'number, zeros at the start' => [new RandomizeNumber('4294967295'), '0000000042', '/^\d\d$/D'];
@@ -117,6 +122,15 @@ final class ReplacementTest extends UnitTestCase {
     $this->assertStringContainsString('@', (string) (new FakerValue('safeEmail'))->replace('a', []));
   }
 
+  #[RunInSeparateProcess]
+  public function testFakerLoadsOtherProvidersOnlyWhenNeeded(): void {
+    $this->assertMatchesRegularExpression('/^[a-z]{8}$/D', (string) (new FakerValue('regexify', ['[a-z]{8}']))->replace('a', []));
+    $this->assertFalse(class_exists(Factory::class, FALSE));
+
+    $this->assertStringContainsString('@', (string) (new FakerValue('safeEmail'))->replace('a', []));
+    $this->assertTrue(class_exists(Factory::class, FALSE));
+  }
+
   /**
    * Test that a formatter is refused.
    *
@@ -142,6 +156,7 @@ final class ReplacementTest extends UnitTestCase {
 
     yield 'unknown' => ['other', [], 'is unknown'];
     yield 'protected method' => ['callFormatWithMatches', [], 'is unknown'];
+    yield 'private method of the base provider' => ['replaceWildcard', [], 'is unknown'];
     yield 'object' => ['dateTime', [], 'does not return a text or a number'];
     yield 'list' => ['words', [], 'does not return a text or a number'];
     yield 'item that is a list' => ['randomElement', [['a', 'b', 'c', 'd', []]], 'does not return a text or a number'];

@@ -94,6 +94,9 @@ final class PlanBuilderTest extends UnitTestCase {
     yield 'patterns with the same rule' => ['{memb*: {columns: {name: setNull}}, "*ber": {columns: {name: setNull}}}', '{}', ['member.name' => NULL]];
     yield 'same conditions in another order' => ['{memb*: {columns: {name: [{replace: setNull, when: {id: [1, 2], mail: real}}, keep]}}, "*ber": {columns: {name: [{replace: setNull, when: {mail: real, id: [2, 1]}}, keep]}}}', '{}', ['member.name' => NULL]];
     yield 'null and empty text in another order' => ['{memb*: {columns: {name: [{replace: setNull, when: {mail: [null, "", real]}}, keep]}}, "*ber": {columns: {name: [{replace: setNull, when: {mail: ["", real, null]}}, keep]}}}', '{}', ['member.name' => NULL]];
+    yield 'column in another case' => ['{member: {columns: {NAME: ' . $value('a') . '}}}', '{}', ['member.name' => 'a']];
+    yield 'column in another case, pattern' => ['{memb*: {columns: {Name: ' . $value('a') . '}}}', '{}', ['member.name' => 'a']];
+    yield 'column in another case over the preset' => ['{member: {columns: {NAME: keep}}}', '{member: {columns: {name: ' . $value('b') . '}}}', []];
     yield 'template uses a column with "keep"' => ['{member: {columns: {name: {replace: template, text: "{mail}!"}, mail: keep}}}', '{member: {columns: {mail: setNull}}}', ['member.name' => 'real!']];
   }
 
@@ -128,6 +131,8 @@ final class PlanBuilderTest extends UnitTestCase {
     yield 'patterns with different modes' => ['{log*: structure, "*_old": exclude}', '{}', 'The patterns "log*" and "*_old" have different modes of "log_old". Add an entry with the exact name of the table.'];
     yield 'patterns with different conditions' => ['{log*: {where: id = 1}, "*_old": {where: id = 2}}', '{}', 'The patterns "log*" and "*_old" have different "where" conditions of "log_old".'];
     yield 'patterns with different rules' => ['{memb*: {columns: {name: setNull}}, "*ber": {columns: {name: keep}}}', '{}', 'The patterns "memb*" and "*ber" have different rules for the column "name" of "member".'];
+    yield 'patterns with different rules in another case' => ['{memb*: {columns: {Name: setNull}}, "*ber": {columns: {NAME: keep}}}', '{}', 'The patterns "memb*" and "*ber" have different rules for the column "name" of "member".'];
+    yield 'template with a replaced column in another case' => ['{member: {columns: {name: {replace: template, text: "{MAIL}"}, mail: setNull}}}', '{}', 'has "{MAIL}" in its template, but that column has a rule of its own.'];
     yield 'patterns of the preset' => ['{}', '{log*: structure, "*_old": exclude}', 'The patterns "log*" and "*_old" have different modes'];
     yield 'wrong condition' => ['{log: {where: wrong = 1}}', '{}', '"where" of the table "log" is not valid: server message'];
     yield 'structure of a view' => ['{names: structure}', '{}', '"names" is a view, so it can only have the mode "keep" or "exclude".'];

@@ -122,7 +122,7 @@ Sanitizer replaces data by the rules in a configuration file. Know these limits 
 
 - **A database column without a rule is exported as it is.** That includes the columns that a new module adds later.
 - **The names of files and directories don't change.** `cv-jane-citizen.pdf` keeps its name, and only its content is replaced.
-- **Secrets in Drupal's `config` table stay**, such as API keys. The `drupal` preset has no rules for this table.
+- **Secrets in Drupal's `config` table stay**, such as API keys. The `drupal` preset has no rules for this table. It replaces only the private key and the cron key of the site.
 - **The `drupal` preset doesn't replace page text, user names or fields added to users.** [The preset page](docs/drupal-preset.md#add-rules-for-the-rest-of-the-personal-data) lists what to add rules for.
 
 ## Installation
@@ -246,8 +246,9 @@ Run these steps in the root directory of the production project:
      cache_discovery
      cache_entity
      watchdog
-   Tables with rules: 2
+   Tables with rules: 3
      config: data
+     key_value: value
      users_field_data: init, mail, name, pass
    Columns with values that could not be read and were emptied: 0
    Columns with paths that no row had: 0

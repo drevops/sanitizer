@@ -33,16 +33,17 @@ class Number {
    *   A numeric string.
    */
   public static function normalize(string $number): string {
-    if (preg_match('/^\s*([+-]?)(\d*)\.?(\d*)e([+-]?\d+)\s*$/iD', $number, $matches) === 1) {
+    // The possessive quantifiers keep the time linear for a very long number.
+    if (preg_match('/^\s*+([+-]?)(\d*+)\.?(\d*+)e([+-]?\d++)\s*+$/iD', $number, $matches) === 1) {
       $number = static::moveDecimalPoint($matches[2], $matches[3], (int) $matches[4]);
       $number = $matches[1] . $number;
     }
 
-    if (preg_match('/^\s*([+-]?)0*(\d*)(?:\.(\d*?)0*)?\s*$/D', $number, $matches) !== 1) {
+    if (preg_match('/^\s*+([+-]?)0*+(\d*+)(?:\.(\d*+))?\s*+$/D', $number, $matches) !== 1) {
       return $number;
     }
 
-    $fraction = $matches[3] ?? '';
+    $fraction = rtrim($matches[3] ?? '', '0');
     $number = ($matches[2] === '' ? '0' : $matches[2]) . ($fraction === '' ? '' : '.' . $fraction);
 
     return $matches[1] === '-' && $number !== '0' ? '-' . $number : $number;
