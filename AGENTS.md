@@ -353,7 +353,6 @@ The `main` branch ruleset requires these checks by name:
 - `Unit tests, MySQL 9.7 without GD`
 - `Build PHAR`
 - `Functional tests, Drupal`
-- `Security`
 - `codecov/project` and `codecov/patch`, which the Codecov app reports
 
 A renamed or removed check never reports, so it blocks every merge. Before you
@@ -383,9 +382,9 @@ new or changed release workflow.
 
 `.github/workflows/audit.yml` runs OpenSSF Scorecard, CodeQL and, on PHP
 projects, Semgrep. The results appear under **Security > Code scanning** in the
-GitHub repository. Both of its jobs are disabled with `if: false`, and GitHub
-counts the skipped `Security` check as passed. To enable a job, replace its
-`false` with the condition in the comment above it.
+GitHub repository. Both of its jobs are disabled with `if: false`. To enable a
+job, replace its `false` with the condition in the comment above it. The ruleset
+does not require the `Security` check.
 
 
 ## Updating from the template
