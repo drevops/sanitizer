@@ -14,6 +14,7 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
 - P5 Site user: a person or site component that can upload a file to the operator's site or write data into its database. Controls: the name and content of the files that the app reads, and the content of columns. Trusted for: nothing.
 - P6 Dump recipient: a person who gets a finished dump. Controls: nothing. Trusted for: everything that the rules leave in the dump, but not the real values that a rule replaces (assumed).
 - P7 Network attacker: a party between the app and a remote database server. Controls: the traffic between them. Trusted for: nothing.
+- P8 Host user: another user account on the machine that runs the app. Controls: files in directories that this account can write to. Trusted for: nothing.
 
 ## Assets
 
@@ -43,7 +44,7 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
 
 - paths: `bin/**`, `src/**`, except `src/Dummy/**`, and `resources/presets/**`
 - reached by: P3, P5, P7
-- input: command-line arguments and options. `export db` and `check db` read the configuration file, the files that `extends` names, `%env()%` placeholders in the rules, the variables `SANITIZER_CONFIG`, `SANITIZER_PROFILE` and `SANITIZER_DB_*`, the output of the project's own `vendor/bin/drush sql:conf` when no part of the connection is set, and the schema of the source database. `export db` also reads its content. `check files` reads the configuration file, the variables `SANITIZER_CONFIG`, `SANITIZER_PROFILE` and `SANITIZER_FILES_EXCLUDE`, and the names and types of the files in the source directory. `export files` reads the same, and the content of the files. The operator is responsible for the content of the configuration file (assumed)
+- input: command-line arguments and options. `export db` and `check db` read the configuration file, the files that `extends` names, `%env()%` placeholders in the rules, the variables `SANITIZER_CONFIG`, `SANITIZER_PROFILE` and `SANITIZER_DB_*`, the output of the project's own `vendor/bin/drush sql:conf` when no part of the connection is set, and the schema of the source database. `export db` also reads its content. `check files` reads the configuration file, the variables `SANITIZER_CONFIG`, `SANITIZER_PROFILE` and `SANITIZER_FILES_EXCLUDE`, and the names and types of the files in the source directory. `export files` reads the same, the content of the files, the option `--cache-dir` and the variables `SANITIZER_CACHE_DIR`, `XDG_CACHE_HOME` and `HOME`. The operator is responsible for the content of the configuration file (assumed)
 - invariants:
   - I1 Only 2 adjacent arguments that exactly spell a registered command name are joined, and the result goes only to Symfony Console's command lookup. Enforced: `src/Application.php` `joinCommandName`.
   - I2 (retired)
@@ -68,7 +69,7 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
   - I35 Links, sockets, pipes and devices below the source are left out and counted. The type is checked before a directory is opened, so P5 can replace a directory with a link between the 2 steps. A kept file is opened first. Its path must then resolve to itself, and on Linux the kernel must name that path for the open file. On other systems only the paths are compared, so a link that is swapped in for a moment can go unnoticed. Enforced: `src/Files/FileWalker.php` `walkDirectory`, and `src/Files/FilesExporter.php` `openOriginal`, `isOpenedFrom`.
   - I36 Control characters in the name of a directory that cannot be read are escaped in the error, because P5 controls the name. Enforced: `src/Files/FileWalker.php` `walkDirectory`.
   - I37 The output of `check files` has only paths, patterns from the rules, actions and numbers. It never has the text or the replacement path of a line. Control characters in paths are escaped, because P5 controls the names. Enforced: `src/Command/CheckFilesCommand.php` `executeMap`, and `src/Report/Report.php` `escapeControls`.
-  - I38 With a target directory, `export files` writes only to a directory that is empty or new and outside the source. Files are created without replacing or following anything that exists, with access for the owner only, and then get the permissions of the original, limited by the umask. For the archive, the shell of the operator picks the place, and nothing checks that it is outside the source. Enforced: `src/Files/FilesTarget.php` `open`, `write`.
+  - I38 With a target directory, `export files` writes only to a directory that is empty or new and outside the source. Files are created without replacing or following anything that exists, with access for the owner only, and then get the permissions of the original, limited by the umask. For the archive, the shell of the operator picks the place, and nothing checks that it is outside the source. Enforced: `src/Files/FilesTarget.php` `open`, `resolve`, `write`, and `src/Files/DirectoryPath.php` `isInside`.
   - I39 An incomplete copy in a directory has a marker file with a random name. Everything in the target directory is removed when the run ends while its marker is there, and never otherwise. The marker is created only in an empty directory. Enforced: `src/Files/FilesTarget.php` `open`, `commit`, `close`, `CLEANUP_SCRIPT`.
   - I40 The report and the errors of `export files` have numbers, paths and patterns, and never the content of a file. Control characters in paths from the source are escaped. Enforced: `src/Files/FilesExporter.php` `export`, and `src/Files/FileCallTrait.php` `call`.
   - I41 The content of each entry in the archive of `export files` has exactly the size in its header, also when P5 changes the file while it is read, so the content of a file is never read as a header. Names come from the directory listing, so an entry is never a link, an absolute path or outside the archive. Permissions have no setuid, setgid or sticky bit. Enforced: `src/Files/TarTarget.php` `write`, `writeHeader`.
@@ -103,16 +104,18 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
 ### S4 Dummy files
 
 - paths: `src/Dummy/**`, `resources/dummies/**`
-- reached by: P5
-- input: the path of an original file, the header of an original image, and the text of the dummy from the configuration. `export files` calls the generator.
+- reached by: P5, P8
+- input: the path of an original file, the header of an original image, and the text of the dummy from the configuration. `export files` calls the generator. The entries of the cache directory, which P8 could try to write.
 - invariants:
   - I11 A dummy holds nothing from the original except the width and height of an image. Enforced: `src/Dummy/SvgImage.php` `parseSize`, `src/Dummy/RasterImage.php` `create`.
   - I12 The declared size of an image is checked against a pixel limit and the available memory before the image is created. The limits apply to each image, and nothing limits the total work of a run. Enforced: `src/Dummy/RasterImage.php` `create`.
   - I13 `getimagesize()` reads only a file with the signature of a PNG, JPEG, GIF or WebP image, and only the first 64 KB of an SVG drawing are read. Enforced: `src/Dummy/RasterImage.php` `readSize`, `src/Dummy/SvgImage.php` `readSize`.
   - I14 A file extension selects a template only inside `resources/dummies`. Enforced: `src/Dummy/FileType.php` `fromPath`.
   - I32 The text of a dummy is plain text. It is escaped for the format of the dummy, so it cannot add markup or script. Enforced: `src/Dummy/DummyText.php` `toXml`, `src/Dummy/TextFile.php` `create`, `src/Dummy/PdfDocument.php` `create`.
+  - I43 A cached dummy is used only when its file belongs to the user of the run, nobody else can write to it, and its checksum matches the key and the content. A cache directory that belongs to another user or that others can write to is not used. Enforced: `src/Dummy/DummyCache.php` `prepareDirectory`, `read`, `isPrivate`.
+  - I44 The cache is never inside the source or the target. An entry has only the dummy and a checksum, under a name that is a hash of the type, text, image size and versions, so no name or path of an original is in it. The dummies of images with many sizes can fill the disk, and nothing limits this. Enforced: `src/Dummy/DummyCache.php` `open`, `getFile`, and `src/Dummy/DummyGenerator.php` `generate`.
   - I33 The ZIP reader does not check an archive, so it reads only the templates that ship with the app. Enforced: `src/Dummy/OfficeDocument.php` `create`, its only caller.
-- sinks: GD, `getimagesize()`, the zlib stream, the content of the sanitized copy
+- sinks: GD, `getimagesize()`, the zlib stream, the content of the sanitized copy, the cache directory
 
 ## Global invariants
 

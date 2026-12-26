@@ -73,6 +73,13 @@ class TarTarget implements TargetInterface {
 
   /**
    * {@inheritdoc}
+   */
+  public function getDirectory(): null {
+    return NULL;
+  }
+
+  /**
+   * {@inheritdoc}
    *
    * The files of a directory have to come before the files of the next one,
    * except those of the directories below it.

@@ -114,6 +114,13 @@ class FilesTarget implements TargetInterface {
   /**
    * {@inheritdoc}
    */
+  public function getDirectory(): string {
+    return $this->target;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
   public function write(string $path, iterable $chunks, int $permissions, int $size): void {
     $this->createDirectory(dirname($path));
 
@@ -190,34 +197,11 @@ class FilesTarget implements TargetInterface {
       throw new ConfigException(sprintf('The target "%s" cannot be created, because the directory above it does not exist.', $this->path));
     }
 
-    if ($this->isInSource($existing)) {
+    if (DirectoryPath::isInside($existing, $this->source)) {
       throw new ConfigException(sprintf('The target "%s" is inside the source.', $this->path));
     }
 
     return $is_new ? rtrim($existing, '/') . '/' . basename($this->path) : $existing;
-  }
-
-  /**
-   * Tell whether a directory is the source or is anywhere below it.
-   *
-   * Compares the directories themselves. The same directory can have 2 paths,
-   * for example on a file system that ignores case.
-   */
-  protected function isInSource(string $directory): bool {
-    $source = stat($this->source);
-
-    do {
-      $status = stat($directory);
-
-      if ($source !== FALSE && $status !== FALSE && $status['ino'] === $source['ino'] && $status['dev'] === $source['dev']) {
-        return TRUE;
-      }
-
-      $child = $directory;
-      $directory = dirname($directory);
-    } while ($directory !== $child);
-
-    return FALSE;
   }
 
   /**

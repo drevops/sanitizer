@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DrevOps\Sanitizer\Files;
 
+use DrevOps\Sanitizer\Dummy\DummyCache;
 use DrevOps\Sanitizer\Dummy\DummyGenerator;
 use DrevOps\Sanitizer\Dummy\DummyText;
 use DrevOps\Sanitizer\Report\Report;
@@ -30,7 +31,15 @@ class FilesExporter {
    */
   protected const string DESCRIPTORS_DIR = '/proc/self/fd';
 
-  public function __construct(protected DummyGenerator $dummyGenerator = new DummyGenerator()) {}
+  /**
+   * Construct an exporter.
+   *
+   * @param \DrevOps\Sanitizer\Dummy\DummyGenerator $dummyGenerator
+   *   Generates the dummies.
+   * @param \DrevOps\Sanitizer\Dummy\DummyCache|null $dummyCache
+   *   Keeps the generated dummies. Without it, each one is generated again.
+   */
+  public function __construct(protected DummyGenerator $dummyGenerator = new DummyGenerator(), protected ?DummyCache $dummyCache = NULL) {}
 
   /**
    * Write a copy.
@@ -46,7 +55,7 @@ class FilesExporter {
    *   The numbers of files and links.
    *
    * @throws \DrevOps\Sanitizer\Config\ConfigException
-   *   When the target can't be used. Nothing is written.
+   *   When the target or the cache can't be used. Nothing is written.
    * @throws \DrevOps\Sanitizer\Files\FilesException
    *   When a file can't be read or written.
    */
@@ -56,6 +65,8 @@ class FilesExporter {
 
     try {
       $target->open($root);
+      $directory = $target->getDirectory();
+      $this->dummyCache?->open($directory === NULL ? [$root] : [$root, $directory]);
 
       foreach ($walker->walk() as $path) {
         $decision = $map->decide($path);
@@ -106,7 +117,7 @@ class FilesExporter {
       $target->write($path, $this->read($handle, $file), $permissions, $this->getStatus($handle, $file)['size']);
     }
     else {
-      $dummy = $this->dummyGenerator->generate($original, $decision->text ?? DummyText::DEFAULT);
+      $dummy = $this->dummyGenerator->generate($original, $decision->text ?? DummyText::DEFAULT, $this->dummyCache);
       $target->write($path, [$dummy], $permissions, strlen($dummy));
     }
 

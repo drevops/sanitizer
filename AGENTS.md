@@ -221,12 +221,28 @@ to read an image's size:
 - Every other type is a template, `resources/dummies/dummy.<extension>`, and
   ignores the text. The small images for a PHP without GD are templates too.
 
+`DummyCache` keeps the generated dummies in a directory of the host. `generate()`
+measures an image before it reads the cache, because the size is in the key:
+
+- The key has everything that changes the content. If you add something else that
+  does, add it to the key in `generate()`. The code and the templates are in it as
+  a hash, so a change in `src/Dummy/` or `src/Tar/` needs no other step. If a dummy
+  uses code from another directory, add it to `getFingerprint()`.
+- Never put a name, a path or an unknown extension in the key. Templates aren't
+  cached.
+- A cache that can't be used gives a warning and never fails the run. Only a
+  directory inside the source or the target is a `ConfigException`.
+- Set the cache directory in every test that runs `export files`, because the
+  default is in the home directory. A test that starts a process passes
+  `--cache-dir`: Symfony Process doesn't pass on a variable that the test sets.
+
 `DummyText` cleans the text and escapes it for XML. Every other format escapes it
 in its own class. A template for `OfficeDocument` has `DummyText::DEFAULT` in it
 exactly 1 time, because that is what the text replaces.
 
-To add a type, write it with a small class or add its template, and add a test that
-opens it with a real parser. If it has a text, add it to `dataProviderCustomText()`.
+To add a type, write it with a small class and add it to `GENERATED_TYPES`, or add
+its template. Add a test that opens it with a real parser. If it has a text, add it
+to `dataProviderCustomText()`.
 If not, add it to `dataProviderTypeWithoutText()` and to section 7 of the
 specification. To share a dummy, add the extension to `FileType::ALIASES`. The files
 map then treats both as the same type. Keep templates small and free of personal

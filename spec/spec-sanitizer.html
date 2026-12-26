@@ -506,6 +506,7 @@ sanitizer export files &lt;source&gt; | gzip &gt; files.tar.gz</pre>
     <tr><td><code>--structure-tables</code></td><td><code>SANITIZER_DB_STRUCTURE_TABLES</code></td><td><code>db</code></td><td>More tables to write without their data, comma separated, <code>*</code> allowed</td></tr>
     <tr><td><code>--exclude-tables</code></td><td><code>SANITIZER_DB_EXCLUDE_TABLES</code></td><td><code>db</code></td><td>More tables to leave out completely</td></tr>
     <tr><td><code>--exclude</code></td><td><code>SANITIZER_FILES_EXCLUDE</code></td><td><code>files</code></td><td>More paths to leave out, comma separated, with the wildcards of <code>files.map</code> (section 5)</td></tr>
+    <tr><td><code>--cache-dir</code></td><td><code>SANITIZER_CACHE_DIR</code></td><td><code>export files</code></td><td>The directory that keeps generated dummies for later runs (section 7). Default: <code>$XDG_CACHE_HOME/sanitizer</code>, or <code>~/.cache/sanitizer</code> when that variable isn't set</td></tr>
     <tr><td><code>--in-place</code></td><td><code>SANITIZER_FILES_IN_PLACE</code></td><td><code>export files</code></td><td>Replace the files in <code>&lt;source&gt;</code> itself. Refused together with <code>&lt;directory&gt;</code></td></tr>
   </tbody>
 </table>
@@ -890,7 +891,21 @@ sanitizer export db --profile=migration --database=old_site</pre>
   <li><strong>Sockets, pipes and devices are left out</strong>, and counted apart from links.</li>
   <li><strong>A directory that can't be read ends the run</strong> with exit code <code>1</code>. A file that the site deletes during the run is skipped.</li>
   <li><strong><code>--in-place</code></strong> replaces each file by writing the dummy beside it and renaming it. If it stops halfway, running it again finishes the work.</li>
+  <li><strong>Each dummy is generated once</strong> and kept in the cache directory, for the rest of the run and for later runs. <a href="#files-cache">The cache</a> has the details.</li>
   <li><strong>Names aren't changed</strong>, so a person's name in a file name stays. File sizes stored in the database no longer match.</li>
+</ul>
+
+<h3 id="files-cache">The cache</h3>
+<p>The default directory is in the user's home, because the project's code can be read-only on a host.</p>
+<ul>
+  <li><strong>A dummy is used again only when nothing that changes it is different:</strong> the type, the text, the image size, the version and code of the app, and the versions of PHP and GD. The result is the same with and without the cache.</li>
+  <li><strong>Only generated dummies are kept.</strong> A dummy that ships with the app is copied from there, such as audio, video or an image whose size can't be read.</li>
+  <li><strong>The cache has nothing of the originals</strong> except image sizes. The name of an entry is a hash, without the original's name or path.</li>
+  <li><strong>Runs can share the directory at the same time.</strong> An entry is written under a temporary name and then renamed. It has a checksum, so an incomplete or damaged one is generated again.</li>
+  <li><strong>A directory inside the source or the target is refused</strong> with exit code <code>2</code>, because the dummies would end up in the copy.</li>
+  <li><strong>Nobody else can put content in the copy.</strong> The app creates the directory with access for its owner only. It doesn't use a directory or an entry that belongs to another user or that others can write to.</li>
+  <li><strong>A cache that can't be used gives a warning</strong>, and the export goes on without it. After the first failed write, nothing more is saved in that run.</li>
+  <li><strong>Entries are never deleted.</strong> To clear the cache, delete the directory.</li>
 </ul>
 
 <h2 id="s-drupal">8. The Drupal preset</h2>
@@ -977,7 +992,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
   <tbody>
     <tr><td><code>0</code></td><td>Complete</td></tr>
     <tr><td><code>1</code></td><td>Failed: Drush, the connection, the disk, or the export</td></tr>
-    <tr><td><code>2</code></td><td>An option, the configuration or the target directory is wrong. Nothing was written</td></tr>
+    <tr><td><code>2</code></td><td>An option, the configuration, the target directory or the cache directory is wrong. Nothing was written</td></tr>
     <tr><td>Over <code>128</code></td><td>Stopped by a signal, such as <code>130</code> for Ctrl-C</td></tr>
   </tbody>
 </table>

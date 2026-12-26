@@ -9,6 +9,7 @@ use AlexSkrypnyk\PhpunitHelpers\Traits\EnvTrait;
 use DrevOps\Sanitizer\Application;
 use DrevOps\Sanitizer\Command\ExportFilesCommand;
 use DrevOps\Sanitizer\Command\FilesCommand;
+use DrevOps\Sanitizer\Dummy\DummyCache;
 use DrevOps\Sanitizer\Files\FileCallTrait;
 use DrevOps\Sanitizer\Files\FilesCounts;
 use DrevOps\Sanitizer\Files\FilesExporter;
@@ -29,6 +30,7 @@ use Symfony\Component\Process\Process;
  * Integration test for the "export files" command.
  */
 #[CoversClass(CleanupProcess::class)]
+#[CoversClass(DummyCache::class)]
 #[CoversClass(ExportFilesCommand::class)]
 #[CoversClass(FilesCommand::class)]
 #[CoversClass(FilesCounts::class)]
@@ -43,7 +45,7 @@ final class ExportFilesCommandTest extends IntegrationTestCase {
 
   use EnvTrait;
 
-  protected const array VARIABLES = ['SANITIZER_CONFIG', 'SANITIZER_PROFILE', 'SANITIZER_FILES_EXCLUDE'];
+  protected const array VARIABLES = ['SANITIZER_CONFIG', 'SANITIZER_PROFILE', 'SANITIZER_FILES_EXCLUDE', 'SANITIZER_CACHE_DIR'];
 
   /**
    * The directory to copy.
@@ -55,12 +57,19 @@ final class ExportFilesCommandTest extends IntegrationTestCase {
    */
   protected string $target;
 
+  /**
+   * The directory of the cache.
+   */
+  protected string $cache;
+
   protected function setUp(): void {
     parent::setUp();
 
     self::envUnsetMultiple(self::VARIABLES);
     $this->source = self::$sut . '/files';
     $this->target = self::$sut . '/copy';
+    $this->cache = self::$sut . '/cache';
+    self::envSet('SANITIZER_CACHE_DIR', $this->cache);
     File::mkdir($this->source);
   }
 
@@ -283,6 +292,124 @@ final class ExportFilesCommandTest extends IntegrationTestCase {
     $this->assertDirectoryDoesNotExist($parent . '/copy');
   }
 
+  #[DataProvider('dataProviderCacheDirectory')]
+  public function testCacheDirectory(array $arguments, string $expected): void {
+    File::dump($this->source . '/a.txt', 'real-secret');
+    self::envSet('SANITIZER_CACHE_DIR', self::$sut . '/from-variable');
+
+    $tester = $this->runCommand('{}', array_map(static fn(string $path): string => self::$sut . '/' . $path, $arguments));
+
+    $this->assertSame(Command::SUCCESS, $tester->getStatusCode());
+    $this->assertCount(1, glob(self::$sut . '/*/dummy-*') ?: []);
+    $this->assertCount(1, glob(self::$sut . '/' . $expected . '/dummy-*') ?: []);
+  }
+
+  public static function dataProviderCacheDirectory(): \Iterator {
+    yield 'variable' => [[], 'from-variable'];
+    yield 'option' => [['--cache-dir' => 'from-option'], 'from-option'];
+  }
+
+  #[DataProvider('dataProviderRefusedCache')]
+  public function testRefusedCache(string $cache, bool $exists, string $expected_error): void {
+    File::dump($this->source . '/a.txt', 'real-secret');
+
+    if ($exists) {
+      File::mkdir($this->target);
+    }
+
+    $before = $this->readTree($this->source);
+    $tester = $this->runCommand('{}', ['--cache-dir' => str_starts_with($cache, '/') ? self::$sut . $cache : $cache]);
+
+    $this->assertStringContainsString($expected_error, $tester->getErrorOutput());
+    $this->assertSame(Command::INVALID, $tester->getStatusCode());
+    $this->assertSame($before, $this->readTree($this->source));
+    $this->assertSame($exists, is_dir($this->target));
+    $this->assertSame([], $exists ? $this->readTree($this->target) : []);
+  }
+
+  public static function dataProviderRefusedCache(): \Iterator {
+    yield 'empty' => ['', FALSE, 'The "--cache-dir" option is empty.'];
+    yield 'URL' => ['ftp://example.com/cache', FALSE, 'is a URL, not a path.'];
+    yield 'source' => ['/files', FALSE, 'is inside the source or the target.'];
+    yield 'new directory in the source' => ['/files/deep/cache', FALSE, 'is inside the source or the target.'];
+    yield 'new target' => ['/copy', FALSE, 'is inside the source or the target.'];
+    yield 'directory in a new target' => ['/copy/cache', FALSE, 'is inside the source or the target.'];
+    yield 'empty target' => ['/copy', TRUE, 'is inside the source or the target.'];
+  }
+
+  public function testArchiveUsesCache(): void {
+    File::dump($this->source . '/a.txt', 'real-secret');
+    File::dump($this->source . '/b.txt', 'real-secret');
+    $archives = [];
+
+    foreach (['first', 'second'] as $run) {
+      $process = $this->startArchive('{}');
+      $process->wait();
+      $this->assertSame(0, $process->getExitCode(), $process->getErrorOutput());
+      $this->assertStringStartsWith('Files kept: 0', $process->getErrorOutput());
+      // The time of the entries can differ.
+      $archives[$run] = substr_count($process->getOutput(), "This is a dummy file.\n");
+      $this->assertCount(1, glob($this->cache . '/dummy-*') ?: []);
+    }
+
+    $this->assertSame(['first' => 2, 'second' => 2], $archives);
+
+    $this->cache = $this->source . '/cache';
+    $process = $this->startArchive('{}');
+    $process->wait();
+    $this->assertSame(Command::INVALID, $process->getExitCode());
+    $this->assertSame('', $process->getOutput());
+    $this->assertStringContainsString('is inside the source or the target.', $process->getErrorOutput());
+  }
+
+  public function testUnusableCache(): void {
+    File::dump($this->source . '/a.txt', 'real-secret');
+    File::dump($this->cache, 'a file');
+
+    $tester = $this->runCommand('{}');
+
+    $this->assertStringStartsWith('Warning: Dummy files were not saved for later runs. Cannot write to the cache directory "' . $this->cache . '": File exists.', $tester->getErrorOutput());
+    $this->assertStringContainsString("Files replaced with a dummy: 1\n", $tester->getErrorOutput());
+    $this->assertSame(Command::SUCCESS, $tester->getStatusCode());
+    $this->assertSame(['a.txt' => "This is a dummy file.\n"], $this->readTree($this->target));
+  }
+
+  public function testConcurrentRunsShareCache(): void {
+    foreach (['txt', 'csv', 'pdf', 'docx', 'xlsx', 'odt', 'zip', 'tar.gz', 'svg', 'mp3'] as $extension) {
+      for ($i = 0; $i < 10; $i++) {
+        File::dump($this->source . '/' . $i . '.' . $extension, sprintf('<svg width="%d" height="5"/>', $i + 1));
+      }
+    }
+
+    $this->writeConfig('{}');
+    $processes = [];
+
+    for ($i = 0; $i < 4; $i++) {
+      $processes[$i] = new Process([PHP_BINARY, self::$root . '/bin/sanitizer', 'export', 'files', '--config=' . self::$sut . '/sanitizer.yml', '--cache-dir=' . $this->cache, $this->source, $this->target . $i]);
+      $processes[$i]->start();
+    }
+
+    foreach ($processes as $process) {
+      $process->wait();
+      $this->assertStringStartsWith('Files kept: 0', $process->getErrorOutput());
+      $this->assertSame(0, $process->getExitCode());
+    }
+
+    // This run has no cache to use.
+    File::dump(self::$sut . '/file', '');
+    $this->runCommand('{}', ['--cache-dir' => self::$sut . '/file']);
+    $expected = $this->readTree($this->target);
+    $this->assertCount(100, $expected);
+
+    for ($i = 0; $i < 4; $i++) {
+      $this->assertSame($expected, $this->readTree($this->target . $i));
+    }
+
+    // 1 entry for each type, and 10 drawings of different sizes.
+    $this->assertCount(18, glob($this->cache . '/dummy-*') ?: []);
+    $this->assertSame([], glob($this->cache . '/.sanitizer-*') ?: []);
+  }
+
   #[DataProvider('dataProviderInterrupted')]
   public function testInterrupted(int $signal, bool $exists): void {
     // The file takes no space, but copying all of it takes many seconds.
@@ -296,7 +423,7 @@ final class ExportFilesCommandTest extends IntegrationTestCase {
     }
 
     $this->writeConfig("{'**': keep}");
-    $process = new Process([PHP_BINARY, self::$root . '/bin/sanitizer', 'export', 'files', '--config=' . self::$sut . '/sanitizer.yml', $this->source, $this->target]);
+    $process = new Process([PHP_BINARY, self::$root . '/bin/sanitizer', 'export', 'files', '--config=' . self::$sut . '/sanitizer.yml', '--cache-dir=' . $this->cache, $this->source, $this->target]);
     $process->start();
     $is_copying = $this->waitFor(fn(): bool => is_file($this->target . '/a.bin'));
     $markers = glob($this->target . '/.sanitizer-*.tmp') ?: [];
@@ -450,10 +577,11 @@ final class ExportFilesCommandTest extends IntegrationTestCase {
     File::dump($this->source . '/a.bin', random_bytes(2_500_000));
     $this->writeConfig("{'**': keep}");
 
-    $process = Process::fromShellCommandline('{ "$PHP" "$APP" export files --config="$CONFIG" "$SOURCE"; echo "Exit code: $?" >&2; } | head -c 1', self::$sut, [
+    $process = Process::fromShellCommandline('{ "$PHP" "$APP" export files --config="$CONFIG" --cache-dir="$CACHE" "$SOURCE"; echo "Exit code: $?" >&2; } | head -c 1', self::$sut, [
       'PHP' => PHP_BINARY,
       'APP' => self::$root . '/bin/sanitizer',
       'CONFIG' => self::$sut . '/sanitizer.yml',
+      'CACHE' => $this->cache,
       'SOURCE' => $this->source,
     ]);
     $process->run();
@@ -507,7 +635,8 @@ final class ExportFilesCommandTest extends IntegrationTestCase {
    *   The program and its arguments.
    */
   protected function getArchiveCommand(string $source): array {
-    return [PHP_BINARY, self::$root . '/bin/sanitizer', 'export', 'files', '--config=' . self::$sut . '/sanitizer.yml', $source];
+    // A variable that a test sets does not reach the process.
+    return [PHP_BINARY, self::$root . '/bin/sanitizer', 'export', 'files', '--config=' . self::$sut . '/sanitizer.yml', '--cache-dir=' . $this->cache, $source];
   }
 
   /**

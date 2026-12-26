@@ -37,17 +37,30 @@ class SvgImage {
   protected const int MARGIN = 6;
 
   /**
+   * Get the width and height that the dummy of a drawing will have.
+   *
+   * @param string $path
+   *   Path to the original drawing, either plain or compressed with gzip.
+   *
+   * @return array{string, string}
+   *   The width and height, with their units.
+   */
+  public function measure(string $path): array {
+    return $this->readSize($path) ?? [self::DEFAULT_LENGTH, self::DEFAULT_LENGTH];
+  }
+
+  /**
    * Create a drawing.
    *
    * The view box has the size of the text, so the text fits in any drawing.
    *
-   * @param string $path
-   *   Path to the original drawing, either plain or compressed with gzip.
+   * @param array{string, string} $size
+   *   The width and height, from measure().
    * @param \DrevOps\Sanitizer\Dummy\DummyText $text
    *   The text to draw.
    */
-  public function create(string $path, DummyText $text): string {
-    [$width, $height] = $this->readSize($path) ?? [self::DEFAULT_LENGTH, self::DEFAULT_LENGTH];
+  public function create(array $size, DummyText $text): string {
+    [$width, $height] = $size;
     $lines = $text->wrap(self::COLUMNS);
     $content = '';
 

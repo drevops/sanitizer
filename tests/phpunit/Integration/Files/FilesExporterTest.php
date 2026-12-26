@@ -8,6 +8,10 @@ use AlexSkrypnyk\File\File;
 use DrevOps\Sanitizer\Config\ConfigException;
 use DrevOps\Sanitizer\Config\Profile;
 use DrevOps\Sanitizer\Config\ProfileLoader;
+use DrevOps\Sanitizer\Dummy\DummyCache;
+use DrevOps\Sanitizer\Dummy\DummyGenerator;
+use DrevOps\Sanitizer\Dummy\DummyText;
+use DrevOps\Sanitizer\Dummy\TextFile;
 use DrevOps\Sanitizer\Files\FileCallTrait;
 use DrevOps\Sanitizer\Files\FilesException;
 use DrevOps\Sanitizer\Files\FilesExporter;
@@ -181,6 +185,40 @@ final class FilesExporterTest extends IntegrationTestCase {
     $first->commit();
     $first->close();
     $this->assertSame(['a.txt'], array_values(array_diff(scandir($this->target) ?: [], ['.', '..'])));
+  }
+
+  public function testDummyIsGeneratedOnce(): void {
+    for ($i = 0; $i < 200; $i++) {
+      File::dump($this->source . '/' . $i . '.txt', 'real-secret');
+    }
+
+    $counter = new class() extends TextFile {
+
+      /**
+       * The number of files that were created.
+       */
+      public int $count = 0;
+
+      /**
+       * {@inheritdoc}
+       */
+      #[\Override]
+      public function create(string $extension, DummyText $text): string {
+        $this->count++;
+
+        return parent::create($extension, $text);
+      }
+
+    };
+
+    foreach (['first', 'second'] as $run) {
+      $exporter = new FilesExporter(new DummyGenerator(textFile: $counter), new DummyCache(self::$sut . '/cache', '1.2.3'));
+      $report = $exporter->export($this->createMap('dummy'), new FileWalker($this->source), new FilesTarget($this->target . '-' . $run));
+
+      $this->assertContains('Files replaced with a dummy: 201', $report->getLines());
+      $this->assertSame(1, $counter->count, $run);
+      $this->assertStringEqualsFile($this->target . '-' . $run . '/199.txt', "This is a dummy file.\n");
+    }
   }
 
   public function testCleanupProcessNeedsMarker(): void {

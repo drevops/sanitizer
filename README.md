@@ -311,13 +311,35 @@ The copy has no empty directories. Files and directories keep their permissions,
 
 Until the copy is complete, the target directory has a file named `.sanitizer-*.tmp`. A failed or interrupted run removes everything it wrote. If that file is still there after a run, the copy is incomplete, so delete it.
 
+#### Keep generated dummies for later runs
+
+`export files` saves each dummy that it generates in a cache directory on the host. Files of the same type, text and image size share 1 saved dummy, in the same run and in later ones. The cache holds no names, paths or content of your files.
+
+The default directory is `~/.cache/sanitizer`, or `$XDG_CACHE_HOME/sanitizer` if that variable is set. To use another directory, set `--cache-dir` or the `SANITIZER_CACHE_DIR` variable:
+
+```bash
+./sanitizer.phar export files --cache-dir=/var/cache/sanitizer sites/default/files files-copy
+```
+
+The directory has to be outside the source and the target. Sanitizer creates it with access for your user only.
+
+If Sanitizer can't write to the directory, or other users can, it prints a warning and generates the dummies without the cache. The copy is still complete.
+
+Sanitizer never deletes saved dummies. To clear the cache, delete the directory:
+
+```bash
+rm -r ~/.cache/sanitizer
+```
+
+#### Exit codes of `export files`
+
 The exit code shows the result:
 
 | Exit code | Meaning                                                                              |
 |-----------|--------------------------------------------------------------------------------------|
 | 0         | The copy is complete.                                                                |
 | 1         | A file or a directory can't be read or written.                                      |
-| 2         | The configuration, an option or the target is wrong. Nothing was written.            |
+| 2         | The configuration, an option, the target or the cache is wrong. Nothing was written. |
 | Over 128  | A signal stopped the run, such as 130 for <kbd>Ctrl-C</kbd>.                         |
 
 ### Check the rules
