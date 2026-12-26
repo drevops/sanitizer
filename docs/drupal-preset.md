@@ -1,6 +1,6 @@
 # Drupal preset
 
-This page lists what the `drupal` preset does with the data of a Drupal 8 or later site, what it leaves unchanged and how to change its rules.
+This page lists the rules of the `drupal` preset for a Drupal 8 or later site, the personal data that has no rule and how to change the rules.
 
 A preset is a set of rules that ships with Sanitizer. To use it, set `preset` in the profile:
 
@@ -30,7 +30,7 @@ The preset has these rules:
 | `sessions`, `cache_*`, `flood`, `watchdog`       | The table without its rows.                                       |
 | `search_dataset`, `search_index`, `search_total` | The table without its rows. Drupal fills the index again on cron. |
 
-`NULL` values stay `NULL`. A rule for a table that the site doesn't have is ignored, so the preset works without the comment module.
+`NULL` values stay `NULL`. A rule of the preset or the profile is ignored if the site doesn't have its table, so the preset works without the comment module.
 
 A database without a `users_field_data` table is an error. To export a Drupal 7 site or a site with a table prefix, leave `preset` out and write all the rules in `tables`.
 
@@ -47,15 +47,15 @@ Every other file gets a dummy, unless a line in your `map` says something else.
 
 ## Add rules for the rest of the personal data
 
-The preset leaves this data unchanged. Add a rule to `tables` for each item that your site has:
+The preset has no rules for this data. Add a rule to `tables` for each item that your site has:
 
 - User names, in `users_field_data`
 - Fields added to users, such as a phone number in `user__field_phone`
 - Webform submissions
-- Page text, comment text and every other field with personal data
+- Page text, comment text and personal data in other fields
 - IP addresses of commenters, in the `hostname` column of `comment_field_data`
 - API keys and other secrets in the `config` table
-- Email addresses in the `config` table, such as the one of the site in `system.site` and the ones in `update.settings`. Drupal copies the address of the first user there
+- Email addresses in `system.site` and `update.settings`, in the `config` table. Drupal copies the address of the first user to both
 - Search indexes of other modules, such as the `search_api_db_*` tables
 
 The [quick start](../README.md#export-the-site) has rules for user names, IP addresses and the 2 email addresses. This example covers a user field, webform submissions and a search index:
@@ -69,7 +69,7 @@ tables:
   search_api_db_*: structure
 ```
 
-Drupal keeps the old versions of a field in another table, such as `node_revision__field_phone`. Write a rule for that table too.
+For content with revisions, Drupal keeps the old values of a field in a second table. If `node__field_phone` needs a rule, `node_revision__field_phone` needs the same rule.
 
 ## Change a rule of the preset
 

@@ -23,7 +23,7 @@ sanitizer.phar export db [options] [<file>]
 sanitizer.phar check db [options]
 ```
 
-`export db` writes the dump to `<file>`, or to standard output without it. `check db` checks the rules and writes no dump. Both commands have the same options:
+`export db` writes the dump to `<file>`. Without a file, it writes the dump to standard output. `check db` checks the rules and writes no dump. Both commands have the same options:
 
 | Option               | Variable                        | Value                                                                                       |
 |----------------------|---------------------------------|---------------------------------------------------------------------------------------------|
@@ -37,7 +37,7 @@ sanitizer.phar check db [options]
 | `--structure-tables` | `SANITIZER_DB_STRUCTURE_TABLES` | More tables to write without their rows. A comma-separated list of names, `*` allowed.      |
 | `--exclude-tables`   | `SANITIZER_DB_EXCLUDE_TABLES`   | More tables to leave out completely. A comma-separated list of names, `*` allowed.          |
 
-When no value of the connection is set, Sanitizer [asks Drush for it](export-database.md#connect-to-a-drupal-site).
+When no part of the connection is set, Sanitizer [asks Drush for the connection](export-database.md#connect-to-a-drupal-site).
 
 The exit code of `export db` shows the result:
 
@@ -68,7 +68,7 @@ sanitizer.phar export files [options] <source> [<directory>]
 |---------------|----------------------------|-----------------------------------------------------------------------------------------------------------|
 | `--exclude`   | `SANITIZER_FILES_EXCLUDE`  | More paths to leave out. A comma-separated list, `*` and `**` allowed.                                    |
 | `--cache-dir` | `SANITIZER_CACHE_DIR`      | The directory for generated dummies. Default: `$XDG_CACHE_HOME/sanitizer` or `~/.cache/sanitizer`.        |
-| `--in-place`  | `SANITIZER_FILES_IN_PLACE` | Replaces the files in `<source>` itself. The variable is `1` or `0`, and `--no-in-place` wins over it.    |
+| `--in-place`  | `SANITIZER_FILES_IN_PLACE` | Replaces the files in `<source>` itself. The variable is `1` or `0`. `--no-in-place` turns the variable off. |
 
 The exit code shows the result:
 
@@ -79,7 +79,7 @@ The exit code shows the result:
 | 2         | The configuration, an option, the target or the cache is wrong. Nothing was written. |
 | Over 128  | A signal stopped the run, such as 130 for <kbd>Ctrl-C</kbd>.                         |
 
-After any code except 0, a directory that `--in-place` changed can still have real files.
+After any code except 0, a directory that `--in-place` changed can still have files with their real content.
 
 ## `check files`
 
