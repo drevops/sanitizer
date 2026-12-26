@@ -7,9 +7,7 @@ namespace DrevOps\Sanitizer\Tests\Integration;
 use AlexSkrypnyk\File\File;
 use DrevOps\Sanitizer\Command\ExportDbCommand;
 use DrevOps\Sanitizer\Database\DatabaseExporter;
-use DrevOps\Sanitizer\Database\TypeAdapter;
 use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
@@ -17,45 +15,8 @@ use PHPUnit\Framework\Attributes\Group;
  */
 #[CoversClass(ExportDbCommand::class)]
 #[CoversClass(DatabaseExporter::class)]
-#[CoversClass(TypeAdapter::class)]
 #[Group('database')]
 final class ExportDbFaithfulTest extends FaithfulTestCase {
-
-  #[DataProvider('dataProviderSameDumpAsGdprDump')]
-  public function testSameDumpAsGdprDump(string $rules): void {
-    $this->databaseExecute($this->databaseSource, <<<'SQL'
-      CREATE TABLE customer (id INT PRIMARY KEY, email VARCHAR(255), name VARCHAR(255), details JSON, picture BLOB) CHARACTER SET utf8mb4;
-      INSERT INTO customer VALUES (1, 'one@example.com', 'Name 🎉', '{"phone": "111", "city": "A"}', 0x00FF), (2, NULL, '', NULL, NULL), (3, 'three@example.com', 'Admin', '{"phone": "333"}', '');
-      CREATE TABLE customer_order (id INT PRIMARY KEY, customer_id INT, total DECIMAL(10, 2), FOREIGN KEY (customer_id) REFERENCES customer (id));
-      INSERT INTO customer_order VALUES (1, 1, 10.50), (2, 3, 0.00);
-      CREATE TABLE log (id INT PRIMARY KEY, message TEXT);
-      INSERT INTO log VALUES (1, 'First'), (2, 'Second'), (3, 'Third');
-      CREATE VIEW customer_name AS SELECT id, name FROM customer;
-      SQL);
-
-    $dump_settings = 'dump: {complete_insert: true, default_character_set: utf8mb4, hex_blob: true, single_transaction: true, skip_definer: true, skip_dump_date: true}';
-    $rules = $dump_settings . "\n" . $rules;
-
-    $this->runExport($rules);
-    $this->assertProcessSuccessful();
-    $dump = $this->processGet()->getOutput();
-    $this->assertStringEndsWith("-- Dump completed\n", $dump);
-
-    $file = self::$sut . '/gdpr-dump.yml';
-    File::dump($file, $rules . "\n" . sprintf("database: {host: '%s', port: '%s', user: '%s', password: '%s', name: '%s'}\n", $this->databaseHost, $this->databasePort, $this->databaseUser, $this->databasePassword, $this->databaseSource));
-    $this->processRun('./vendor/bin/gdpr-dump', [$file]);
-    $this->assertProcessSuccessful();
-
-    $this->assertSame($this->processGet()->getOutput(), $dump);
-  }
-
-  public static function dataProviderSameDumpAsGdprDump(): \Iterator {
-    yield 'no rules' => [''];
-    yield 'converters' => ['tables: {"customer": {converters: {email: {converter: setValue, parameters: {value: new@example.com}}, name: {converter: chain, parameters: {converters: [{converter: anonymizeText}, {converter: prependText, parameters: {value: "user-"}}]}}, details: {converter: jsonData, parameters: {converters: {phone: {converter: setValue, parameters: {value: "000"}}}}}, picture: {converter: setNull}}}}'];
-    yield 'conditions' => ['tables: {customer: {skip_conversion_if: "{{name}} === \'Admin\'", converters: {email: {converter: setNull, condition: "{{id}} > 1"}, name: {converter: setValue, parameters: {value: "New"}}}}}'];
-    yield 'fewer rows' => ['tables: {customer: {where: "id = 3"}, log: {limit: 2, order_by: "id desc"}}'];
-    yield 'fewer tables' => ["tables: {customer_order: {truncate: true}}\ntables_blacklist: [\"lo*\"]"];
-  }
 
   public function testProfilesStayApart(): void {
     $names = ['site' => $this->databaseSource, 'migration' => $this->databaseCreateReadable()];
@@ -68,9 +29,9 @@ final class ExportDbFaithfulTest extends FaithfulTestCase {
       sanitizer: {profile: site}
       profiles:
         site:
-          db: {gdpr_dump: {tables: {member: {converters: {email: {converter: setValue, parameters: {value: site-rule}}}}}}}
+          db: {tables: {member: {columns: {email: {replace: setValue, value: site-rule}}}}}
         migration:
-          db: {gdpr_dump: {tables: {member: {converters: {name: {converter: setValue, parameters: {value: migration-rule}}}}}}}
+          db: {tables: {member: {columns: {name: {replace: setValue, value: migration-rule}}}}}
       YAML);
 
     $expected = [

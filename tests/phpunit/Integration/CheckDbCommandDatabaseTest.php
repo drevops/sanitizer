@@ -7,7 +7,7 @@ namespace DrevOps\Sanitizer\Tests\Integration;
 use DrevOps\Sanitizer\Command\CheckDbCommand;
 use DrevOps\Sanitizer\Command\DatabaseCommand;
 use DrevOps\Sanitizer\Database\DatabaseExporter;
-use DrevOps\Sanitizer\Database\RuleChecker;
+use DrevOps\Sanitizer\Database\Rule\PlanBuilder;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -18,7 +18,7 @@ use PHPUnit\Framework\Attributes\Group;
 #[CoversClass(CheckDbCommand::class)]
 #[CoversClass(DatabaseCommand::class)]
 #[CoversClass(DatabaseExporter::class)]
-#[CoversClass(RuleChecker::class)]
+#[CoversClass(PlanBuilder::class)]
 #[Group('database')]
 final class CheckDbCommandDatabaseTest extends DatabaseTestCase {
 
@@ -49,20 +49,17 @@ final class CheckDbCommandDatabaseTest extends DatabaseTestCase {
   }
 
   public static function dataProviderAcceptedRules(): \Iterator {
-    $valid = "The rules are valid.\nRules that match no table: 0\n";
+    $valid = "The rules are valid.\nRules that match no table: 0\nTables with foreign keys to rows that are left out: ";
 
-    yield 'no rules' => ['{}', $valid];
-    yield 'converter' => ['tables: {customer: {converters: {email: {converter: randomizeEmail}}}}', $valid];
-    yield 'pattern' => ['tables: {"customer*": {converters: {id: {converter: setValue, parameters: {value: 1}}}, limit: 1}}', $valid];
-    yield 'disabled converter of a missing column' => ['tables: {customer: {converters: {mail: {converter: setNull, disabled: true}}}}', $valid];
+    yield 'no rules' => ['{}', $valid . "0\n"];
+    yield 'rule' => ['tables: {customer: {columns: {email: randomizeEmail}}}', $valid . "0\n"];
+    yield 'pattern' => ['tables: {"customer*": {columns: {id: {replace: setValue, value: 1}}}}', $valid . "0\n"];
+    yield 'rows that other tables point to' => ['tables: {customer: {where: "name = \"Real Secret\" AND id IN (SELECT customer_id FROM customer_address)"}}', $valid . "1\n  customer_address: customer\n"];
+    yield 'text with a colon and a comment in a condition' => ['tables: {customer: {where: "name <> \":name\" -- comment"}}', $valid . "1\n  customer_address: customer\n"];
     yield 'missing tables' => [
-      "tables: {missing: {converters: {any: {converter: setNull}}, where: any = 1}, \"cache_*\": {truncate: true}, \"<info>\": {truncate: true}, customer: {truncate: false}}\ntables_whitelist: [customer, other]\ntables_blacklist: [\"old_*\"]",
-      "The rules are valid.\nRules that match no table: 5\n  tables: <info>\n  tables: cache_*\n  tables: missing\n  tables_blacklist: old_*\n  tables_whitelist: other\n",
+      'tables: {missing: {columns: {any: setNull}, where: any = 1}, "cache_*": structure, "<info>": exclude, customer: keep}',
+      "The rules are valid.\nRules that match no table: 3\n  <info>\n  cache_*\n  missing\nTables with foreign keys to rows that are left out: 0\n",
     ];
-    yield 'filters' => ["tables: {customer: {where: \"name = \\\"Real Secret\\\" AND id IN (SELECT customer_id FROM customer_address)\", order_by: \"name DESC, id\", limit: 5}}", $valid];
-    yield 'variables' => ["variables: {email: \"SELECT email FROM customer WHERE id = 1\"}\ntables: {customer: {where: \"email = @email\", converters: {name: {converter: setValue, parameters: {value: new}, condition: \"{{email}} === @email\"}}}}", $valid];
-    yield 'commands' => ['dump: {init_commands: ["SET NAMES utf8mb4", "SET SESSION sql_mode=\'ANSI_QUOTES\'", "SET @first = 1"]}', $valid];
-    yield 'conditions' => ['tables: {customer: {skip_conversion_if: "{{id}} === 5", converters: {name: {converter: chain, parameters: {converters: [{converter: toLower, condition: "strlen({{name}}) > 2"}]}}}}}', $valid];
   }
 
   #[DataProvider('dataProviderRefusedRules')]
@@ -79,42 +76,30 @@ final class CheckDbCommandDatabaseTest extends DatabaseTestCase {
   }
 
   public static function dataProviderRefusedRules(): \Iterator {
-    yield 'missing columns' => [
-      'tables: {customer: {converters: {mail: {converter: setNull}, email: {converter: setNull}, 12: {converter: setNull}}}, "customer*": {converters: {mail: {converter: setNull}}}}',
-      "The table \"customer\" uses a converter on an undefined column \"mail\".\nThe table \"customer\" uses a converter on an undefined column \"12\".\nThe table \"customer_address\" uses a converter on an undefined column \"mail\".\n",
-    ];
-    yield 'unknown key' => ['other: 1', 'The property other is not defined'];
-    yield 'unknown converter' => ['tables: {customer: {converters: {email: {converter: other}}}}', 'The converter "other" is not defined.'];
-    yield 'wrong converter parameters' => ['tables: {customer: {converters: {email: {converter: setValue}}}}', 'The parameter "value" is required.'];
-    yield 'unknown formatter' => ['tables: {customer: {converters: {email: {converter: faker, parameters: {formatter: other}}}}}', 'Faker formatter error'];
-    yield 'binary column' => ['tables: {customer: {converters: {details: {converter: randomizeText}}}}', 'The rule for the binary column "customer.details" cannot be used'];
-    yield 'overlapping patterns' => ['tables: {"cust*": {converters: {id: {converter: setNull}}}, customer: {converters: {email: {converter: setNull}}}}', 'The rule for the column "customer.email" under "customer" is not used'];
-    yield 'disabled rule in an earlier pattern' => ['tables: {customer: {converters: {email: {converter: setNull, disabled: true}}}, "*customer": {converters: {email: {converter: setNull}}}}', 'The rule for the column "customer.email" under "*customer" is not used'];
+    yield 'missing columns' => ['tables: {customer: {columns: {mail: setNull, email: setNull}}, "customer*": {columns: {phone: setNull}}}', "The table \"customer\" has no column \"mail\".\nNo table that \"customer*\" matches has the column \"phone\".\n"];
+    yield 'unknown key' => ['other: 1', 'Unknown key "other" in "profiles.site.db".'];
+    yield 'rules of gdpr-dump' => ['gdpr_dump: {tables: {}}', '"gdpr_dump" is a key of gdpr-dump. Write the rules under "tables".'];
+    yield 'unknown replacement' => ['tables: {customer: {columns: {email: other}}}', 'Unknown replacement "other"'];
+    yield 'missing parameter' => ['tables: {customer: {columns: {email: setValue}}}', 'has no "value", which "setValue" needs.'];
+    yield 'unknown formatter' => ['tables: {customer: {columns: {email: {replace: faker, formatter: other}}}}', 'The formatter "other" in "profiles.site.db.tables.customer.columns.email" is unknown.'];
+    yield 'required column' => ['tables: {customer: {columns: {id: setNull}}}', 'The rule for "customer.id" is "setNull", but the column cannot be NULL.'];
+    yield 'value that does not fit' => ['tables: {customer: {columns: {id: {replace: setValue, value: 3000000000}}}}', 'The rule for "customer.id" has a value that is out of the range of the column.'];
+    yield 'patterns that disagree' => ['tables: {"cust*": {columns: {email: setNull}}, "*": {columns: {email: randomizeEmail}}}', 'The patterns "cust*" and "*" have different rules for the column "email" of "customer".'];
     yield 'missing column in a filter' => ['tables: {customer: {where: mail = 1}}', '"where" of the table "customer" is not valid: '];
     yield 'syntax of a filter' => ['tables: {"customer_*": {where: city = = 1}}', '"where" of the table "customer_address" is not valid: '];
-    yield 'missing column in a sort order' => ['tables: {customer: {order_by: "id, mail"}}', '"order_by" of the table "customer" is not valid: '];
-    yield 'missing table in a variable' => ['variables: {first: SELECT id FROM missing}', 'The query of the variable "first" is not valid: '];
-    yield 'forbidden query in a variable' => ['variables: {first: DELETE FROM customer}', 'Forbidden keyword "delete" found in query'];
-    yield 'wrong command' => ['dump: {init_commands: ["SET missing_variable = 1"]}', 'The command "SET missing_variable = 1" in "dump.init_commands" is not valid: '];
-    yield 'syntax of a condition' => ['tables: {customer: {converters: {name: {converter: chain, parameters: {converters: [{converter: toLower, condition: "{{id}} === "}]}}}}}', 'The condition "{{id}} === " of the table "customer" is not valid: '];
-    yield 'syntax of a skip condition' => ['tables: {customer: {skip_conversion_if: "({{id}}"}}', 'The condition "({{id}}" of the table "customer" is not valid: '];
+    yield 'other statement in a filter' => ['tables: {customer: {where: "1 = 1); SELECT (1"}}', '"where" of the table "customer" is not valid: '];
   }
 
   public function testTableOptions(): void {
-    $this->writeConfig('tables: {customer: {converters: {id: {converter: setNull}}}, "*customer": {converters: {email: {converter: setNull}}}}');
+    $this->writeConfig('tables: {customer: {columns: {email: setNull}}}');
 
     foreach (['check', 'export'] as $command) {
-      $this->runCommand($command);
-      $this->assertProcessErrorOutputContains('The rule for the column "customer.email" under "*customer" is not used');
-      $this->assertSame(2, $this->processGet()->getExitCode());
-
-      // Without the data of the table, the unused rule leaves no real value.
       $this->runCommand($command, ['SANITIZER_DB_STRUCTURE_TABLES' => 'customer,cache_*', 'SANITIZER_DB_EXCLUDE_TABLES' => 'missing']);
       $this->assertProcessSuccessful();
       $this->assertProcessOutputNotContains('real-secret');
 
       if ($command === 'check') {
-        $this->assertSame("The rules are valid.\nRules that match no table: 2\n  tables: cache_*\n  tables_blacklist: missing\n", $this->processGet()->getOutput());
+        $this->assertSame("The rules are valid.\nRules that match no table: 2\n  --exclude-tables: missing\n  --structure-tables: cache_*\nTables with foreign keys to rows that are left out: 1\n  customer_address: customer\n", $this->processGet()->getOutput());
       }
     }
   }
@@ -134,20 +119,20 @@ final class CheckDbCommandDatabaseTest extends DatabaseTestCase {
     $this->runCommand('check');
 
     $this->assertProcessSuccessful();
-    $this->assertProcessOutputContains(['The rules are valid.', '  tables: comment_field_data', '  tables: cache_*']);
+    $this->assertProcessOutputContains(['The rules are valid.', '  comment_field_data', '  cache_*']);
     $this->assertProcessOutputNotContains('users_field_data');
 
-    $this->writeConfig('tables: {users_field_data: {converters: {phone: {converter: setNull}}}}');
+    $this->writeConfig('tables: {users_field_data: {columns: {phone: setNull}}}');
 
     foreach (['check', 'export'] as $command) {
       $this->runCommand($command);
-      $this->assertProcessErrorOutputContains('The table "users_field_data" uses a converter on an undefined column "phone".');
+      $this->assertProcessErrorOutputContains('The table "users_field_data" has no column "phone".');
       $this->assertSame(2, $this->processGet()->getExitCode());
     }
   }
 
   public function testLockedTables(): void {
-    $this->writeConfig("variables: {email: SELECT email FROM customer}\ntables: {customer: {where: \"id > 0\", order_by: id, limit: 1, converters: {email: {converter: setNull}}}}");
+    $this->writeConfig('tables: {customer: {where: "id IN (SELECT customer_id FROM customer_address)", columns: {email: setNull}}}');
     $this->databaseAdmin->exec(sprintf('LOCK TABLES `%1$s`.customer WRITE, `%1$s`.customer_address WRITE', $this->databaseSource));
 
     try {

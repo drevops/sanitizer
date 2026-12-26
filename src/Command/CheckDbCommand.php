@@ -28,8 +28,8 @@ class CheckDbCommand extends DatabaseCommand {
   /**
    * {@inheritdoc}
    */
-  protected function executeRules(Profile $profile, array $connection, InputInterface $input, OutputInterface $output): void {
-    $report = (new DatabaseExporter())->check($profile->getGdprDump(), $profile->directory, $connection, $profile->preset, $this->getList($this->structureTablesOption, $input, 'table name'), $this->getList($this->excludeTablesOption, $input, 'table name'));
+  protected function executeRules(Profile $profile, #[\SensitiveParameter] array $connection, InputInterface $input, OutputInterface $output): void {
+    $report = (new DatabaseExporter())->check($profile, $connection, $this->getList($this->structureTablesOption, $input, 'table name'), $this->getList($this->excludeTablesOption, $input, 'table name'));
 
     $output->writeln('The rules are valid.');
     $output->writeln(array_map(OutputFormatter::escape(...), $report->getLines()));

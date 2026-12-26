@@ -39,7 +39,7 @@ final class ProfileCommandTest extends IntegrationTestCase {
     chdir(self::$sut);
 
     foreach (['sanitizer', 'variable', 'option'] as $name) {
-      $profiles = implode("\n", array_map(static fn(string $profile): string => sprintf('  %s: {db: {gdpr_dump: {source: %s}}}', $profile, $name), ['first', 'second', 'third']));
+      $profiles = implode("\n", array_map(static fn(string $profile): string => sprintf('  %s: {db: {tables: {%s: keep}}}', $profile, $name), ['first', 'second', 'third']));
       File::dump(self::$sut . '/' . $name . '.yml', "sanitizer: {profile: first}\nprofiles:\n" . $profiles . "\n  files_only: {files: {map: {}}}\n");
     }
 
@@ -108,8 +108,7 @@ final class ProfileCommandTest extends IntegrationTestCase {
        * {@inheritdoc}
        */
       protected function executeProfile(Profile $profile, InputInterface $input, OutputInterface $output): int {
-        $source = $profile->getGdprDump()['source'] ?? '';
-        $output->writeln((is_string($source) ? $source : '') . ' ' . $profile->name);
+        $output->writeln(implode(',', array_column($profile->getTables(), 'pattern')) . ' ' . $profile->name);
 
         return Command::SUCCESS;
       }

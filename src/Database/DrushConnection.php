@@ -53,8 +53,8 @@ class DrushConnection {
    *   users of the machine can have write access to them.
    *
    * @return array<string, string|array<int, bool|int|string>>|null
-   *   The connection, keyed by gdpr-dump names, or NULL when no directory has
-   *   Drush.
+   *   The connection, keyed by the names that Connection uses, or NULL when no
+   *   directory has Drush.
    *
    * @throws \DrevOps\Sanitizer\Database\ExportException
    *   When Drush doesn't give a connection to a MySQL or MariaDB database.
@@ -114,7 +114,7 @@ class DrushConnection {
    * Convert the output of Drush to a connection.
    *
    * @return array<string, string|array<int, bool|int|string>>
-   *   The connection, keyed by gdpr-dump names.
+   *   The connection, keyed by the names that Connection uses.
    */
   protected function parse(string $output, string $directory): array {
     // PHP can print warnings to standard output before the connection.

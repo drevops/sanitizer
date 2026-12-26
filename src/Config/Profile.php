@@ -19,8 +19,8 @@ final readonly class Profile {
    *   in the rules start from it.
    * @param string|null $preset
    *   The name of the preset that the profile starts from.
-   * @param array<mixed>|null $gdprDump
-   *   The gdpr-dump configuration, or NULL without a "db" section.
+   * @param list<\DrevOps\Sanitizer\Database\Rule\TableEntry>|null $tables
+   *   The database rules, or NULL without a "db" section.
    * @param array<mixed>|null $filesMap
    *   The files map, or NULL without a "files" section.
    * @param string|null $dummyText
@@ -30,22 +30,22 @@ final readonly class Profile {
     public string $name,
     public string $directory,
     public ?string $preset = NULL,
-    protected ?array $gdprDump = NULL,
+    protected ?array $tables = NULL,
     protected ?array $filesMap = NULL,
     public ?string $dummyText = NULL,
   ) {}
 
   /**
-   * Get the gdpr-dump configuration, exactly as it is in the file.
+   * Get the database rules, without the ones of the preset.
    *
-   * @return array<mixed>
-   *   The configuration. Its content is not checked.
+   * @return list<\DrevOps\Sanitizer\Database\Rule\TableEntry>
+   *   The rules, which are not checked against a database.
    *
    * @throws \DrevOps\Sanitizer\Config\ConfigException
    *   When the profile has no "db" section.
    */
-  public function getGdprDump(): array {
-    return $this->gdprDump ?? throw $this->createMissingSectionException('db');
+  public function getTables(): array {
+    return $this->tables ?? throw $this->createMissingSectionException('db');
   }
 
   /**

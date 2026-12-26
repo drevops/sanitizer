@@ -8,6 +8,10 @@ use AlexSkrypnyk\File\File;
 use DrevOps\Sanitizer\Config\ConfigException;
 use DrevOps\Sanitizer\Config\Profile;
 use DrevOps\Sanitizer\Config\ProfileLoader;
+use DrevOps\Sanitizer\Database\Dump\TableMode;
+use DrevOps\Sanitizer\Database\Rule\ReplacementName;
+use DrevOps\Sanitizer\Database\Rule\Rule;
+use DrevOps\Sanitizer\Database\Rule\TableEntry;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -25,12 +29,9 @@ final class ProfileLoaderTest extends IntegrationTestCase {
       site:
         preset: drupal
         db:
-          gdpr_dump:
-            extends: base.yml
-            database: {host: '%env(DB_HOST)%', port: 3306}
-            tables:
-              customer: {converters: {email: {converter: randomizeEmail, unknown: ~}}}
-              legacy_*: {truncate: true}
+          tables:
+            customer: {columns: {email: randomizeEmail}}
+            legacy_*: structure
         files:
           dummy: {text: 'A dummy.'}
           map:
@@ -38,9 +39,8 @@ final class ProfileLoaderTest extends IntegrationTestCase {
             'forms/*.pdf': {file: dummies/form.pdf}
       migration:
         db:
-          gdpr_dump:
-            tables:
-              members: {truncate: true}
+          tables:
+            members: structure
       2024:
         files:
           map: {}
@@ -53,14 +53,7 @@ final class ProfileLoaderTest extends IntegrationTestCase {
     $this->assertSame('site', $profile->name);
     $this->assertSame(File::realpath(self::$sut), $profile->directory);
     $this->assertSame('drupal', $profile->preset);
-    $this->assertSame([
-      'extends' => 'base.yml',
-      'database' => ['host' => '%env(DB_HOST)%', 'port' => 3306],
-      'tables' => [
-        'customer' => ['converters' => ['email' => ['converter' => 'randomizeEmail', 'unknown' => NULL]]],
-        'legacy_*' => ['truncate' => TRUE],
-      ],
-    ], $profile->getGdprDump());
+    $this->assertEquals([new TableEntry('customer', columns: ['email' => [new Rule(ReplacementName::RandomizeEmail)]]), new TableEntry('legacy_*', TableMode::Structure)], $profile->getTables());
     $this->assertSame(['logo.svg' => 'keep', 'forms/*.pdf' => ['file' => 'dummies/form.pdf']], $profile->getFilesMap());
     $this->assertSame('A dummy.', $profile->dummyText);
   }
@@ -72,7 +65,7 @@ final class ProfileLoaderTest extends IntegrationTestCase {
 
     $profile = $loader->load($file, 'migration');
 
-    $this->assertEquals(new Profile('migration', File::realpath(self::$sut), NULL, ['tables' => ['members' => ['truncate' => TRUE]]]), $profile);
+    $this->assertEquals(new Profile('migration', File::realpath(self::$sut), NULL, [new TableEntry('members', TableMode::Structure)]), $profile);
   }
 
   public function testLoadNumericName(): void {
@@ -86,7 +79,7 @@ final class ProfileLoaderTest extends IntegrationTestCase {
   public function testMissingSections(): void {
     $profile = (new ProfileLoader())->load($this->createConfig(self::CONFIG), 'empty');
 
-    foreach (['db' => $profile->getGdprDump(...), 'files' => $profile->getFilesMap(...)] as $section => $callback) {
+    foreach (['db' => $profile->getTables(...), 'files' => $profile->getFilesMap(...)] as $section => $callback) {
       try {
         $callback();
         $this->fail('An exception was expected.');
@@ -95,6 +88,10 @@ final class ProfileLoaderTest extends IntegrationTestCase {
         $this->assertSame(sprintf('The profile "empty" has no "%s" section, which this command needs.', $section), $exception->getMessage());
       }
     }
+  }
+
+  public function testEmptyRules(): void {
+    $this->assertSame([], (new ProfileLoader())->load($this->createConfig('profiles: {site: {db: {}}}'), 'site')->getTables());
   }
 
   #[DataProvider('dataProviderLoadError')]
@@ -121,15 +118,16 @@ final class ProfileLoaderTest extends IntegrationTestCase {
     yield 'default profile that is not text' => ['sanitizer: {profile: [site]}', 'site', '"sanitizer.profile" must be a text value.'];
     yield 'unknown top-level key' => ["profiles: {site: {}}\nprofile: site", 'site', 'Unknown key "profile" at the top level of the configuration file. Known keys: sanitizer, profiles.'];
     yield 'unknown app setting' => ['sanitizer: {profiles: site}', 'site', 'Unknown key "profiles" in "sanitizer".'];
-    yield 'unknown profile key' => ['profiles: {site: {database: {}}}', 'site', 'Unknown key "database" in "profiles.site".'];
-    yield 'unknown db key' => ['profiles: {site: {db: {tables: {}}}}', 'site', 'Unknown key "tables" in "profiles.site.db". Known keys: gdpr_dump.'];
+    yield 'unknown profile key' => ['profiles: {site: {database: {}}}', 'site', 'Unknown key "database" in "profiles.site". Known keys: preset, db, files.'];
+    yield 'unknown db key' => ['profiles: {site: {db: {table: {}}}}', 'site', 'Unknown key "table" in "profiles.site.db". Known keys: tables.'];
     yield 'unknown files key' => ['profiles: {site: {files: {maps: {}}}}', 'site', 'Unknown key "maps" in "profiles.site.files". Known keys: map, dummy.'];
     yield 'unknown key in another profile' => ['profiles: {site: {}, other: {dbs: {}}}', 'site', 'Unknown key "dbs" in "profiles.other".'];
     yield 'profiles as a list' => ['profiles: [site]', 'site', '"profiles" must be a map.'];
     yield 'profile without a value' => ['profiles: {site: }', 'site', '"profiles.site" must be a map.'];
     yield 'db without a value' => ['profiles: {site: {db: }}', 'site', '"profiles.site.db" must be a map.'];
-    yield 'db without rules' => ['profiles: {site: {db: {}}}', 'site', '"profiles.site.db" has no "gdpr_dump" key.'];
-    yield 'gdpr_dump without a value' => ['profiles: {site: {db: {gdpr_dump: }}}', 'site', '"profiles.site.db.gdpr_dump" must be a map.'];
+    yield 'rules of gdpr-dump' => ['profiles: {site: {db: {gdpr_dump: {}}}}', 'site', '"gdpr_dump" is a key of gdpr-dump. Write the rules under "tables".'];
+    yield 'tables without a value' => ['profiles: {site: {db: {tables: }}}', 'site', '"profiles.site.db.tables" must be a map. For an empty map, use {}.'];
+    yield 'wrong rule in another profile' => ['profiles: {site: {}, other: {db: {tables: {a: other}}}}', 'site', '"profiles.other.db.tables.a" must be 1 of the words'];
     yield 'files without rules' => ['profiles: {site: {files: {}}}', 'site', '"profiles.site.files" has no "map" key.'];
     yield 'files dummy without a value' => ['profiles: {site: {files: {map: {}, dummy: }}}', 'site', '"profiles.site.files.dummy" must be a map.'];
     yield 'unknown files dummy key' => ['profiles: {site: {files: {map: {}, dummy: {txt: a}}}}', 'site', 'Unknown key "txt" in "profiles.site.files.dummy". Known keys: text.'];

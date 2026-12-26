@@ -30,7 +30,7 @@ class ExportDbCommand extends DatabaseCommand {
   /**
    * {@inheritdoc}
    */
-  protected function executeRules(Profile $profile, array $connection, InputInterface $input, OutputInterface $output): void {
+  protected function executeRules(Profile $profile, #[\SensitiveParameter] array $connection, InputInterface $input, OutputInterface $output): void {
     $file = $input->getArgument('file') ?? 'php://stdout';
 
     if (!is_string($file) || $file === '') {
@@ -41,7 +41,7 @@ class ExportDbCommand extends DatabaseCommand {
       throw new ConfigException(sprintf('The dump file "%s" is a URL, not a path.', $file));
     }
 
-    $report = (new DatabaseExporter())->export($profile->getGdprDump(), $profile->directory, $connection, $file, $profile->preset, $this->getList($this->structureTablesOption, $input, 'table name'), $this->getList($this->excludeTablesOption, $input, 'table name'));
+    $report = (new DatabaseExporter())->export($profile, $connection, $file, $this->getList($this->structureTablesOption, $input, 'table name'), $this->getList($this->excludeTablesOption, $input, 'table name'));
     $this->writeReport($output, $report);
   }
 
