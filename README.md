@@ -26,7 +26,95 @@
 
 ---
 
-Sanitizer is a command-line app that makes a sanitized copy of a site's database and files. Developers can work with the copy without the personal data of real people. The `drupal` preset has rules for Drupal 8 or later, and you can write rules for any other site with MySQL or MariaDB.
+Sanitizer is a command-line tool that makes a sanitized copy of an app's database and files. Developers can work with the copy without the personal data of real people.
+
+**You don't need a second database.** Sanitizer replaces the data while it writes the dump. It reads each row, applies your rules and writes the sanitized row straight to the dump file. It never changes the original database.
+
+Sanitizer works with any app that has a MySQL or MariaDB database, a directory of files or both.
+
+## What Sanitizer does
+
+You write rules in a file named `sanitizer.yml`. The comments in this complete example say what each rule does:
+
+```yaml
+sanitizer:
+  # The profile to use. A profile is a named set of rules.
+  profile: shop
+
+profiles:
+  shop:
+    # Rules for the database. "export db" writes the sanitized dump.
+    # A column without a rule keeps its real values.
+    db:
+      tables:
+        customer:
+          columns:
+            # Make up a value that looks real, with the Faker library.
+            # "formatter" is the kind of value: name, city, company and so on.
+            # Ava Lindstrom -> Anastacio Kirlin II
+            full_name:
+              replace: faker
+              formatter: name
+
+            # Write a text. {id} is the ID of the row, so each address differs.
+            # ava@mail.example -> customer+7@example.com
+            email:
+              replace: template
+              text: 'customer+{id}@example.com'
+
+            # Replace each digit with a random one.
+            # +61 491 570 006 -> +85 440 326 478
+            phone: randomizeNumber
+
+            # Empty the value.
+            # Call after 5 pm -> NULL
+            notes: setNull
+
+        payment:
+          # Export only the rows that match this SQL condition.
+          where: "status <> 'failed'"
+
+        # Export every table with a name that ends in "_log" without its rows.
+        '*_log': structure
+
+    # Rules for files. "export files" writes the sanitized copy.
+    # A file without a rule becomes a dummy: a small generated file with the
+    # same name and type. A photo becomes a gray image of the same size.
+    files:
+      map:
+        # Copy the real file.
+        'logo.svg': keep
+
+        # Put a file of your own in place of each PDF in "forms".
+        'forms/*.pdf':
+          file: dummies/form.pdf
+
+        # Choose the text of the dummies for everything in "letters".
+        # A Word document becomes a Word document with this text.
+        'letters/**':
+          dummy: 'A letter was here.'
+
+        # Leave out everything in "exports".
+        'exports/**': exclude
+```
+
+### Sanitize a database
+
+`export db` writes a dump that you load like any other. To find what your rules miss, read the report that it prints: it lists every column that has a rule.
+
+Sanitizer can also replace a value inside JSON or serialized PHP, or use another rule for some rows. For all the replacements, see [Rules for columns](docs/configuration.md#rules-for-columns). To make up other kinds of values, see [Use Faker](docs/configuration.md#use-faker).
+
+### Sanitize files
+
+`export files` writes the copy to a directory or a tar archive. Every file keeps its name, so pages and links keep working. If you already have a copy, you can [replace the files in it](docs/export-files.md#sanitize-a-directory-in-place).
+
+Sanitizer has dummies for text files, PDF and Office documents, images, archives, audio and video. A file of any other type becomes an empty file. For the details, see [Rules for files](docs/configuration.md#rules-for-files).
+
+### Start from a preset
+
+A preset is a set of rules for 1 framework or content management system. Your own rules add to it and win over it. Sanitizer ships with 1 preset, [`drupal`](docs/drupal-preset.md), which has rules for the database and for files.
+
+Do you use something else? Contribute a preset for it: [open an issue](https://github.com/drevops/sanitizer/issues) or [submit a change](CONTRIBUTING.md#submit-a-change).
 
 ## What Sanitizer doesn't protect
 
@@ -36,8 +124,6 @@ Sanitizer replaces data by the rules in a configuration file. Know these limits 
 - **The names of files and directories don't change.** `cv-jane-citizen.pdf` keeps its name, and only its content is replaced.
 - **Secrets in Drupal's `config` table stay**, such as API keys. The `drupal` preset has no rules for this table.
 - **The `drupal` preset doesn't replace page text, user names or fields added to users.** [The preset page](docs/drupal-preset.md#add-rules-for-the-rest-of-the-personal-data) lists what to add rules for.
-
-Files are safer by default. A file without a rule gets dummy content, which is a small generated file of the same type.
 
 ## Installation
 
@@ -94,22 +180,33 @@ Run these steps in the root directory of the production project:
            users_field_data:
              columns:
                name:
-                 - {replace: keep, when: {uid: 0}}
-                 - {replace: template, text: 'user{uid}'}
+                 - replace: keep
+                   when:
+                     uid: 0
+                 - replace: template
+                   text: 'user{uid}'
            comment_field_data:
              columns:
-               hostname: {replace: setValue, value: 127.0.0.1}
+               hostname:
+                 replace: setValue
+                 value: 127.0.0.1
            config:
              columns:
                data:
                  - replace: serializedData
-                   when: {name: update.settings}
+                   when:
+                     name: update.settings
                    values:
-                     notification.emails: {replace: setValue, value: admin@example.com}
+                     notification.emails:
+                       replace: setValue
+                       value: admin@example.com
                  - replace: serializedData
-                   when: {name: system.site}
+                   when:
+                     name: system.site
                    values:
-                     mail: {replace: setValue, value: admin@example.com}
+                     mail:
+                       replace: setValue
+                       value: admin@example.com
                  - keep
        files:
          map:
@@ -221,7 +318,7 @@ These pages have the details:
 
 - [Export a database](docs/export-database.md): the connection, Drush, the report and skipped tables
 - [Export files](docs/export-files.md): copies, archives, changes in place and the cache
-- [Configuration](docs/configuration.md): profiles, rules for tables and columns, every replacement and the files map
+- [Configuration](docs/configuration.md): profiles, rules for tables and columns, every replacement, Faker and rules for files
 - [Drupal preset](docs/drupal-preset.md): what the preset covers and what it leaves
 - [Review a configuration change](docs/review-configuration.md): what can expose real data
 - [Commands](docs/commands.md): every option, variable and exit code

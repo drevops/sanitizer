@@ -40,10 +40,10 @@ Look for these changes:
 
 | Change                                       | What it can expose                                                                                              |
 |----------------------------------------------|-----------------------------------------------------------------------------------------------------------------|
-| A `keep` line is added                       | The real content of every file that it matches. `'**': keep` matches all of them.                               |
-| A `keep` line moves down                     | The real files that an earlier line replaced or left out. The last matching line wins.                          |
-| A `dummy` or `exclude` line is removed       | The real files, if a `keep` line matches them too.                                                              |
-| A `{file: <path>}` line is added             | The content of that file. An absolute path can name any file that the user of the run can read.                 |
+| A `keep` rule is added                       | The real content of every file that it matches. `'**': keep` matches all of them.                               |
+| A `keep` rule moves down                     | The real files that an earlier rule replaced or left out. The last matching rule wins.                          |
+| A `dummy` or `exclude` rule is removed       | The real files, if a `keep` rule matches them too.                                                              |
+| A rule with `file` is added                  | The content of that file. An absolute path can name any file that the user of the run can read.                 |
 | A replacement file changes                   | Its content goes into every copy, so check that it has no personal data.                                        |
 
 ## Changes to the site
