@@ -57,4 +57,4 @@ jobs:
         run: docker compose --file tests/benchmark/compose.yml run --rm benchmark measure | tee measure.txt
 
       - name: Add the results to the summary
-        run: grep '^|' measure.txt >> "$GITHUB_STEP_SUMMARY"
+        run: grep --extended-regexp '^(\||$)' measure.txt >> "$GITHUB_STEP_SUMMARY"

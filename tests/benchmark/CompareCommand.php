@@ -17,8 +17,21 @@ use Symfony\Component\Process\Process;
  * Both revisions are measured with the benchmarks and the PHPBench of this
  * checkout. They take turns, so a change in the speed of the machine affects
  * both. A benchmark that fails on the base is shown without a comparison.
+ *
+ * The copies made without Sanitizer don't depend on a revision. They are
+ * measured once in each round, and never fail the comparison.
  */
 class CompareCommand extends Command {
+
+  /**
+   * The group of benchmarks that measure a revision.
+   */
+  protected const string REVISION_GROUP = 'revision';
+
+  /**
+   * The group of benchmarks that copy the same data without Sanitizer.
+   */
+  protected const string REFERENCE_GROUP = 'reference';
 
   /**
    * {@inheritdoc}
@@ -44,6 +57,7 @@ class CompareCommand extends Command {
     }
 
     $filter = $input->getOption('filter');
+    $filter = is_string($filter) ? $filter : NULL;
     $file = $input->getOption('output');
     $directories = ['head' => $this->getDirectory($input, 'head')];
 
@@ -51,7 +65,7 @@ class CompareCommand extends Command {
       $directories = ['base' => $this->getDirectory($input, 'base')] + $directories;
     }
 
-    $results = ['base' => new Results(), 'head' => new Results()];
+    $results = ['base' => new Results(), 'head' => new Results(), 'reference' => new Results()];
     $logs = dirname(__DIR__, 2) . '/.logs/benchmark';
     File::remove($logs);
     File::mkdir($logs);
@@ -62,8 +76,9 @@ class CompareCommand extends Command {
       $output->writeln($round === 0 ? 'Warm-up' : sprintf('Round %d of %d', $round, $rounds));
       $order = $round % 2 === 0 ? $directories : array_reverse($directories);
 
-      foreach ($order as $revision => $directory) {
-        $result = $this->measure($directory, sprintf('%s/%s-%d.xml', $logs, $revision, $round), is_string($filter) ? $filter : NULL);
+      foreach ($order + ['reference' => $directories['head']] as $revision => $directory) {
+        $group = $revision === 'reference' ? static::REFERENCE_GROUP : static::REVISION_GROUP;
+        $result = $this->measure($directory, sprintf('%s/%s-%d.xml', $logs, $revision, $round), $group, $filter);
 
         if ($round > 0) {
           $results[$revision]->addFile($result);
@@ -71,13 +86,19 @@ class CompareCommand extends Command {
       }
     }
 
-    $comparison = new Comparison($results['head'], isset($directories['base']) ? $results['base'] : NULL);
+    $comparison = new Comparison($results['head'], isset($directories['base']) ? $results['base'] : NULL, $results['reference']);
     $regressions = $comparison->getRegressions();
     $failures = array_keys($results['head']->getErrors());
     $lines = [...$comparison->getTable(), ...$this->formatList('Failed', $failures), ...$this->formatList('Regressions', $regressions)];
 
     if (isset($directories['base']) && $regressions === [] && $failures === []) {
       $lines = [...$lines, '', 'No regression.'];
+    }
+
+    $reference_table = $comparison->getReferenceTable();
+
+    if ($reference_table !== []) {
+      $lines = [...$lines, '', '**Compared with a copy without Sanitizer.** Each time in a row is for the same rows or files:', '', ...$reference_table];
     }
 
     $output->writeln(['', ...$lines], OutputInterface::OUTPUT_RAW);
@@ -129,21 +150,23 @@ class CompareCommand extends Command {
   }
 
   /**
-   * Run every benchmark once on a revision.
+   * Run the benchmarks of a group once on a revision.
    *
    * @param string $directory
    *   The directory of the revision.
    * @param string $file
    *   Path to the XML file to write the results to.
+   * @param string $group
+   *   The group of the benchmarks.
    * @param string|null $filter
    *   Text in the names of the benchmarks to run, or NULL to run all.
    *
    * @return string
    *   The path to the XML file.
    */
-  protected function measure(string $directory, string $file, ?string $filter): string {
+  protected function measure(string $directory, string $file, string $group, ?string $filter): string {
     $root = dirname(__DIR__, 2);
-    $command = [PHP_BINARY, $root . '/vendor/bin/phpbench', 'run', '--progress=none', '--working-dir=' . $root, '--bootstrap=' . $directory . '/vendor/autoload.php', '--dump-file=' . $file];
+    $command = [PHP_BINARY, $root . '/vendor/bin/phpbench', 'run', '--progress=none', '--working-dir=' . $root, '--bootstrap=' . $directory . '/vendor/autoload.php', '--dump-file=' . $file, '--group=' . $group];
 
     if ($filter !== NULL) {
       $command[] = '--filter=' . $filter;

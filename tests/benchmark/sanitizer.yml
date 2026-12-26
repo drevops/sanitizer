@@ -5,6 +5,16 @@ profiles:
   no-rules:
     db: {}
 
+  # Copies every row, unlike the preset alone, which empties some tables.
+  replace:
+    preset: drupal
+    db:
+      tables:
+        '*': keep
+        webform_submission_data:
+          columns:
+            value: randomizeEmail
+
   drupal:
     preset: drupal
     db: {}

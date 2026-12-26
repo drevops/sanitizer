@@ -32,6 +32,34 @@ trait ConnectionTrait {
   }
 
   /**
+   * Create the "mysqldump" command that writes a database to a file.
+   *
+   * The options give the same kind of dump as the defaults of "export db". The
+   * password has to be in the "MYSQL_PWD" variable.
+   *
+   * @return list<string>
+   *   The program and its arguments.
+   */
+  protected function createDumpCommand(string $database, string $file): array {
+    return [
+      'mysqldump',
+      '--host=' . $this->getVariable('HOST'),
+      '--port=' . $this->getVariable('PORT', '3306'),
+      '--user=' . $this->getVariable('USER'),
+      '--single-transaction',
+      '--complete-insert',
+      '--hex-blob',
+      '--no-tablespaces',
+      // MariaDB has no column statistics. "loose" makes its own client ignore
+      // the option.
+      '--loose-column-statistics=0',
+      '--default-character-set=utf8mb4',
+      '--result-file=' . $file,
+      $database,
+    ];
+  }
+
+  /**
    * Get the rows of a query.
    *
    * @return list<array<string, scalar|null>>

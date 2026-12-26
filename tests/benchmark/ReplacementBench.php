@@ -24,7 +24,7 @@ use Symfony\Component\Yaml\Yaml;
  * PHPBench bootstrap file loads.
  */
 #[BeforeMethods('setUp')]
-#[Groups(['replacement'])]
+#[Groups(['replacement', 'revision'])]
 #[Iterations(1)]
 #[ParamProviders('provideColumns')]
 #[Revs(5)]

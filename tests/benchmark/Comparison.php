@@ -22,6 +22,17 @@ class Comparison {
   public const float MEMORY_THRESHOLD = 5;
 
   /**
+   * The benchmarks that copy the same data, keyed by the one without Sanitizer.
+   *
+   * Each one has the name of the program, and the benchmarks of the exports
+   * that replace nothing and that replace data. All copy every row or file.
+   */
+  protected const array REFERENCES = [
+    'Dump with mysqldump' => ['mysqldump', 'Export without rules', 'Export with replacements'],
+    'Copy with cp' => ['cp', 'Export files without changes', 'Export files with dummies'],
+  ];
+
+  /**
    * Create a comparison.
    *
    * @param \DrevOps\Sanitizer\Tests\Benchmark\Results $head
@@ -29,8 +40,10 @@ class Comparison {
    * @param \DrevOps\Sanitizer\Tests\Benchmark\Results|null $base
    *   The results of the revision to compare with, or NULL to only show the
    *   results of the head.
+   * @param \DrevOps\Sanitizer\Tests\Benchmark\Results|null $references
+   *   The results of the copies without Sanitizer, or NULL without them.
    */
-  public function __construct(protected Results $head, protected ?Results $base = NULL) {
+  public function __construct(protected Results $head, protected ?Results $base = NULL, protected ?Results $references = NULL) {
   }
 
   /**
@@ -92,6 +105,41 @@ class Comparison {
     }
 
     return $lines;
+  }
+
+  /**
+   * Get the times of the head next to the times without Sanitizer.
+   *
+   * @return list<string>
+   *   The lines of a Markdown table, or an empty list without a result.
+   */
+  public function getReferenceTable(): array {
+    if (!$this->references instanceof Results) {
+      return [];
+    }
+
+    $lines = [];
+
+    foreach ($this->references->getNames() as $name) {
+      [$method, $data] = explode(': ', $name, 2);
+      [$program, $without_changes, $with_changes] = static::REFERENCES[$method];
+      $reference = $this->references->getTime($name);
+      $lines[] = '| ' . implode(' | ', [
+        $data,
+        sprintf('`%s`: %s', $program, $this->formatTime($reference)),
+        $this->formatRatio($reference, $this->head->getTime($without_changes . ': ' . $data)),
+        $this->formatRatio($reference, $this->head->getTime($with_changes . ': ' . $data)),
+      ]) . ' |';
+    }
+
+    return $lines === [] ? [] : ['| Data | Without Sanitizer | Sanitizer, nothing replaced | Sanitizer, data replaced |', '|---|--:|--:|--:|', ...$lines];
+  }
+
+  /**
+   * Format a time, and how many times the reference it is.
+   */
+  protected function formatRatio(?float $reference, ?float $time): string {
+    return $this->formatTime($time) . ($reference === NULL || $time === NULL || $reference <= 0.0 ? '' : sprintf(' (%.1fx)', $time / $reference));
   }
 
   /**

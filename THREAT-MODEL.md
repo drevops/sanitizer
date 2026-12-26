@@ -88,7 +88,7 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
 
 - paths: `.github/workflows/**`, `box.json`
 - reached by: P1, P2, P4
-- input: pull request code, the pushed tag name and downloaded build tools
+- input: pull request code, the pushed tag name and downloaded build tools. The job that compares the performance also runs `cp` and the `mysqldump` of the runner, on invented data
 - invariants:
   - I3 A release is built only from a tag that matches the version format and is on the default branch. Enforced: `.github/workflows/release-php.yml` `Check release tag`.
   - I4 The job that reads the signing key uses the `release` environment. Enforced: `.github/workflows/release-php.yml` `publish`.

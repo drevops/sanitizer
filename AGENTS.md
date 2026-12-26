@@ -453,21 +453,27 @@ The `Playground` CI job runs the scenarios that it names, so add a new one to
 
 ### Benchmark
 
-`tests/benchmark/` measures `export db` and `mysqldump` on a 10 GB database.
-`CONTRIBUTING.md` describes how to run it. `BenchmarkDatabaseTest` fills a very
-small database and exports it with every profile of the benchmark. To measure
-another rule, add a profile to `tests/benchmark/sanitizer.yml` and its name to
-`MeasureCommand::DUMPS`.
+`tests/benchmark/` measures `export db` and `mysqldump` on a 10 GB database, and
+`export files` and `cp -R` on 10,000 files. `CONTRIBUTING.md` describes how to run
+it. `BenchmarkDatabaseTest` and `BenchmarkFilesTest` run every profile of the
+benchmark on very little data. To measure another rule, add a profile to
+`tests/benchmark/sanitizer.yml` and its name to `MeasureCommand::DUMPS`, or to
+`files.yml` and `MeasureCommand::COPIES`.
 
 The `*Bench.php` classes there are PHPBench benchmarks. `CompareCommand` runs
 them on 2 revisions in turns and fails on a regression. The
 `compare-performance.yml` workflow runs it on pull requests:
 
 - The benchmarks of the current checkout measure both revisions. The PHPBench
-  bootstrap file loads the code of the revision, so a benchmark can't use other
-  classes from `tests/benchmark/`.
-- `DatabaseBench` uses only the command line, so it can measure a revision with
-  other classes or dependencies.
+  bootstrap file loads the code of the revision, so a benchmark can't autoload
+  other classes from `tests/benchmark/`. It loads a trait with `require_once`.
+- `DatabaseBench` and `FilesBench` use only the command line, so they can measure a
+  revision with other classes or dependencies.
+- `CompareCommand` runs the benchmarks of 2 groups. `revision` measures the code of
+  a revision. `reference` copies the same data without Sanitizer, 1 time in each
+  round, and never fails the comparison. Give each new benchmark 1 of these groups,
+  and add a new reference to `Comparison::REFERENCES`. The exports there copy every
+  row or file. The `drupal` preset doesn't, because it empties some tables.
 - The thresholds are in `Comparison`. They are above the difference between 2
   measurements of the same code on a GitHub runner.
 - Only the `report` job can write to GitHub, and it runs no code of the project.

@@ -77,6 +77,18 @@ CODE;
     $this->assertStringNotContainsString('regression', $output);
   }
 
+  public function testFailedReference(): void {
+    $this->createRevision('head', 20000);
+    // Nothing created the source, so "cp" fails and the made-up app doesn't.
+    $this->runCompare([], 'FilesBench', ['SANITIZER_BENCHMARK_DIR' => self::$sut . '/files']);
+
+    $this->assertProcessSuccessful();
+    $output = $this->processGet()->getOutput();
+    $this->assertStringContainsString('Failed on the reference: Copy with cp: 1,000 files', $output);
+    $this->assertStringContainsString('| Export files without changes: 1,000 files |', $output);
+    $this->assertStringNotContainsString('Without Sanitizer', $output);
+  }
+
   #[DataProvider('dataProviderWrongInput')]
   public function testWrongInput(array $arguments, string $expected): void {
     $this->createRevision('head', 20000);
@@ -105,8 +117,8 @@ CODE;
   /**
    * Compare the made-up revisions in 1 round.
    */
-  protected function runCompare(array $arguments): void {
-    $this->processRun('php', ['tests/benchmark/benchmark.php', 'compare', '--head=' . self::$sut . '/head', '--rounds=1', '--filter=benchCheckWithDrupalPreset', ...$arguments]);
+  protected function runCompare(array $arguments, string $filter = 'benchCheckWithDrupalPreset', array $variables = []): void {
+    $this->processRun('php', ['tests/benchmark/benchmark.php', 'compare', '--head=' . self::$sut . '/head', '--rounds=1', '--filter=' . $filter, ...$arguments], [], $variables, 240, 120);
   }
 
 }

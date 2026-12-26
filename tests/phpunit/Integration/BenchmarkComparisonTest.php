@@ -53,6 +53,30 @@ final class BenchmarkComparisonTest extends IntegrationTestCase {
     $this->assertSame([], $comparison->getRegressions());
   }
 
+  #[DataProvider('dataProviderReferenceTable')]
+  public function testReferenceTable(?array $references, array $head, array $expected): void {
+    $comparison = new Comparison($this->createNamedResults($head), NULL, $references === NULL ? NULL : $this->createNamedResults($references));
+
+    $this->assertSame($expected, $comparison->getReferenceTable());
+    $this->assertSame([], $comparison->getRegressions());
+  }
+
+  public static function dataProviderReferenceTable(): \Iterator {
+    $header = ['| Data | Without Sanitizer | Sanitizer, nothing replaced | Sanitizer, data replaced |', '|---|--:|--:|--:|'];
+    $database = ['benchExportWithoutRules' => ['small, 10 MB' => 3000000], 'benchExportWithReplacements' => ['small, 10 MB' => 500000]];
+
+    yield 'no references' => [NULL, $database, []];
+    yield 'empty references' => [[], $database, []];
+    yield 'database' => [['benchDumpWithMysqldump' => ['small, 10 MB' => 1000000]], $database, [...$header, '| small, 10 MB | `mysqldump`: 1.00 s | 3.00 s (3.0x) | 500.0 ms (0.5x) |']];
+    yield 'files' => [
+      ['benchCopyWithCp' => ['1,000 files' => 200000, '5,000 files' => 1000000]],
+      ['benchExportFilesWithoutChanges' => ['1,000 files' => 300000, '5,000 files' => 1500000], 'benchExportFilesWithDummies' => ['1,000 files' => 400000, '5,000 files' => 2000000]],
+      [...$header, '| 1,000 files | `cp`: 200.0 ms | 300.0 ms (1.5x) | 400.0 ms (2.0x) |', '| 5,000 files | `cp`: 1.00 s | 1.50 s (1.5x) | 2.00 s (2.0x) |'],
+    ];
+    yield 'failed export' => [['benchCopyWithCp' => ['1,000 files' => 200000]], ['benchExportFilesWithoutChanges' => ['1,000 files' => 200000], 'benchExportFilesWithDummies' => ['1,000 files' => NULL]], [...$header, '| 1,000 files | `cp`: 200.0 ms | 200.0 ms (1.0x) | - |']];
+    yield 'failed reference' => [['benchCopyWithCp' => ['1,000 files' => NULL]], [], []];
+  }
+
   public function testErrors(): void {
     $results = $this->createResults([[200000, 10000000], NULL]);
 
@@ -71,12 +95,48 @@ final class BenchmarkComparisonTest extends IntegrationTestCase {
     $results = new Results();
 
     foreach ($rounds as $round) {
-      $result = $round === NULL ? '<errors><error>No connection</error></errors>' : sprintf('<iteration time-net="%d" time-revs="2" mem-peak="%d"/>', $round[0] * 2, $round[1]);
-      File::dump(self::$sut . '/result.xml', '<phpbench><suite><benchmark class="Bench"><subject name="benchExportWithoutRules"><variant><parameter-set name="small, 10 MB"/>' . $result . '</variant></subject></benchmark></suite></phpbench>');
-      $results->addFile(self::$sut . '/result.xml');
+      $this->addResult($results, 'benchExportWithoutRules', 'small, 10 MB', $round);
     }
 
     return $results;
+  }
+
+  /**
+   * Create results from the time of several benchmarks.
+   *
+   * @param array<string, array<string, int|null>> $times
+   *   The time in microseconds, or NULL for a failure, keyed by the method and
+   *   the name of its data.
+   */
+  protected function createNamedResults(array $times): Results {
+    $results = new Results();
+
+    foreach ($times as $method => $variants) {
+      foreach ($variants as $data => $time) {
+        $this->addResult($results, $method, $data, $time === NULL ? NULL : [$time, 10000000]);
+      }
+    }
+
+    return $results;
+  }
+
+  /**
+   * Add 1 PHPBench file with 1 benchmark.
+   *
+   * @param \DrevOps\Sanitizer\Tests\Benchmark\Results $results
+   *   The results to add to.
+   * @param string $method
+   *   The method of the benchmark.
+   * @param string $data
+   *   The name of its data.
+   * @param array{int|float, int|float}|null $round
+   *   The time of 2 calls in microseconds and the memory in bytes, or NULL for
+   *   a failure.
+   */
+  protected function addResult(Results $results, string $method, string $data, ?array $round): void {
+    $result = $round === NULL ? '<errors><error>No connection</error></errors>' : sprintf('<iteration time-net="%d" time-revs="2" mem-peak="%d"/>', $round[0] * 2, $round[1]);
+    File::dump(self::$sut . '/result.xml', sprintf('<phpbench><suite><benchmark class="Bench"><subject name="%s"><variant><parameter-set name="%s"/>%s</variant></subject></benchmark></suite></phpbench>', $method, $data, $result));
+    $results->addFile(self::$sut . '/result.xml');
   }
 
 }
