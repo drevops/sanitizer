@@ -13,6 +13,8 @@ class RasterImage {
    * Largest width or height to create in each format.
    */
   protected const array MAX_SIDES = [
+    // The AVIF library refuses to open an image with a longer side.
+    'avif' => 32768,
     'gif' => 65535,
     'jpg' => 65500,
     'png' => 65535,
@@ -60,7 +62,7 @@ class RasterImage {
    * @param string $path
    *   Path to the original image. Its real format can differ from $format.
    * @param string $format
-   *   Format to create: "gif", "jpg", "png" or "webp".
+   *   Format to create: "avif", "gif", "jpg", "png" or "webp".
    *
    * @return array{int<1, max>, int<1, max>}|null
    *   The width and height, or NULL if PHP cannot create an image of this
@@ -92,7 +94,7 @@ class RasterImage {
    * Create a plain image, with the text in the middle if it fits.
    *
    * @param string $format
-   *   Format to create: "gif", "jpg", "png" or "webp".
+   *   Format to create: "avif", "gif", "jpg", "png" or "webp".
    * @param array{int<1, max>, int<1, max>} $size
    *   The width and height, from measure().
    * @param \DrevOps\Sanitizer\Dummy\DummyText $text
@@ -121,6 +123,7 @@ class RasterImage {
 
     ob_start();
     $is_created = match ($format) {
+      'avif' => @imageavif($image),
       'gif' => imagegif($image),
       'jpg' => imagejpeg($image),
       'png' => imagepng($image),
@@ -132,10 +135,10 @@ class RasterImage {
   }
 
   /**
-   * Tell whether a format needs a true color image. Only the WebP encoder does.
+   * Tell whether the encoder of a format accepts only true color images.
    */
   protected function isTrueColor(string $format): bool {
-    return $format === 'webp';
+    return in_array($format, ['avif', 'webp'], TRUE);
   }
 
   /**
@@ -184,7 +187,7 @@ class RasterImage {
 
     // For content it does not recognize, getimagesize() falls back to formats
     // that it can only read by loading the whole file into memory.
-    if (!preg_match('/^(?:\xFF\xD8\xFF|\x89PNG\r\n\x1A\n|GIF8|RIFF.{4}WEBP)/s', $header)) {
+    if (!preg_match('/^(?:\xFF\xD8\xFF|\x89PNG\r\n\x1A\n|GIF8|RIFF.{4}WEBP|.{4}ftypavi[fs])/s', $header)) {
       return [0, 0];
     }
 

@@ -30,7 +30,7 @@ class DummyGenerator {
    * OfficeDocument has its own list.
    */
   protected const array GENERATED_TYPES = [
-    'csv', 'gif', 'gz', 'html', 'jpg', 'json', 'pdf', 'png', 'rtf',
+    'avif', 'csv', 'gif', 'gz', 'html', 'jpg', 'json', 'pdf', 'png', 'rtf',
     'svg', 'svgz', 'tar', 'tar.gz', 'txt', 'webp', 'xml', 'yml', 'zip',
   ];
 
@@ -75,7 +75,7 @@ class DummyGenerator {
       return $this->readTemplate($extension);
     }
 
-    if (in_array($extension, ['gif', 'jpg', 'png', 'webp'], TRUE)) {
+    if (in_array($extension, ['avif', 'gif', 'jpg', 'png', 'webp'], TRUE)) {
       $size = $this->rasterImage->measure($path, $extension);
 
       if ($size === NULL) {

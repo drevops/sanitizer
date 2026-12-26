@@ -112,7 +112,7 @@ Sanitizer is a PHP command-line app that makes a sanitized copy of a site's data
 - invariants:
   - I11 A dummy holds nothing from the original except the width and height of an image. Enforced: `src/Dummy/SvgImage.php` `parseSize`, `src/Dummy/RasterImage.php` `create`.
   - I12 The declared size of an image is checked against a pixel limit and the available memory before the image is created. The limits apply to each image, and nothing limits the total work of a run. Enforced: `src/Dummy/RasterImage.php` `create`.
-  - I13 `getimagesize()` reads only a file with the signature of a PNG, JPEG, GIF or WebP image, and only the first 64 KB of an SVG drawing are read. Enforced: `src/Dummy/RasterImage.php` `readSize`, `src/Dummy/SvgImage.php` `readSize`.
+  - I13 `getimagesize()` reads only a file with the signature of a PNG, JPEG, GIF, WebP or AVIF image, and only the first 64 KB of an SVG drawing are read. Enforced: `src/Dummy/RasterImage.php` `readSize`, `src/Dummy/SvgImage.php` `readSize`.
   - I14 A file extension selects a template only inside `resources/dummies`. Enforced: `src/Dummy/FileType.php` `fromPath`.
   - I32 The text of a dummy is plain text. It is escaped for the format of the dummy, so it cannot add markup or script. Enforced: `src/Dummy/DummyText.php` `toXml`, `src/Dummy/TextFile.php` `create`, `src/Dummy/PdfDocument.php` `create`.
   - I43 A cached dummy is used only when its file belongs to the user of the run, nobody else can write to it, and its checksum matches the key and the content. A cache directory that belongs to another user or that others can write to is not used. Enforced: `src/Dummy/DummyCache.php` `prepareDirectory`, `read`, `isPrivate`.
