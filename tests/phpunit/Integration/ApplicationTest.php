@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace DrevOps\Sanitizer\Tests\Integration;
 
-use AlexSkrypnyk\File\File;
 use DrevOps\Sanitizer\Application;
 use DrevOps\Sanitizer\Command\UnbuiltCommand;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -44,28 +43,13 @@ final class ApplicationTest extends IntegrationTestCase {
   }
 
   public static function dataProviderUnbuiltCommand(): \Iterator {
-    yield 'export files' => [['export', 'files'], 'export files'];
-    yield 'arguments' => [['export', 'files', 'source', 'target'], 'export files'];
-    yield 'options' => [['export', 'files', '--exclude=tmp', '--profile', 'site', 'source'], 'export files'];
-    yield 'option before the name' => [['--profile=site', 'export', 'files'], 'export files'];
-    yield 'arguments that repeat a command name' => [['export', 'files', 'check', 'db'], 'export files'];
-    yield 'name as a single argument' => [['export files'], 'export files'];
-    yield 'quiet' => [['export', 'files', '--quiet'], 'export files'];
-  }
-
-  public function testUnbuiltCommandLeavesFilesUnchanged(): void {
-    $source = File::mkdir(self::$sut . '/source');
-    File::dump($source . '/private/report.txt', 'Original content');
-
-    $this->runSanitizer(['export', 'files', $source, self::$sut . '/target']);
-    $this->assertProcessFailed();
-
-    $this->runSanitizer(['export', 'files', $source, '--in-place']);
-    $this->assertProcessFailed();
-
-    $this->assertFilesDoNotExist(self::$sut, ['target']);
-    $this->assertCount(1, File::scandir(self::$sut));
-    $this->assertFileContainsString($source . '/private/report.txt', 'Original content');
+    yield 'check files' => [['check', 'files'], 'check files'];
+    yield 'arguments' => [['check', 'files', 'source', 'target'], 'check files'];
+    yield 'options' => [['check', 'files', '--exclude=tmp', '--profile', 'site', 'source'], 'check files'];
+    yield 'option before the name' => [['--profile=site', 'check', 'files'], 'check files'];
+    yield 'arguments that repeat a command name' => [['check', 'files', 'export', 'db'], 'check files'];
+    yield 'name as a single argument' => [['check files'], 'check files'];
+    yield 'quiet' => [['check', 'files', '--quiet'], 'check files'];
   }
 
   #[DataProvider('dataProviderHelp')]

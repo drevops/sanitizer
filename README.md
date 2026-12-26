@@ -26,7 +26,7 @@
 
 ---
 
-Sanitizer is a command-line app that makes a sanitized copy of a site's database and files. `export db`, `check db` and `check files` work. The [specification](spec/spec-sanitizer.html) describes `export files`.
+Sanitizer is a command-line app that makes a sanitized copy of a site's database and files. The [specification](spec/spec-sanitizer.html) describes how it works.
 
 ## Installation
 
@@ -236,6 +236,77 @@ The preset leaves this data unchanged. Add a rule to `gdpr_dump` for each item t
 - API keys and other secrets in the `config` table
 - Email addresses in the `config` table, such as the ones that get notifications about updates. Drupal copies the address of the first user there
 - Search indexes of other modules, such as the `search_api_db_*` tables
+
+### Export a files directory
+
+`export files` copies a directory and replaces the content of every file that no rule keeps. Each file stays under its own name, so pages keep working. Sanitizer never changes the source.
+
+To export a files directory:
+
+1. Create `sanitizer.yml` in the current directory. Under `map`, write a line for each group of files. The last line that matches a file wins:
+
+   ```yaml
+   sanitizer:
+     profile: site
+   profiles:
+     site:
+       files:
+         map:
+           "logo.svg": keep
+           "icons/**": keep
+           "**/*.html": {dummy: "A dummy page."}
+           "forms/*.pdf": {file: dummies/form.pdf}
+           "tmp/**": exclude
+   ```
+
+2. Write the copy to a directory that is empty or doesn't exist yet. It has to be outside the source:
+
+   ```bash
+   ./sanitizer.phar export files sites/default/files files-copy
+   ```
+
+3. Confirm that the exit code is 0.
+
+Each line has 1 of these actions:
+
+| Action            | In the copy                                                       |
+|-------------------|-------------------------------------------------------------------|
+| `keep`            | The real content.                                                 |
+| `dummy`           | A generated file of the same type.                                |
+| `{dummy: <text>}` | A generated file with this text.                                  |
+| `{file: <path>}`  | The content of your own file. The path starts from the directory of `sanitizer.yml`. |
+| `exclude`         | Nothing. The file is left out.                                    |
+
+A file that no line matches gets a generated dummy. The [specification](spec/spec-sanitizer.html) lists the dummy of each file type and the rules for wildcards and regular expressions.
+
+To leave out more files in 1 run, use `--exclude` or the `SANITIZER_FILES_EXCLUDE` variable. It wins over every line of `map`:
+
+```bash
+./sanitizer.phar export files --exclude='styles/**,**/*.zip' sites/default/files files-copy
+```
+
+After a complete copy, `export files` prints a report to standard error:
+
+```text
+Files kept: 12
+Files replaced: 340
+Files left out: 25
+Links skipped: 1
+Sockets, pipes and devices skipped: 0
+```
+
+The copy has no empty directories. Files and directories keep their permissions, limited by the umask.
+
+Until the copy is complete, the directory has a file named `.sanitizer-*.tmp`. A failed or interrupted run removes everything it wrote. If that file is still there after a run, the copy is incomplete, so delete it.
+
+The exit code shows the result:
+
+| Exit code | Meaning                                                                              |
+|-----------|--------------------------------------------------------------------------------------|
+| 0         | The copy is complete.                                                                |
+| 1         | A file or a directory can't be read or written.                                      |
+| 2         | The configuration, an option or the target directory is wrong. Nothing was written.  |
+| Over 128  | A signal stopped the run, such as 130 for <kbd>Ctrl-C</kbd>.                         |
 
 ### Check the rules
 
