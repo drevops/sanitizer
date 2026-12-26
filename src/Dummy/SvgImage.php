@@ -56,7 +56,7 @@ class SvgImage {
       $content .= sprintf('<text x="%d" y="%d">%s</text>', self::MARGIN, self::MARGIN + $index * self::LINE_HEIGHT + 9, (new DummyText($line))->toXml());
     }
 
-    $view_width = max(array_map(mb_strwidth(...), $lines)) * self::CHARACTER_WIDTH + 2 * self::MARGIN;
+    $view_width = max(array_map(static fn(string $line): int => mb_strwidth($line, 'UTF-8'), $lines)) * self::CHARACTER_WIDTH + 2 * self::MARGIN;
     $view_height = count($lines) * self::LINE_HEIGHT + 2 * self::MARGIN;
 
     return sprintf('<svg xmlns="http://www.w3.org/2000/svg" width="%s" height="%s" viewBox="0 0 %d %d" font-family="monospace" font-size="10">%s</svg>', $width, $height, $view_width, $view_height, $content) . "\n";

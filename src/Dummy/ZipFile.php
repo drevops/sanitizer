@@ -12,7 +12,7 @@ namespace DrevOps\Sanitizer\Dummy;
 class ZipFile {
 
   /**
-   * 1 January 1980, the first date that the format has.
+   * The first date that the format has, 1 January 1980.
    */
   protected const int DATE = 0x0021;
 

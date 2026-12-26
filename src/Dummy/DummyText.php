@@ -39,6 +39,9 @@ class DummyText implements \Stringable {
     $this->text = $text;
   }
 
+  /**
+   * Get the plain text.
+   */
   #[\Override]
   public function __toString(): string {
     return $this->text;
@@ -51,7 +54,7 @@ class DummyText implements \Stringable {
    *   Markup to write in place of each line break.
    */
   public function toXml(string $line_break = "\n"): string {
-    return str_replace("\n", $line_break, htmlspecialchars($this->text, ENT_XML1 | ENT_QUOTES));
+    return str_replace("\n", $line_break, htmlspecialchars($this->text, ENT_XML1 | ENT_QUOTES, 'UTF-8'));
   }
 
   /**
@@ -74,7 +77,7 @@ class DummyText implements \Stringable {
    * Get the number of characters in the longest word.
    */
   public function getLongestWord(): int {
-    return max(array_map(mb_strlen(...), preg_split('/\s+/', $this->text) ?: ['']));
+    return max(array_map(static fn(string $word): int => mb_strlen($word, 'UTF-8'), preg_split('/\s+/', $this->text) ?: ['']));
   }
 
   /**

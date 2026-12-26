@@ -300,6 +300,8 @@ final class DummyGeneratorTest extends UnitTestCase {
     // The standard fonts have only the characters of Windows-1252.
     yield 'pdf' => ['pdf', 'A dummy page.', 'A dummy page.'];
     yield 'pdf, special characters' => ['pdf', "(a) \\ <b>\nčé € Ж 😀", "(a) \\ <b>\n?é € ? ?"];
+    yield 'escape sequence of Excel' => ['xlsx', 'a_x000A_b _x_', 'a_x005F_x000A_b _x_'];
+    yield 'escape sequence of Excel in another type' => ['docx', 'a_x000A_b', 'a_x000A_b'];
     yield 'line breaks of other systems' => ['txt', "a\r\nb\rc", "a\nb\nc"];
     yield 'control characters' => ['xml', "a\0\x08\x0C\x1B\x7F\u{85}\u{FFFE}b\tc", "ab\tc"];
     yield 'only control characters' => ['docx', "\x01", ''];
@@ -486,7 +488,7 @@ final class DummyGeneratorTest extends UnitTestCase {
 
     preg_match_all('/^\((.*)\) Tj T\*$/m', $pdf, $lines);
 
-    return (string) mb_convert_encoding(stripslashes(implode("\n", $lines[1])), 'UTF-8', 'Windows-1252');
+    return mb_convert_encoding(stripslashes(implode("\n", $lines[1])), 'UTF-8', 'Windows-1252');
   }
 
   protected function readRtf(string $rtf): string {
@@ -495,7 +497,7 @@ final class DummyGeneratorTest extends UnitTestCase {
     $text = preg_replace_callback('/(?:\\\\u-?\d+\?)+/', static function (array $escapes): string {
       preg_match_all('/-?\d+/', $escapes[0], $units);
 
-      return (string) mb_convert_encoding(pack('n*', ...array_map(intval(...), $units[0])), 'UTF-8', 'UTF-16BE');
+      return mb_convert_encoding(pack('n*', ...array_map(intval(...), $units[0])), 'UTF-8', 'UTF-16BE');
     }, $content);
 
     return strtr((string) $text, ['\\line ' => "\n", '\\\\' => '\\', '\{' => '{', '\}' => '}']);

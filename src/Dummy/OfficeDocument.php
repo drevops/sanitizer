@@ -66,6 +66,11 @@ class OfficeDocument {
       default => "\n",
     };
 
+    if ($part === 'xl/sharedStrings.xml') {
+      // Excel reads "_x000A_" as the character with that code.
+      $text = new DummyText((string) preg_replace('/_(?=x[0-9A-F]{4}_)/i', '_x005F_', (string) $text));
+    }
+
     $entries = $this->zipFile->read($template);
     $entries[$part] = $this->replaceText($entries[$part], $text, $line_break);
 

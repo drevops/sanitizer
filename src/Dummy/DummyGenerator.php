@@ -15,8 +15,7 @@ use AlexSkrypnyk\File\File;
 class DummyGenerator {
 
   /**
-   * Directory with a "dummy.<extension>" template for each type that the app
-   * does not write itself.
+   * Directory with the "dummy.<extension>" templates.
    */
   protected const string TEMPLATES_DIR = __DIR__ . '/../../resources/dummies';
 
