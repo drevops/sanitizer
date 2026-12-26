@@ -689,6 +689,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
       - keep</pre>
 <ul>
   <li><strong>A path to a list or a map replaces every value in it</strong>, at any depth. The keys stay. A key with a dot in its name can't be reached, so use the path above it.</li>
+  <li><strong>The longest path wins</strong>, in any order of the lines. With rules for <code>contact</code> and <code>contact.email</code>, the second one replaces the email, and the first one replaces everything else under <code>contact</code>.</li>
   <li><strong>A rule in <code>values</code> can be any replacement</strong> except another <code>jsonData</code> or <code>serializedData</code>. It can't be a list, because <code>when</code> belongs to the column. <code>{column}</code> in a template is still a column of the row.</li>
   <li><strong>A path that a value doesn't have is skipped.</strong> After an export, the report lists the paths that no row had, because one could be a typo.</li>
   <li><strong>A value that can't be read is emptied</strong>, to <code>{}</code> or <code>a:0:{}</code>. That covers damaged data, a single value in place of a list or a map, and a path that leads into a PHP object. The report counts these for each column. PHP objects are never created.</li>
