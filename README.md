@@ -377,18 +377,9 @@ These are the results for a directory of 10,000 made-up files, on the same runne
 
 A dummy takes less time than a copy, because Sanitizer writes a small file and doesn't read the whole original.
 
-## Build the PHAR
-
-To build `dist/sanitizer.phar` from the source code, run the following commands in the project root:
-
-```bash
-composer install
-composer build
-```
-
 ## Contribute
 
-[`CONTRIBUTING.md`](CONTRIBUTING.md) lists the commands that install the dependencies and run the linters and tests. [`RELEASING.md`](RELEASING.md) lists the steps to release a version.
+[`CONTRIBUTING.md`](CONTRIBUTING.md) lists the commands that install the dependencies, run the linters and tests and build the PHAR. [`RELEASING.md`](RELEASING.md) lists the steps to release a version.
 
 ## Security
 

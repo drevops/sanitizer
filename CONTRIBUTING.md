@@ -14,6 +14,8 @@ composer test
 
 To fix the PHP_CodeSniffer and Rector issues that the linters report, run `composer lint-fix`. To write a coverage report to `.logs/`, enable the PCOV or Xdebug extension and run `composer test-coverage`. Xdebug also needs `XDEBUG_MODE=coverage`.
 
+To build `dist/sanitizer.phar` from the source code, run `composer build`.
+
 ### Run the database tests
 
 The tests of `export db` and `check db` need a MySQL or MariaDB server, and are skipped without one. To run them:
@@ -181,7 +183,6 @@ Follow these rules for every pull request:
 The checks come from these workflows:
 
 - `Test PHP`
-- `Audit`, which scans the code with CodeQL
 - `Compare performance`, which runs when a change can affect the speed of the commands
 
 To report a security issue, follow [`SECURITY.md`](SECURITY.md) instead of opening a pull request.
