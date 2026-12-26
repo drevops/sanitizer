@@ -118,12 +118,30 @@ class ProfileLoader {
       $directory,
       $preset,
       $this->getRules($section, 'db', 'gdpr_dump', $path),
-      $this->getRules($section, 'files', 'map', $path),
+      $this->getRules($section, 'files', 'map', $path, ['dummy']),
+      $this->getDummyText($section, $path),
     );
   }
 
   /**
-   * Get the rules from a section that has them under its only key.
+   * Get the text for the generated dummies.
+   *
+   * @param array<mixed> $profile
+   *   The profile's section of the file.
+   * @param string $path
+   *   Where the profile is in the file.
+   */
+  protected function getDummyText(array $profile, string $path): ?string {
+    $files = $this->getMap($profile, 'files', $path) ?? [];
+    $dummy = $this->getMap($files, 'dummy', $path . '.files') ?? [];
+    $path .= '.files.dummy';
+    $this->checkKeys($dummy, ['text'], $path);
+
+    return $this->getText($dummy, 'text', $path);
+  }
+
+  /**
+   * Get the rules from a section.
    *
    * @param array<mixed> $profile
    *   The profile's section of the file.
@@ -133,11 +151,13 @@ class ProfileLoader {
    *   The key of the rules in the section.
    * @param string $path
    *   Where the profile is in the file.
+   * @param list<string> $optional_keys
+   *   The other keys that the section can have.
    *
    * @return array<mixed>|null
    *   The rules, or NULL when the profile doesn't have the section.
    */
-  protected function getRules(array $profile, string $key, string $rules_key, string $path): ?array {
+  protected function getRules(array $profile, string $key, string $rules_key, string $path, array $optional_keys = []): ?array {
     $section = $this->getMap($profile, $key, $path);
 
     if ($section === NULL) {
@@ -145,7 +165,7 @@ class ProfileLoader {
     }
 
     $path .= '.' . $key;
-    $this->checkKeys($section, [$rules_key], $path);
+    $this->checkKeys($section, [$rules_key, ...$optional_keys], $path);
 
     return $this->getMap($section, $rules_key, $path) ?? throw new ConfigException(sprintf('"%s" has no "%s" key.', $path, $rules_key));
   }

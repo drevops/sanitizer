@@ -32,6 +32,7 @@ final class ProfileLoaderTest extends IntegrationTestCase {
               customer: {converters: {email: {converter: randomizeEmail, unknown: ~}}}
               legacy_*: {truncate: true}
         files:
+          dummy: {text: 'A dummy.'}
           map:
             'logo.svg': keep
             'forms/*.pdf': {file: dummies/form.pdf}
@@ -61,6 +62,7 @@ final class ProfileLoaderTest extends IntegrationTestCase {
       ],
     ], $profile->getGdprDump());
     $this->assertSame(['logo.svg' => 'keep', 'forms/*.pdf' => ['file' => 'dummies/form.pdf']], $profile->getFilesMap());
+    $this->assertSame('A dummy.', $profile->dummyText);
   }
 
   public function testLoadKeepsProfilesApart(): void {
@@ -78,6 +80,7 @@ final class ProfileLoaderTest extends IntegrationTestCase {
 
     $this->assertSame('2024', $profile->name);
     $this->assertSame([], $profile->getFilesMap());
+    $this->assertNull($profile->dummyText);
   }
 
   public function testMissingSections(): void {
@@ -120,7 +123,7 @@ final class ProfileLoaderTest extends IntegrationTestCase {
     yield 'unknown app setting' => ['sanitizer: {profiles: site}', 'site', 'Unknown key "profiles" in "sanitizer".'];
     yield 'unknown profile key' => ['profiles: {site: {database: {}}}', 'site', 'Unknown key "database" in "profiles.site".'];
     yield 'unknown db key' => ['profiles: {site: {db: {tables: {}}}}', 'site', 'Unknown key "tables" in "profiles.site.db". Known keys: gdpr_dump.'];
-    yield 'unknown files key' => ['profiles: {site: {files: {maps: {}}}}', 'site', 'Unknown key "maps" in "profiles.site.files". Known keys: map.'];
+    yield 'unknown files key' => ['profiles: {site: {files: {maps: {}}}}', 'site', 'Unknown key "maps" in "profiles.site.files". Known keys: map, dummy.'];
     yield 'unknown key in another profile' => ['profiles: {site: {}, other: {dbs: {}}}', 'site', 'Unknown key "dbs" in "profiles.other".'];
     yield 'profiles as a list' => ['profiles: [site]', 'site', '"profiles" must be a map.'];
     yield 'profile without a value' => ['profiles: {site: }', 'site', '"profiles.site" must be a map.'];
@@ -128,6 +131,9 @@ final class ProfileLoaderTest extends IntegrationTestCase {
     yield 'db without rules' => ['profiles: {site: {db: {}}}', 'site', '"profiles.site.db" has no "gdpr_dump" key.'];
     yield 'gdpr_dump without a value' => ['profiles: {site: {db: {gdpr_dump: }}}', 'site', '"profiles.site.db.gdpr_dump" must be a map.'];
     yield 'files without rules' => ['profiles: {site: {files: {}}}', 'site', '"profiles.site.files" has no "map" key.'];
+    yield 'files dummy without a value' => ['profiles: {site: {files: {map: {}, dummy: }}}', 'site', '"profiles.site.files.dummy" must be a map.'];
+    yield 'unknown files dummy key' => ['profiles: {site: {files: {map: {}, dummy: {txt: a}}}}', 'site', 'Unknown key "txt" in "profiles.site.files.dummy". Known keys: text.'];
+    yield 'empty files dummy text' => ['profiles: {site: {files: {map: {}, dummy: {text: ""}}}}', 'site', '"profiles.site.files.dummy.text" must be a text value.'];
     yield 'files map as a list' => ['profiles: {site: {files: {map: [a]}}}', 'site', '"profiles.site.files.map" must be a map.'];
   }
 

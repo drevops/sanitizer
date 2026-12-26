@@ -41,7 +41,7 @@ class ExportDbCommand extends DatabaseCommand {
       throw new ConfigException(sprintf('The dump file "%s" is a URL, not a path.', $file));
     }
 
-    $report = (new DatabaseExporter())->export($profile->getGdprDump(), $profile->directory, $connection, $file, $profile->preset, $this->getTables($this->structureTablesOption, $input), $this->getTables($this->excludeTablesOption, $input));
+    $report = (new DatabaseExporter())->export($profile->getGdprDump(), $profile->directory, $connection, $file, $profile->preset, $this->getList($this->structureTablesOption, $input, 'table name'), $this->getList($this->excludeTablesOption, $input, 'table name'));
     $this->writeReport($output, $report);
   }
 

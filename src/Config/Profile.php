@@ -23,6 +23,8 @@ final readonly class Profile {
    *   The gdpr-dump configuration, or NULL without a "db" section.
    * @param array<mixed>|null $filesMap
    *   The files map, or NULL without a "files" section.
+   * @param string|null $dummyText
+   *   The text for the generated dummies, or NULL without one.
    */
   public function __construct(
     public string $name,
@@ -30,6 +32,7 @@ final readonly class Profile {
     public ?string $preset = NULL,
     protected ?array $gdprDump = NULL,
     protected ?array $filesMap = NULL,
+    public ?string $dummyText = NULL,
   ) {}
 
   /**

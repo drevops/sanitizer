@@ -758,6 +758,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
   <li><strong>Every other character stands for itself</strong>, so <code>photo[1].jpg</code> and <code>why?.txt</code> are ordinary names.</li>
   <li><strong>The case of the letters <code>A</code> to <code>Z</code> doesn't count.</strong> With <code>'docs/**': keep</code> and then <code>'docs/**/*.pdf': dummy</code>, <code>docs/SCAN.PDF</code> gets a dummy too.</li>
   <li><strong>A pattern matches files, not directories.</strong> <code>tmp/**</code> covers a directory. <code>tmp</code> matches only a file with that name, and <code>tmp/</code> is an error.</li>
+  <li><strong>A pattern that no path can match is an error</strong>, such as <code>./logo.svg</code>, <code>../logo.svg</code> and <code>icons//home.svg</code>.</li>
 </ul>
 <h4 id="files-map-regex">Regular expressions</h4>
 <p>A pattern that starts with <code>/</code> is a regular expression, as in PHP. No path starts with <code>/</code>, so the 2 can't be confused. <code>/invoice-\d+/i</code> matches <code>2024/Invoice-7.pdf</code>.</p>
@@ -793,7 +794,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
 <ul>
   <li><strong>A text is plain text.</strong> It's escaped for each type, so <code>&lt;b&gt;</code> in an HTML dummy shows as those 3 characters. A type that can't show a text, such as audio, ignores it. <a href="#s-files">Section 7</a> lists those types. An empty text is an error.</li>
   <li><strong>A path in <code>file</code> starts from the folder of <code>sanitizer.yml</code></strong>. An absolute path works too.</li>
-  <li><strong>A replacement file is used only for its own type.</strong> With <code>'forms/**': {file: dummies/form.pdf}</code>, <code>forms/leave.pdf</code> gets the project's file and <code>forms/leave.docx</code> gets a generated dummy. Case doesn't count, and <code>jpeg</code> is the same as <code>jpg</code>.</li>
+  <li><strong>A replacement file is used only for its own type.</strong> With <code>'forms/**': {file: dummies/form.pdf}</code>, <code>forms/leave.pdf</code> gets the project's file and <code>forms/leave.docx</code> gets a generated dummy. Case doesn't count, and <code>jpeg</code> is the same as <code>jpg</code>. So are all extensions that share a generated dummy, such as <code>htm</code> and <code>html</code>.</li>
   <li><strong>A line that can never use its file is an error</strong>, such as <code>'forms/*.docx': {file: dummies/form.pdf}</code>.</li>
 </ul>
 <p>The whole map is checked before the first file is read. An unknown action, a wrong pattern and a replacement file that can't be read each end the run with exit code <code>2</code>.</p>
@@ -856,7 +857,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
 </ul>
 
 <h2 id="s-files">7. Exporting files</h2>
-<p class="lead">Every file is still there, under its own name, private files included, so pages keep working. The only ones missing are links and the files that a rule leaves out. A file has its real content only if a <code>keep</code> line says so (section 5). Every other one has dummy content.</p>
+<p class="lead">Every file is still there, under its own name, private files included, so pages keep working. The only ones missing are links, sockets, pipes, devices and the files that a rule leaves out. A file has its real content only if a <code>keep</code> line says so (section 5). Every other one has dummy content.</p>
 <p>The text of a dummy comes from the configuration (section 5). What a dummy looks like depends on the kind of file:</p>
 <table>
   <thead>
@@ -879,7 +880,9 @@ sanitizer export db --profile=migration --database=old_site</pre>
   <li><strong>The type comes from the file's extension.</strong> The real content is opened only to read an image's size.</li>
   <li><strong>Files are copied 1 by 1</strong> and never collected first. A tar archive on standard output needs no space on disk, and the caller can upload each file as it arrives.</li>
   <li><strong>The target directory has to be empty or new</strong>, and outside the source. A failed run removes what it wrote.</li>
-  <li><strong>Links aren't followed.</strong> They're left out and counted.</li>
+  <li><strong>Links aren't followed.</strong> They're left out and counted. <code>&lt;source&gt;</code> itself can be a link.</li>
+  <li><strong>Sockets, pipes and devices are left out</strong>, and counted apart from links.</li>
+  <li><strong>A directory that can't be read ends the run</strong> with exit code <code>1</code>. A file that the site deletes during the run is skipped.</li>
   <li><strong><code>--in-place</code></strong> replaces each file by writing the dummy beside it and renaming it. If it stops halfway, running it again finishes the work.</li>
   <li><strong>Names aren't changed</strong>, so a person's name in a file name stays. File sizes stored in the database no longer match.</li>
 </ul>

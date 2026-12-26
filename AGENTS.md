@@ -124,13 +124,14 @@ runs them with `export db`, and `DumperDatabaseTest` with the streaming export.
 To build one of these commands:
 
 1. Create a class in `src/Command/`, such as `ExportDbCommand.php`, that extends
-   `ProfileCommand`, or `DatabaseCommand` if it needs the database. Give it the
-   same command name. If it overrides
+   `ProfileCommand`, `DatabaseCommand` if it needs the database, or `FilesCommand`
+   if it needs the files rules. Give it the same command name. If it overrides
    `configure()`, it calls the parent method first.
 2. Put the work in `executeProfile()`. It gets the `Profile` of the run:
    `getGdprDump()` and `getFilesMap()` return the rules, and `$directory` is where
    relative paths in them start. `ProfileCommand` turns a `ConfigException` into
-   an error message and exit code 2.
+   an error message and exit code 2. `DatabaseCommand` and `FilesCommand` have this
+   method already: put the work in `executeRules()` or `executeMap()` there.
 3. Add each option that takes a value as a `VariableOption`, which names its
    environment variable. Read it with `resolve()`, so the command line wins.
 4. In `Application::getDefaultCommands()`, replace the command's
@@ -139,10 +140,30 @@ To build one of these commands:
    from the `UnbuiltCommand` cases in the existing tests.
 
 
+### Files rules
+
+`src/Files/` decides what happens to each file. `export files` and `check files`
+will extend `FilesCommand`, so both get the same decisions:
+
+- `FilesMap::create()` checks every line of the map and every `--exclude` path. An
+  error is a `ConfigException` (exit code 2), before the source is read.
+- `FilesMap::decide()` returns a `Decision`: the action, the line that decided and
+  the dummy text or the replacement file. It compares every line with every path,
+  because an expression that PHP can't compare always gives a dummy.
+- `Pattern` is 1 path with wildcards or 1 regular expression.
+- `FileWalker` yields the paths 1 at a time and counts what it leaves out. Never
+  collect them in a list. A directory it can't read is a `FilesException` (exit
+  code 1).
+- `resources/presets/<name>-files.yml` has the lines of a preset. Every preset needs
+  this file.
+
+An error message names the pattern of a line, but never its value.
+
 ### File operations
 
 Use `AlexSkrypnyk\File\File` from `alexskrypnyk/file` for file operations in
-`src/` too.
+`src/` too. `FileWalker` reads directories with PHP's own functions, because the
+library returns a whole list of files.
 
 ### Dummy files
 
@@ -167,9 +188,9 @@ exactly 1 time, because that is what the text replaces.
 To add a type, write it with a small class or add its template, and add a test that
 opens it with a real parser. If it has a text, add it to `dataProviderCustomText()`.
 If not, add it to `dataProviderTypeWithoutText()` and to section 7 of the
-specification. To share a dummy, add the extension to `DummyGenerator::ALIASES`.
-Keep templates small and free of personal metadata and preview pictures, because
-each one is copied many times.
+specification. To share a dummy, add the extension to `FileType::ALIASES`. The files
+map then treats both as the same type. Keep templates small and free of personal
+metadata and preview pictures, because each one is copied many times.
 
 ### Namespace Structure
 

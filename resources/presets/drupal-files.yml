@@ -1,0 +1,10 @@
+# The paths start from Drupal's public files directory.
+
+# Drupal makes these files again. Dummies in their place would be empty, and
+# pages would lose their styles.
+'css/css_*': exclude
+'js/js_*': exclude
+'php/**': exclude
+
+# An empty file would protect nothing, and Drupal doesn't replace one that exists.
+'**/.htaccess': keep

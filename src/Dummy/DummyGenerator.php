@@ -20,29 +20,6 @@ class DummyGenerator {
   protected const string TEMPLATES_DIR = __DIR__ . '/../../resources/dummies';
 
   /**
-   * Extensions that share the dummy of another extension.
-   */
-  protected const array ALIASES = [
-    'htm' => 'html',
-    'jar' => 'zip',
-    'jfif' => 'jpg',
-    'jpe' => 'jpg',
-    'jpeg' => 'jpg',
-    'log' => 'txt',
-    'm4v' => 'mp4',
-    'md' => 'txt',
-    'mpeg' => 'mpg',
-    'oga' => 'ogg',
-    'tbz' => 'tar.bz2',
-    'tbz2' => 'tar.bz2',
-    'text' => 'txt',
-    'tgz' => 'tar.gz',
-    'tsv' => 'csv',
-    'txz' => 'tar.xz',
-    'yaml' => 'yml',
-  ];
-
-  /**
    * Name of the file inside an archive.
    */
   protected const string ARCHIVED_NAME = 'dummy.txt';
@@ -73,7 +50,7 @@ class DummyGenerator {
    *   If the text is not valid UTF-8.
    */
   public function generate(string $path, string $text = DummyText::DEFAULT): string {
-    $extension = $this->getExtension($path);
+    $extension = FileType::fromPath($path);
     $dummy_text = new DummyText($text);
 
     if ($this->officeDocument->supports($extension)) {
@@ -99,17 +76,6 @@ class DummyGenerator {
    */
   protected function createTar(DummyText $text): string {
     return $this->tarFile->create(self::ARCHIVED_NAME, $this->textFile->create('txt', $text));
-  }
-
-  /**
-   * Get the lowercase extension of a file, with aliases resolved.
-   */
-  protected function getExtension(string $path): string {
-    if (!preg_match('/\.(tar\.(?:bz2|gz|xz)|[^.\/]+)$/D', strtolower($path), $matches)) {
-      return '';
-    }
-
-    return self::ALIASES[$matches[1]] ?? $matches[1];
   }
 
   /**
