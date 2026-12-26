@@ -350,11 +350,18 @@ class FilesTarget implements TargetInterface {
    *   The path of the directory, relative to the target.
    */
   protected function checkDirectory(string $path): void {
-    // PHP remembers resolved paths for 2 minutes.
-    clearstatcache(TRUE);
-    $directory = $this->target . ($path === '.' ? '' : '/' . $path);
+    clearstatcache();
+    $directory = $this->target;
+    $is_same = $this->isTarget(@stat($directory));
 
-    if (!$this->isTarget(@stat($this->target)) || realpath($directory) !== $directory) {
+    // This runs for every file. Resolving the whole path would also look at
+    // each directory above the target.
+    foreach ($path === '.' ? [] : explode('/', $path) as $name) {
+      $directory .= '/' . $name;
+      $is_same = $is_same && @filetype($directory) === 'dir';
+    }
+
+    if (!$is_same) {
       throw new FilesException(sprintf('The directory "%s" was moved or replaced during the run.', Report::escapeControls($directory)));
     }
   }
