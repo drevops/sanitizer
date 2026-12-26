@@ -109,7 +109,7 @@ A release of this project starts on your machine, with a version tag. Follow 2 r
 
 Before the first release, set up [release signing](#release-signing). To release a version:
 
-1. Optional: On the repository's **Releases** page, open the draft release and edit its notes.
+1. Optional: On the repository's **Releases** page, open the draft release and edit its notes. Then merge nothing into `main` until the release is published, because each push to `main` replaces the notes of the draft.
 2. On an up-to-date `main`, tag the commit and push the tag:
 
    ```bash
