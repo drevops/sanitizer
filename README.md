@@ -26,7 +26,7 @@
 
 ---
 
-Sanitizer is a command-line app that makes a sanitized copy of a site's database and files. Developers can work with the copy without the personal data of real people. A preset is a set of rules that ships with Sanitizer. The `drupal` preset is for Drupal 8 or later, and you can write your own rules for any other site with MySQL or MariaDB.
+Sanitizer is a command-line tool that makes a sanitized copy of an app's database and files. Developers can work with the copy without the personal data of real people. It works with any app that has a MySQL or MariaDB database, a directory of files or both.
 
 ## What Sanitizer does
 
@@ -103,11 +103,15 @@ With these lines, 5 files change like this:
 
 `photos/team.jpg` isn't in the list, so it gets a dummy. In a path, `*` stands for any characters in a name, and `**` stands for everything in a directory and its subdirectories.
 
-The `drupal` preset has [file rules of its own](docs/drupal-preset.md#rules-for-files), which keep or leave out some files of Drupal.
-
 Sanitizer has dummies for text files, PDF and Office documents, images, archives, audio and video. A file of any other type becomes an empty file. For the details, see [Rules for files](docs/configuration.md#rules-for-files).
 
 The copy can be a directory or a tar archive. If you already have a copy, you can [replace the files in it](docs/export-files.md#sanitize-a-directory-in-place).
+
+### Start from a preset
+
+A preset is a set of rules for 1 framework or content management system. Your own rules add to it and win over it. Sanitizer ships with 1 preset, [`drupal`](docs/drupal-preset.md), which has rules for the database and for files.
+
+Do you use something else? Contribute a preset for it: [open an issue](https://github.com/drevops/sanitizer/issues) or [submit a change](CONTRIBUTING.md#submit-a-change).
 
 ## What Sanitizer doesn't protect
 
