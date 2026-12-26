@@ -96,7 +96,7 @@ The key expires after 2 years. Before then, extend it with `gpg --quick-set-expi
 
 `Release PHP` builds `sanitizer.phar` and attaches it to the release. Its checksum and attestation go in `sanitizer-php-TAG.sha256` and `sanitizer-php-TAG.intoto.jsonl`.
 
-The PHAR is built in the official Composer image, which has both Composer and PHP. `BUILD_IMAGE` in `release-php.yml` pins it by digest, and `vendor-bin/box/composer.lock` pins Box, which writes the PHAR. Renovate updates both in 1 pull request, named after the `build tools` group. It isn't merged automatically, because these tools can change what a release contains. Review it before you merge it.
+The PHAR is built in the official Composer image, which has both Composer and PHP. `BUILD_IMAGE` in `release-php.yml` pins it by digest, and `vendor-bin/box/composer.lock` pins Box, which writes the PHAR. Renovate updates both in 1 pull request, named after the `build tools` group. These tools can change what a release contains, so review it before you merge it. Renovate merges no pull request on its own.
 
 Then the workflow publishes the release.
 

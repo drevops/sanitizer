@@ -1,7 +1,7 @@
 {
     "extends": ["config:recommended"],
     "ignorePaths": ["**/node_modules/**", "**/vendor/**"],
-    "automerge": true,
+    "automerge": false,
     "rangeStrategy": "bump",
     "dependencyDashboard": {
         "enabled": true
@@ -12,11 +12,7 @@
     "minimumReleaseAgePackageManagerSync": true,
     "internalChecksFilter": "strict",
     "lockFileMaintenance": {
-        "enabled": true,
-        "automerge": true
-    },
-    "vulnerabilityAlerts": {
-        "automerge": false
+        "enabled": true
     },
     "packageRules": [
         {
@@ -40,25 +36,18 @@
             "groupSlug": "all"
         },
         {
-            "matchPackageNames": ["*"],
-            "matchUpdateTypes": ["major"],
-            "automerge": false
-        },
-        {
             "matchManagers": ["composer"],
             "matchFileNames": ["composer.json"],
             "matchDepTypes": ["require"],
             "groupName": "runtime dependencies",
-            "groupSlug": "runtime",
-            "automerge": false
+            "groupSlug": "runtime"
         },
         {
             "description": "Box, Composer and PHP create the PHAR of a release",
             "matchFileNames": ["vendor-bin/box/**", ".github/workflows/release-php.yml"],
             "matchManagers": ["composer", "custom.regex"],
             "groupName": "build tools",
-            "groupSlug": "build-tools",
-            "automerge": false
+            "groupSlug": "build-tools"
         }
     ],
     "customManagers": [

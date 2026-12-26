@@ -39,11 +39,26 @@ final class PipelineConfigurationTest extends IntegrationTestCase {
     $rule = end($renovate['packageRules']);
 
     $this->assertSame(['vendor-bin/box/**', '.github/workflows/release-php.yml'], $rule['matchFileNames']);
-    $this->assertFalse($rule['automerge']);
+    $this->assertSame('build-tools', $rule['groupSlug']);
 
     foreach (['release-php', 'test-php'] as $index => $name) {
       $this->assertMatchesRegularExpression('~' . $renovate['customManagers'][$index]['matchStrings'][0] . '~', File::read(self::$root . '/.github/workflows/' . $name . '.yml'));
     }
+  }
+
+  public function testUpdatesWaitForReview(): void {
+    $values = [];
+    $renovate = $this->readJson('renovate.json');
+
+    array_walk_recursive($renovate, static function (mixed $value, int|string $key) use (&$values): void {
+      if (str_contains(strtolower((string) $key), 'automerge')) {
+        $values[] = [$key, $value];
+      }
+    });
+
+    $this->assertSame([['automerge', FALSE]], $values);
+    $this->assertFalse($renovate['automerge']);
+    $this->assertSame(['config:recommended'], $renovate['extends']);
   }
 
   public function testJobsWithProjectCodeHaveNoSecrets(): void {
@@ -87,6 +102,19 @@ final class PipelineConfigurationTest extends IntegrationTestCase {
     foreach (['\\', '<', '*', '_', '&', '[', '@', '`', ':', '.'] as $character) {
       $this->assertStringContainsString($character, $escapes);
     }
+  }
+
+  public function testAuthorsInReleaseNotesAreLogins(): void {
+    $configuration = Yaml::parseFile(self::$root . '/.github/release-drafter.yml');
+    $this->assertIsArray($configuration);
+    // Without a template of its own, a change uses the default one, which has
+    // the names of the authors.
+    $this->assertArrayHasKey('pr-template', $configuration);
+    $this->assertArrayHasKey('commit-template', $configuration);
+
+    preg_match_all('/\$\w*(?:AUTHOR|CONTRIBUTOR)\w*/', Yaml::dump($configuration, 10), $matches);
+    $this->assertSame(['$PR_AUTHOR'], $matches[0]);
+    $this->assertSame('- $CHANGE_TITLE $PR_AUTHOR ($CHANGE_REFERENCE)', $configuration['pr-template']);
   }
 
   /**

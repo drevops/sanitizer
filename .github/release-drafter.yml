@@ -1,7 +1,10 @@
 name-template: '$RESOLVED_VERSION'
 tag-template: '$RESOLVED_VERSION'
 include-commits: true
-change-template: '- $CHANGE_TITLE $CHANGE_AUTHORS ($CHANGE_REFERENCE)'
+# The author of a pull request is a GitHub login. The other author variables can
+# print the name from a Git commit, which nothing escapes.
+pr-template: '- $CHANGE_TITLE $PR_AUTHOR ($CHANGE_REFERENCE)'
+commit-template: '- $CHANGE_TITLE ($CHANGE_REFERENCE)'
 # Authors can edit a merged PR's title, so '[' blocks links and images, '@'
 # blocks mentions, ':' and '.' block bare URLs and '`' stops a code span from
 # hiding a '['.
@@ -15,5 +18,3 @@ template: |
   $CHANGES
 
   **Full Changelog**: https://github.com/$OWNER/$REPOSITORY/compare/$PREVIOUS_TAG...$RESOLVED_VERSION
-
-  $CONTRIBUTORS
