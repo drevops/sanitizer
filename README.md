@@ -524,25 +524,21 @@ The following table shows the median of 3 runs on a 10 GB database with made-up 
 
 | Dump                                 | Time | Peak memory | Dump size |
 |--------------------------------------|------|-------------|-----------|
-| `mysqldump`                          | 48 s | 14 MB       | 7.8 GB    |
-| `export db` without rules            | 55 s | 42 MB       | 7.8 GB    |
-| `export db` with the `drupal` preset | 41 s | 39 MB       | 5.0 GB    |
+| `mysqldump`                          | 92 s | 14 MB       | 7.8 GB    |
+| `export db` without rules            | 95 s | 35 MB       | 7.8 GB    |
+| `export db` with the `drupal` preset | 73 s | 35 MB       | 5.0 GB    |
 
 The server was MySQL 8.4. It ran with both programs on 1 GitHub-hosted runner that has 4 CPUs and 16 GB of memory. To measure on your own machine, follow [Run the benchmark](CONTRIBUTING.md#run-the-benchmark).
 
-The `unique` parameter of a converter keeps every value in memory. These are the results for 1 table with 5 million rows and 1 replaced column:
+The memory doesn't grow with the number of rows, but the replacement changes the time. These are the results for 1 table with 5 million rows and 1 replaced column:
 
-| Rule for the column                       | Time | Peak memory |
-|-------------------------------------------|------|-------------|
-| `randomizeEmail`                          | 10 s | 38 MB       |
-| `randomizeEmail` with `unique: true`      | 13 s | 660 MB      |
-| `chain` that puts the row ID in the value | 9 s  | 38 MB       |
+| Replacement                   | Time | Peak memory |
+|-------------------------------|------|-------------|
+| `template` with the row ID    | 13 s | 34 MB       |
+| `randomizeEmail`              | 14 s | 34 MB       |
+| `faker` with an email address | 64 s | 34 MB       |
 
-For a large table, build the value from the row ID, as the `drupal` preset does for `mail`. Each row then gets its own value without `unique`. If you need `unique`, set the PHP `memory_limit` higher than the memory it uses:
-
-```bash
-php -d memory_limit=2G sanitizer.phar export db dump.sql
-```
+For a large table, use `faker` only when the values have to look real.
 
 ## Build the PHAR
 
