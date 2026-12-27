@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DrevOps\Sanitizer\Database;
 
+use DrevOps\Sanitizer\Files\OpenFileTrait;
 use DrevOps\Sanitizer\Process\CleanupProcess;
 use Symfony\Component\Process\Process;
 
@@ -18,22 +19,35 @@ use Symfony\Component\Process\Process;
  */
 class DumpTarget {
 
+  use OpenFileTrait;
+
   /**
    * Removes the file in its first argument.
    */
   protected const string CLEANUP_SCRIPT = 'rm -f -- "$1"';
 
   /**
-   * The mode bits with the type of a file, and their values for 2 types.
+   * The mode bits with the type of a file, and their values for 3 types.
    */
   protected const int TYPE_MASK = 0170000;
   protected const int TYPE_LINK = 0120000;
   protected const int TYPE_PIPE = 0010000;
+  protected const int TYPE_FILE = 0100000;
+
+  /**
+   * The highest number of links to follow to the file.
+   */
+  protected const int MAX_LINKS = 40;
 
   /**
    * The permission bits that let other users write.
    */
   protected const int WRITABLE_BY_OTHERS = 0022;
+
+  /**
+   * The permissions of a new file.
+   */
+  protected const int PERMISSIONS = 0600;
 
   /**
    * The open file.
@@ -87,11 +101,19 @@ class DumpTarget {
       return $this->file = $this->createTemporary();
     }
 
-    $file = $this->openFile($this->path, 'wb');
+    // This mode keeps the content of a file that replaces the path before it is
+    // opened.
+    $file = $this->openFile($this->path, 'cb');
     $this->file = $file;
+    $status = fstat($file);
+
+    if ($status === FALSE || ($status['mode'] & static::TYPE_MASK) === static::TYPE_FILE) {
+      throw new \RuntimeException(sprintf('Cannot write "%s", because it was replaced during the run.', $this->path));
+    }
+
     // A link can lead to a pipe, and the pipe can be replaced before it is
     // opened.
-    $this->checkOwner(realpath($this->path) ?: $this->path, fstat($file));
+    $this->checkOwner(realpath($this->path) ?: $this->path, $status);
 
     return $file;
   }
@@ -185,19 +207,12 @@ class DumpTarget {
    *   The open file.
    */
   protected function createTemporary(): mixed {
-    // A rename would replace a link instead of the file that it points to.
-    $target = is_link($this->path) ? realpath($this->path) : $this->path;
-
-    if ($target === FALSE) {
-      throw new \RuntimeException(sprintf('Cannot write "%s", because it is a link to a missing file.', $this->path));
-    }
-
-    $this->target = $target;
-    $temporary = dirname($target) . '/.sanitizer-' . bin2hex(random_bytes(8)) . '.tmp';
+    $this->target = $this->resolveLinks();
+    $temporary = dirname($this->target) . '/.sanitizer-' . bin2hex(random_bytes(8)) . '.tmp';
 
     // The process starts first, so the file never exists without it.
     $this->cleanupProcess->start(static::CLEANUP_SCRIPT, [$temporary]);
-    $umask = umask(0177);
+    $umask = umask(~static::PERMISSIONS & 0777);
 
     try {
       $file = $this->openFile($temporary, 'xb');
@@ -207,8 +222,69 @@ class DumpTarget {
     }
 
     $this->temporary = $temporary;
+    $this->protectFile($file, $temporary);
 
     return $file;
+  }
+
+  /**
+   * Take the access of other users to a new file away.
+   *
+   * On Linux, a default ACL of the directory replaces the umask.
+   *
+   * @param resource $file
+   *   The open file.
+   * @param string $path
+   *   The path that it was opened with.
+   */
+  protected function protectFile(mixed $file, string $path): void {
+    $status = fstat($file);
+
+    if ($status !== FALSE && ($status['mode'] & 0777) === static::PERMISSIONS) {
+      return;
+    }
+
+    // The search for the open file can cause warnings that have no effect.
+    set_error_handler(static fn(): bool => TRUE);
+
+    try {
+      $this->setOpenFilePermissions($file, $path, static::PERMISSIONS);
+    }
+    finally {
+      restore_error_handler();
+    }
+  }
+
+  /**
+   * Get the path to the file behind the links, and check who owns each link.
+   *
+   * A rename would replace a link instead of the file that it points to.
+   */
+  protected function resolveLinks(): string {
+    $path = $this->path;
+    clearstatcache(TRUE);
+
+    for ($count = 0; is_link($path) && $count < static::MAX_LINKS; $count++) {
+      $this->checkOwner($path, lstat($path));
+      $link = (string) readlink($path);
+      $path = str_starts_with($link, '/') ? $link : dirname($path) . '/' . $link;
+    }
+
+    if (is_link($path)) {
+      throw new \RuntimeException(sprintf('Cannot write "%s", because it leads through more than %s links.', $this->path, static::MAX_LINKS));
+    }
+
+    if ($count === 0) {
+      return $path;
+    }
+
+    $directory = realpath(dirname($path));
+
+    if ($directory === FALSE || !is_file($path)) {
+      throw new \RuntimeException(sprintf('Cannot write "%s", because it is a link to a missing file.', $this->path));
+    }
+
+    return rtrim($directory, '/') . '/' . basename($path);
   }
 
   /**

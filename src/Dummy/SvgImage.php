@@ -92,18 +92,35 @@ class SvgImage {
    *   The width and height, or NULL if they cannot be read.
    */
   protected function readSize(string $path): ?array {
-    $content = (string) preg_replace('/<!--.*?-->/s', '', $this->readStart($path));
+    $content = $this->removeComments($this->readStart($path));
 
     if (!preg_match('/<(?:[\w-]+:)?svg(?=[\s>\/])((?:[^>"\']++|"[^"]*+"|\'[^\']*+\')*+)>/', $content, $root)) {
       return NULL;
     }
 
-    preg_match_all('/([\w:.-]+)\s*=\s*(?|"([^"]*)"|\'([^\']*)\')/', $root[1], $matches);
+    // Without the check before a name, a long name is read again from each of
+    // its characters.
+    preg_match_all('/(?<![\w:.-])([\w:.-]+)\s*=\s*(?|"([^"]*)"|\'([^\']*)\')/', $root[1], $matches);
     $attributes = array_combine($matches[1], $matches[2]);
     $view_box = preg_split('/[\s,]+/', trim($attributes['viewBox'] ?? '')) ?: [];
 
     return $this->parseSize($attributes['width'] ?? '', $attributes['height'] ?? '')
       ?? $this->parseSize($view_box[2] ?? '', $view_box[3] ?? '');
+  }
+
+  /**
+   * Remove the comments, except one without an end.
+   */
+  protected function removeComments(string $content): string {
+    $result = '';
+    $position = 0;
+
+    while (($start = strpos($content, '<!--', $position)) !== FALSE && ($end = strpos($content, '-->', $start + 4)) !== FALSE) {
+      $result .= substr($content, $position, $start - $position);
+      $position = $end + 3;
+    }
+
+    return $result . substr($content, $position);
   }
 
   /**

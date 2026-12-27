@@ -54,6 +54,28 @@ final class ApplicationTest extends IntegrationTestCase {
     $this->assertProcessErrorOutputContains('ignored: 1');
   }
 
+  #[DataProvider('dataProviderAutoloader')]
+  public function testAutoloader(bool $has_own, string $expected): void {
+    $directory = self::$sut . '/first/second';
+    File::copy('bin/sanitizer', $directory . '/bin/sanitizer');
+    $code = "<?php\nnamespace DrevOps\\Sanitizer;\nclass Application {\n  public function run(): void {\n    echo '%s';\n  }\n}\n";
+    File::dump(self::$sut . '/autoload.php', sprintf($code, 'outer'));
+
+    if ($has_own) {
+      File::dump($directory . '/vendor/autoload.php', sprintf($code, 'own'));
+    }
+
+    $this->processRun('php', [$directory . '/bin/sanitizer']);
+
+    $this->assertProcessSuccessful();
+    $this->assertSame($expected, $this->processGet()->getOutput());
+  }
+
+  public static function dataProviderAutoloader(): \Iterator {
+    yield 'checkout' => [TRUE, 'own'];
+    yield 'installed package' => [FALSE, 'outer'];
+  }
+
   #[DataProvider('dataProviderInvalidName')]
   public function testInvalidName(array $arguments, string $expected_error): void {
     $this->runSanitizer($arguments);

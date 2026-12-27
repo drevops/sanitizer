@@ -279,8 +279,12 @@ Copy `dump.sql` and `files-copy` to the root directory of the local project, the
 2. Load the dump:
 
    ```bash
-   $(vendor/bin/drush sql:connect) < dump.sql
+   vendor/bin/drush sql:query --file="$PWD/dump.sql"
    ```
+
+   `dr` can't load a file. With Drush 15, use `$(vendor/bin/dr sql:connect) < dump.sql`.
+
+   **Caution:** The command for Drush 15 has the password of the local database in it, and other users of the machine can see it while the command runs.
 
 3. Copy the files. `-f` replaces the read-only `.htaccess` file:
 

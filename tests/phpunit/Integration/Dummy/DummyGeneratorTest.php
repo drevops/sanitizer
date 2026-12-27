@@ -10,6 +10,7 @@ use DrevOps\Sanitizer\Dummy\DummyText;
 use DrevOps\Sanitizer\Dummy\OfficeDocument;
 use DrevOps\Sanitizer\Dummy\PdfDocument;
 use DrevOps\Sanitizer\Dummy\RasterImage;
+use DrevOps\Sanitizer\Dummy\SvgImage;
 use DrevOps\Sanitizer\Dummy\TarFile;
 use DrevOps\Sanitizer\Dummy\TextFile;
 use DrevOps\Sanitizer\Dummy\ZipFile;
@@ -30,6 +31,7 @@ use Symfony\Component\Process\ExecutableFinder;
 #[CoversClass(OfficeDocument::class)]
 #[CoversClass(PdfDocument::class)]
 #[CoversClass(RasterImage::class)]
+#[CoversClass(SvgImage::class)]
 #[CoversClass(TarFile::class)]
 #[CoversClass(TextFile::class)]
 #[CoversClass(ZipFile::class)]
@@ -66,6 +68,24 @@ final class DummyGeneratorTest extends IntegrationTestCase {
     yield 'GD without JPEG' => ['disable_functions=imagejpeg', 'jpg', 20, 10];
     yield 'low memory limit' => ['memory_limit=32M', 'png', 6000, 6000];
     yield 'rows rounded up to 2 memory pages' => ['memory_limit=64M', 'png', 4097, 12000];
+  }
+
+  #[DataProvider('dataProviderSvgSpeed')]
+  public function testSvgSpeed(string $content): void {
+    $original = self::$tmp . '/original.svg';
+    File::dump($original, $content);
+
+    // PHP can have no compiler for expressions, which makes them much slower.
+    $code = 'require "vendor/autoload.php"; $start = hrtime(TRUE); (new DrevOps\Sanitizer\Dummy\SvgImage())->measure($argv[1]); echo (hrtime(TRUE) - $start) / 1e9;';
+    $this->processRun('php', ['-d', 'pcre.jit=0', '-r', $code, $original]);
+
+    $this->assertProcessSuccessful();
+    $this->assertLessThan(0.5, (float) $this->processGet()->getOutput());
+  }
+
+  public static function dataProviderSvgSpeed(): \Iterator {
+    yield 'long name' => ['<svg ' . str_repeat('a', 65000) . ' !="">'];
+    yield 'comments without an end' => [str_repeat('<!--', 16000) . '->'];
   }
 
   #[DataProvider('dataProviderMedia')]
