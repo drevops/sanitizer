@@ -201,6 +201,8 @@ final class DummyGeneratorTest extends UnitTestCase {
     yield 'view box with commas' => ['<svg viewBox="0,0, 24,12"/>', '24', '12'];
     yield 'relative size with a view box' => ['<svg width="100%" height="100%" viewBox="0 0 24 12"/>', '24', '12'];
     yield 'prefixed root' => ['<?xml version="1.0"?><svg:svg xmlns:svg="http://www.w3.org/2000/svg" width="3" height="4"/>', '3', '4'];
+    yield 'root between 2 comments' => ['<!-- <svg width="1" height="1"> --><svg width="3" height="4"/><!-- -->', '3', '4'];
+    yield 'comment without an end' => ['<svg width="3" height="4"/><!-- ', '3', '4'];
     yield 'root in a comment' => ['<!-- <svg width="1" height="1"> --><svg width="3" height="4"/>', '3', '4'];
     yield 'sizes in another attribute' => ['<svg data-a="> width=\'1\' height=\'1\'" stroke-width="9" width="3" height="4"/>', '3', '4'];
     yield 'compressed' => ['<svg width="3" height="4"/>', '3', '4', TRUE];
