@@ -270,6 +270,10 @@ class DumpTarget {
       $path = str_starts_with($link, '/') ? $link : dirname($path) . '/' . $link;
     }
 
+    if (is_link($path)) {
+      throw new \RuntimeException(sprintf('Cannot write "%s", because it leads through more than %s links.', $this->path, static::MAX_LINKS));
+    }
+
     if ($count === 0) {
       return $path;
     }

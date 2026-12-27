@@ -272,6 +272,35 @@ final class DumpTargetTest extends IntegrationTestCase {
     yield 'directory that others cannot write to' => [0755, FALSE];
   }
 
+  #[DataProvider('dataProviderLinkChain')]
+  public function testLinkChain(int $links, bool $is_refused): void {
+    File::dump($this->directory . '/link0.sql', 'existing');
+
+    for ($number = 1; $number <= $links; $number++) {
+      symlink(sprintf('link%s.sql', $number - 1), sprintf('%s/link%s.sql', $this->directory, $number));
+    }
+
+    $file = sprintf('%s/link%s.sql', $this->directory, $links);
+
+    if ($is_refused) {
+      $this->expectException(\RuntimeException::class);
+      $this->expectExceptionMessage(sprintf('Cannot write "%s", because it leads through more than 40 links.', $file));
+    }
+
+    try {
+      $this->writeDump($file);
+    }
+    finally {
+      $this->assertSame($is_refused ? 'existing' : 'dump', File::read($this->directory . '/link0.sql'));
+      $this->assertTrue(is_link($this->directory . '/link1.sql'));
+    }
+  }
+
+  public static function dataProviderLinkChain(): \Iterator {
+    yield 'highest number' => [40, FALSE];
+    yield 'too many' => [41, TRUE];
+  }
+
   public function testReplacedBeforeOpen(): void {
     $file = $this->directory . '/dump.sql';
     (new Process(['mkfifo', $file]))->mustRun();
@@ -334,7 +363,7 @@ final class DumpTargetTest extends IntegrationTestCase {
     yield 'missing directory' => ['missing/dump.sql', 'Cannot write "%s": No such file or directory.'];
     yield 'directory' => ['directory', 'Cannot write "%s": Is a directory.'];
     yield 'link to a missing file' => ['link.sql', 'Cannot write "%s", because it is a link to a missing file.'];
-    yield 'link to itself' => ['loop.sql', 'Cannot write "%s", because it is a link to a missing file.'];
+    yield 'link to itself' => ['loop.sql', 'Cannot write "%s", because it leads through more than 40 links.'];
   }
 
   public function testCommitWithoutOpen(): void {
