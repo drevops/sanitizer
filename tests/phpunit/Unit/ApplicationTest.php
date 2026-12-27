@@ -34,9 +34,9 @@ final class ApplicationTest extends UnitTestCase {
 
   public static function dataProviderRun(): \Iterator {
     yield 'version' => [new ArgvInput(['sanitizer', '--version']), Command::SUCCESS, 'Sanitizer 1.2.3'];
-    yield 'name in 2 tokens' => [new ArgvInput(['sanitizer', 'check', 'files']), Command::FAILURE, 'Not enough arguments (missing: "source").'];
-    yield 'name in array input' => [new ArrayInput(['command' => 'check files']), Command::FAILURE, 'Not enough arguments (missing: "source").'];
-    yield 'name after the end of options' => [new ArgvInput(['sanitizer', 'help', '--', 'export', 'db']), Command::FAILURE, 'Command "export" is ambiguous.'];
+    yield 'name in 2 tokens' => [new ArgvInput(['sanitizer', 'check', 'files']), Command::INVALID, 'Not enough arguments (missing: "source").'];
+    yield 'name in array input' => [new ArrayInput(['command' => 'check files']), Command::INVALID, 'Not enough arguments (missing: "source").'];
+    yield 'name after the end of options' => [new ArgvInput(['sanitizer', 'help', '--', 'export', 'db']), Command::INVALID, 'Command "export" is ambiguous.'];
   }
 
   public function testRunWithoutInput(): void {
@@ -51,8 +51,65 @@ final class ApplicationTest extends UnitTestCase {
       $_SERVER['argv'] = $argv;
     }
 
-    $this->assertSame(Command::FAILURE, $code);
+    $this->assertSame(Command::INVALID, $code);
     $this->assertStringContainsString('Not enough arguments (missing: "source").', $output->fetch());
+  }
+
+  #[DataProvider('dataProviderRunAsksAboutSimilarName')]
+  public function testRunAsksAboutSimilarName(string $answer, int $expected_code): void {
+    $application = $this->createApplication();
+    $command = new Command('export db');
+    $command->setCode(static fn(): int => Command::FAILURE);
+    $application->addCommand($command);
+
+    $stream = fopen('php://memory', 'r+');
+    $this->assertIsResource($stream);
+    fwrite($stream, $answer);
+    rewind($stream);
+
+    $input = new ArgvInput(['sanitizer', 'exportdb']);
+    $input->setStream($stream);
+    $output = new BufferedOutput();
+
+    $this->assertSame($expected_code, $application->run($input, $output));
+    $this->assertStringContainsString('Do you want to run "export db" instead?', $output->fetch());
+  }
+
+  public static function dataProviderRunAsksAboutSimilarName(): \Iterator {
+    yield 'refused' => ["no\n", Command::INVALID];
+    yield 'no answer' => ['', Command::INVALID];
+    yield 'accepted, the command fails' => ["yes\n", Command::FAILURE];
+  }
+
+  public function testRunTwice(): void {
+    $application = $this->createApplication();
+
+    $this->assertSame(Command::INVALID, $application->run(new ArgvInput(['sanitizer', 'import']), new BufferedOutput()));
+    $this->assertSame(Command::SUCCESS, $application->run(new ArgvInput(['sanitizer', '--version']), new BufferedOutput()));
+
+    $command = new Command('export db');
+    $command->setCode(static fn(): int => Command::FAILURE);
+    $application->addCommand($command);
+
+    $this->assertSame(Command::FAILURE, $application->run(new ArgvInput(['sanitizer', 'export', 'db']), new BufferedOutput()));
+  }
+
+  public function testRunCompletesPartOfName(): void {
+    $output = new BufferedOutput();
+
+    $this->assertSame(Command::SUCCESS, $this->createApplication()->run(new ArgvInput(['sanitizer', '_complete', '-sbash', '-c1', '-a1', '-isanitizer', '-iexpo']), $output));
+    $this->assertStringContainsString('export db', $output->fetch());
+  }
+
+  public function testRunKeepsCodeOfFailedCommand(): void {
+    $application = $this->createApplication();
+    $command = new Command('export db');
+    $command->setCode(static fn(): int => throw new \RuntimeException('The command failed.'));
+    $application->addCommand($command);
+    $output = new BufferedOutput();
+
+    $this->assertSame(Command::FAILURE, $application->run(new ArgvInput(['sanitizer', 'export', 'db']), $output));
+    $this->assertStringContainsString('The command failed.', $output->fetch());
   }
 
   #[DataProvider('dataProviderRunPassesArgumentsToCommand')]

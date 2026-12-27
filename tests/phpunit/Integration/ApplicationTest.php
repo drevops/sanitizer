@@ -76,19 +76,31 @@ final class ApplicationTest extends IntegrationTestCase {
     yield 'installed package' => [FALSE, 'outer'];
   }
 
-  #[DataProvider('dataProviderInvalidName')]
-  public function testInvalidName(array $arguments, string $expected_error): void {
+  #[DataProvider('dataProviderInvalidInput')]
+  public function testInvalidInput(array $arguments, string $expected_error): void {
     $this->runSanitizer($arguments);
 
-    $this->assertSame(1, $this->processGet()->getExitCode());
+    $this->assertSame(2, $this->processGet()->getExitCode());
     $this->assertSame('', $this->processGet()->getOutput());
     $this->assertProcessErrorOutputContains($expected_error);
   }
 
-  public static function dataProviderInvalidName(): \Iterator {
+  public static function dataProviderInvalidInput(): \Iterator {
     yield 'first word only' => [['export'], 'Command "export" is ambiguous.'];
     yield 'unknown second word' => [['export', 'cache'], 'Command "export" is ambiguous.'];
     yield 'unknown command' => [['import', 'db'], 'Command "import" is not defined.'];
+    yield 'similar command' => [['exportdb'], 'Command "exportdb" is not defined.'];
+    yield 'help of an unknown command' => [['help', 'import'], 'Command "import" is not defined.'];
+    yield 'unknown option of export db' => [['export', 'db', '--confg=a.yml'], 'The "--confg" option does not exist.'];
+    yield 'unknown option of check db' => [['check', 'db', '--confg=a.yml'], 'The "--confg" option does not exist.'];
+    yield 'unknown option of export files' => [['export', 'files', 'files', '--confg=a.yml'], 'The "--confg" option does not exist.'];
+    yield 'unknown option of check files' => [['check', 'files', 'files', '--confg=a.yml'], 'The "--confg" option does not exist.'];
+    yield 'unknown option before the name' => [['--confg=a.yml', 'check', 'db'], 'The "--confg" option does not exist.'];
+    yield 'unknown short option' => [['check', 'db', '-x'], 'The "-x" option does not exist.'];
+    yield 'option without its value' => [['check', 'db', '--config'], 'The "--config" option requires a value.'];
+    yield 'missing argument of export files' => [['export', 'files'], 'Not enough arguments (missing: "source").'];
+    yield 'missing argument of check files' => [['check', 'files'], 'Not enough arguments (missing: "source").'];
+    yield 'extra argument' => [['check', 'db', 'dump.sql'], 'No arguments expected for "check db" command, got "dump.sql".'];
   }
 
 }

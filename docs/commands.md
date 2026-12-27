@@ -2,7 +2,7 @@
 
 This page lists every option, variable and exit code of the 4 commands. To learn how to use them, read [Export a database](export-database.md) and [Export files](export-files.md).
 
-An option on the command line wins over its variable. An empty variable counts as not set, and an empty option, such as `--host=`, is an error. An unknown option or a missing argument ends the run with exit code 1, before anything is written.
+An option on the command line wins over its variable. An empty variable counts as not set, and an empty option, such as `--host=`, is an error. An unknown command name, an unknown option or a missing argument ends the run with exit code 2, before anything is written.
 
 ## Options of every command
 
@@ -49,7 +49,7 @@ The exit code of `export db` shows the result:
 |-----------|----------------------------------------------------------------------------|
 | 0         | The dump is complete.                                                      |
 | 1         | Drush, the connection, the disk or the export failed.                      |
-| 2         | The configuration or the value of an option is wrong. Nothing was written. |
+| 2         | The command line or the configuration is wrong. Nothing was written.        |
 | Over 128  | A signal stopped the run, such as 130 for <kbd>Ctrl-C</kbd>.               |
 
 `check db` has these exit codes:
@@ -58,7 +58,7 @@ The exit code of `export db` shows the result:
 |-----------|-------------------------------------------------------|
 | 0         | The rules are valid.                                  |
 | 1         | Drush or the connection failed.                       |
-| 2         | The configuration or the value of an option is wrong. |
+| 2         | The command line or the configuration is wrong.        |
 
 ## `export files`
 
@@ -80,7 +80,7 @@ The exit code shows the result:
 |-----------|--------------------------------------------------------------------------------------|
 | 0         | The copy is complete.                                                                |
 | 1         | A file or a directory can't be read or written.                                      |
-| 2         | The configuration, an option, the target or the cache is wrong. Nothing was written. |
+| 2         | The command line, configuration, target or cache is wrong. Nothing was written.      |
 | Over 128  | A signal stopped the run, such as 130 for <kbd>Ctrl-C</kbd>.                         |
 
 After any code except 0, a directory that `--in-place` changed can still have files with their real content.
@@ -103,4 +103,4 @@ The exit code shows the result:
 |-----------|-----------------------------------------------------------------------------|
 | 0         | The check is complete.                                                      |
 | 1         | The directory or a directory in it can't be read. The output has no totals. |
-| 2         | The configuration or the value of an option is wrong. No file was checked.  |
+| 2         | The command line or the configuration is wrong. No file was checked.         |
