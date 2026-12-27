@@ -59,6 +59,13 @@ class FilesTarget implements TargetInterface {
   protected ?int $umask = NULL;
 
   /**
+   * The type bits of a file mode, and their value for a directory.
+   */
+  protected const int TYPE_MASK = 0170000;
+
+  protected const int TYPE_DIRECTORY = 0040000;
+
+  /**
    * The status of the open target directory.
    *
    * @var array<array-key, int>
@@ -105,11 +112,25 @@ class FilesTarget implements TargetInterface {
       $this->isCreated = TRUE;
     }
 
-    $this->status = $this->call($this->getWriteError(), fn(): array|false => stat($this->target));
+    $this->status = $this->getTargetStatus();
+
+    // The path is resolved, so a link here has replaced the directory.
+    if (($this->status['mode'] & static::TYPE_MASK) !== static::TYPE_DIRECTORY) {
+      throw $this->createReplacedException($this->target);
+    }
+
     $marker = '.sanitizer-' . bin2hex(random_bytes(8)) . '.tmp';
-    fclose($this->call($this->getWriteError(), fn(): mixed => fopen($this->target . '/' . $marker, 'xb')));
+    $handle = $this->call($this->getWriteError(), fn(): mixed => fopen($this->target . '/' . $marker, 'xb'));
+    $marker_status = fstat($handle);
+    fclose($handle);
 
     try {
+      // A new directory and a new file in it have the same owner. The user of
+      // the process can differ from both on a mapped file system.
+      if ($is_new && ($marker_status === FALSE || $marker_status['uid'] !== $this->status['uid'])) {
+        throw $this->createReplacedException($this->target);
+      }
+
       // Of 2 runs that start at the same time, at least 1 finds the marker of
       // the other here. Neither has written anything else yet.
       $this->checkEmpty($marker);
@@ -266,6 +287,16 @@ class FilesTarget implements TargetInterface {
   }
 
   /**
+   * Get the status of the target, without following a link.
+   *
+   * @return array<array-key, int>
+   *   The result of lstat().
+   */
+  protected function getTargetStatus(): array {
+    return $this->call($this->getWriteError(), fn(): array|false => lstat($this->target));
+  }
+
+  /**
    * Tell whether a status is the one of the open target directory.
    *
    * @param array<array-key, int>|false $status
@@ -362,8 +393,15 @@ class FilesTarget implements TargetInterface {
     }
 
     if (!$is_same) {
-      throw new FilesException(sprintf('The directory "%s" was moved or replaced during the run.', Report::escapeControls($directory)));
+      throw $this->createReplacedException($directory);
     }
+  }
+
+  /**
+   * Create the exception for a directory that is no longer the same.
+   */
+  protected function createReplacedException(string $directory): FilesException {
+    return new FilesException(sprintf('The directory "%s" was moved or replaced during the run.', Report::escapeControls($directory)));
   }
 
   /**

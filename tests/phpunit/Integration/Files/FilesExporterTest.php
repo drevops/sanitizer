@@ -238,6 +238,60 @@ final class FilesExporterTest extends IntegrationTestCase {
     $this->assertFileExists(self::$sut . '/outside/a.txt');
   }
 
+  #[DataProvider('dataProviderNewTargetReplaced')]
+  public function testNewTargetReplaced(bool $is_link): void {
+    $moved = self::$sut . '/moved';
+    $other = File::mkdir(self::$sut . '/other-target');
+    $target = new class($this->target, $moved, $other, $is_link) extends FilesTarget {
+
+      public function __construct(string $path, protected string $moved, protected string $other, protected bool $isLink) {
+        parent::__construct($path);
+      }
+
+      /**
+       * Replace the directory right after it is created.
+       *
+       * Only the root user can change an owner, so the status gets another one.
+       */
+      protected function getTargetStatus(): array {
+        if ($this->isLink) {
+          rename($this->target, $this->moved);
+          symlink($this->other, $this->target);
+
+          return parent::getTargetStatus();
+        }
+
+        $status = parent::getTargetStatus();
+        $status['uid']++;
+
+        return $status;
+      }
+
+    };
+
+    File::remove($this->target);
+
+    try {
+      $target->open($this->source);
+      $this->fail('An exception was expected.');
+    }
+    catch (FilesException $exception) {
+      $this->assertStringEndsWith('was moved or replaced during the run.', $exception->getMessage());
+    }
+    finally {
+      $target->close();
+    }
+
+    $this->assertSame([], File::scandir($other));
+    $this->assertSame($is_link, is_link($this->target));
+    $this->assertSame($is_link, file_exists($this->target));
+  }
+
+  public static function dataProviderNewTargetReplaced(): \Iterator {
+    yield 'link' => [TRUE];
+    yield 'directory of another user' => [FALSE];
+  }
+
   public function testTargetReplacedBeforeItsPermissionsAreSet(): void {
     $moved = self::$sut . '/moved';
     $outside = self::$sut . '/outside';
