@@ -49,7 +49,7 @@ The exit code of `export db` shows the result:
 |-----------|----------------------------------------------------------------------------|
 | 0         | The dump is complete.                                                      |
 | 1         | Drush, the connection, the disk or the export failed.                      |
-| 2         | The command line or the configuration is wrong. Nothing was written.        |
+| 2         | The command line or the configuration is wrong. Nothing was written.       |
 | Over 128  | A signal stopped the run, such as 130 for <kbd>Ctrl-C</kbd>.               |
 
 `check db` has these exit codes:
@@ -58,7 +58,7 @@ The exit code of `export db` shows the result:
 |-----------|-------------------------------------------------------|
 | 0         | The rules are valid.                                  |
 | 1         | Drush or the connection failed.                       |
-| 2         | The command line or the configuration is wrong.        |
+| 2         | The command line or the configuration is wrong.       |
 
 ## `export files`
 
@@ -103,4 +103,4 @@ The exit code shows the result:
 |-----------|-----------------------------------------------------------------------------|
 | 0         | The check is complete.                                                      |
 | 1         | The directory or a directory in it can't be read. The output has no totals. |
-| 2         | The command line or the configuration is wrong. No file was checked.         |
+| 2         | The command line or the configuration is wrong. No file was checked.        |
