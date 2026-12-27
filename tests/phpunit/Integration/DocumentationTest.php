@@ -59,6 +59,25 @@ final class DocumentationTest extends IntegrationTestCase {
     }
   }
 
+  public function testDownloadedScripts(): void {
+    $installers = [];
+
+    foreach (['AGENTS.md', 'CONTRIBUTING.md', 'RELEASING.md', 'SECURITY.md', ...self::documentationPages()] as $page) {
+      $markdown = self::documentationRead($page);
+      $this->assertDoesNotMatchRegularExpression('/\b(?:curl|wget)\b[^\n]*\|\s*(?:sudo\s+)?(?:ba|z)?sh\b/', $markdown, $page);
+
+      foreach (self::documentationBlocks($markdown, 'bash') as $block) {
+        if (str_contains($block, 'install.sh')) {
+          $installers[$page] = $block;
+        }
+      }
+    }
+
+    $this->assertSame(['AGENTS.md', 'CONTRIBUTING.md', 'RELEASING.md'], array_keys($installers));
+    $this->assertCount(1, array_unique($installers));
+    $this->assertMatchesRegularExpression('~/releases/download/\d+\.\d+\.\d+/install\.sh\necho "[0-9a-f]{64}  install\.sh" \| shasum -a 256 --check && bash install\.sh github\n$~D', $installers['AGENTS.md']);
+  }
+
   public function testPresetInSpecification(): void {
     $presets = array_values(array_filter(array_map(Yaml::parse(...), self::documentationSpecificationExamples()), static fn(mixed $example): bool => is_array($example) && is_array($example['tables'] ?? NULL) && isset($example['tables']['users_field_data'])));
 

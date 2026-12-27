@@ -20,13 +20,16 @@ Each release workflow publishes from a job that uses the `release` environment. 
 
 The approval covers only the release workflows. Anyone with write access to the repository can publish a GitHub release for an existing tag, so give write access only to people you trust to release.
 
-To create the environment, run the following command in the project's root directory:
+To create the environment, run the following commands in the project's root directory:
 
 ```bash
-curl -fsSL https://getscaffold.dev/install.sh | bash -s -- github
+curl -fsSLO https://github.com/AlexSkrypnyk/scaffold/releases/download/1.10.0/install.sh
+echo "c5cee5d855850188eecb44fbc69e8195bf0b899ef4bda76928483647f3def809  install.sh" | shasum -a 256 --check && bash install.sh github
 ```
 
-The command needs [GitHub CLI](https://cli.github.com) and a GitHub token in `SCAFFOLD_GITHUB_TOKEN`. It applies every section of [GitHub repository setup](https://getscaffold.dev/github), including the `tags` ruleset, which lets only the Maintain and Admin roles create, move or delete tags. When the environment has no reviewers, the command makes the token's user its reviewer. To pick the reviewers, add `--github-release-reviewers=LOGIN1,LOGIN2` to the command. Any option turns off the prompts, so the command also deletes the labels that aren't in its list. To keep them, add `--no-github-labels-prune` too.
+The second command runs the script only if it matches the checksum. Delete `install.sh` afterward.
+
+The second command needs [GitHub CLI](https://cli.github.com) and a GitHub token in `SCAFFOLD_GITHUB_TOKEN`. It applies every section of [GitHub repository setup](https://getscaffold.dev/github), including the `tags` ruleset, which lets only the Maintain and Admin roles create, move or delete tags. When the environment has no reviewers, the command makes the token's user its reviewer. To pick the reviewers, add `--github-release-reviewers=LOGIN1,LOGIN2` to the command. Any option turns off the prompts, so the command also deletes the labels that aren't in its list. To keep them, add `--no-github-labels-prune` too.
 
 Confirm that the output has a `Release environment: created`, `updated` or `unchanged` line before you store a secret in the environment. An environment with deployment rules from before keeps them. Under **Settings > Environments > release**, add a `*.*.*` tag rule when no rule matches your version tags. Then delete every branch rule and every tag rule that matches more than your version tags, such as `*`. Then check that **Required reviewers** lists at least 1 maintainer.
 

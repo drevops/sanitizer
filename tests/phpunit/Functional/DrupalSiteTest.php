@@ -348,6 +348,15 @@ final class DrupalSiteTest extends FunctionalTestCase {
     $this->assertStringContainsString($this->databasePassword, File::read($calls));
     File::remove($calls);
 
+    $commands = array_values(array_filter(array_map(trim(...), self::documentationBlocks(self::documentationRead('README.md'), 'bash')), static fn(string $command): bool => str_contains($command, 'dump.sql') && str_contains($command, 'vendor/bin/')));
+    $this->assertCount(1, $commands);
+    File::dump($this->processCwd . '/dump.sql', "SELECT 1;\n");
+    $this->processRun('bash', ['-c', $commands[0]], [], $variables);
+    $this->assertProcessSuccessful();
+    $this->assertStringContainsString('--defaults-file=', File::read($calls));
+    $this->assertStringNotContainsString($this->databasePassword, File::read($calls));
+    File::remove([$calls, $this->processCwd . '/dump.sql']);
+
     $this->writeConfig('{}');
     $process = new Process($this->getExportCommand(TRUE), $this->processCwd, $variables);
     $programs = '';

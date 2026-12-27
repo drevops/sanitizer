@@ -95,7 +95,8 @@ Keep these rules when you change them:
 in `commit()`, after the whole dump is on the disk. A small `sh` process removes
 the temporary file when the app ends, however it ends. A PHP signal handler can't
 do that: it waits for a blocked query, and many PHP builds have no `pcntl`. The file
-is created only after that process ignores signals.
+is created only after that process ignores signals. PHP opens a path by its name, so
+check the open file with `fstat()` too: another user can replace the path at any time.
 
 `src/Database/Dump/` is the streaming export. Each class has 1 job:
 
@@ -628,13 +629,15 @@ committed to the project.
 ## Configure the GitHub repository
 
 When you are asked to configure the project's GitHub repository (settings,
-labels or branch protection), run the following command in the project root:
+labels or branch protection), run the following commands in the project root:
 
 ```bash
-curl -fsSL https://getscaffold.dev/install.sh | bash -s -- github
+curl -fsSLO https://github.com/AlexSkrypnyk/scaffold/releases/download/1.10.0/install.sh
+echo "c5cee5d855850188eecb44fbc69e8195bf0b899ef4bda76928483647f3def809  install.sh" | shasum -a 256 --check && bash install.sh github
 ```
 
-It needs GitHub CLI (`gh`) and a token in `SCAFFOLD_GITHUB_TOKEN`; it never
-uses the logged-in `gh` account. It leaves the project files untouched. Add
-`--dry-run` to print the changes without making them, and run with `--help`
-for the section options.
+The second command runs the script only if it matches the checksum. Delete
+`install.sh` afterward. The script needs GitHub CLI (`gh`) and a token in
+`SCAFFOLD_GITHUB_TOKEN`; it never uses the logged-in `gh` account. It leaves the
+project files untouched. Add `--dry-run` to print the changes without making
+them, and run with `--help` for the section options.
