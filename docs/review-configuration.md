@@ -13,7 +13,7 @@ The rules in the file can't run PHP code of their own or a shell command. 2 keys
 
 `check db` sends each `where` to the server to check its syntax, but doesn't run it. A valid `where` can still select the wrong rows.
 
-Without connection options, `export db` and `check db` also run the project's own `vendor/bin/drush` or `vendor/bin/dr`. A change to that code isn't visible in `sanitizer.yml`.
+When no option or variable sets the connection, `export db` and `check db` also run the project's own `vendor/bin/drush` or `vendor/bin/dr`. A change to that code isn't visible in `sanitizer.yml`.
 
 ## Changes to the database rules
 

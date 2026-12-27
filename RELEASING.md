@@ -29,7 +29,7 @@ echo "c5cee5d855850188eecb44fbc69e8195bf0b899ef4bda76928483647f3def809  install.
 
 The second command runs the script only if it matches the checksum. Delete `install.sh` afterward.
 
-The second command needs [GitHub CLI](https://cli.github.com) and a GitHub token in `SCAFFOLD_GITHUB_TOKEN`. It applies every section of [GitHub repository setup](https://getscaffold.dev/github), including the `tags` ruleset, which lets only the Maintain and Admin roles create, move or delete tags. When the environment has no reviewers, the command makes the token's user its reviewer. To pick the reviewers, add `--github-release-reviewers=LOGIN1,LOGIN2` to the command. Any option turns off the prompts, so the command also deletes the labels that aren't in its list. To keep them, add `--no-github-labels-prune` too.
+The script needs [GitHub CLI](https://cli.github.com) and a GitHub token in `SCAFFOLD_GITHUB_TOKEN`. It applies every section of [GitHub repository setup](https://getscaffold.dev/github), including the `tags` ruleset, which lets only the Maintain and Admin roles create, move or delete tags. When the environment has no reviewers, the script makes the token's user its reviewer. To pick the reviewers, add `--github-release-reviewers=LOGIN1,LOGIN2` to the second command. Any option turns off the prompts, so the script also deletes the labels that aren't in its list. To keep them, add `--no-github-labels-prune` too.
 
 Confirm that the output has a `Release environment: created`, `updated` or `unchanged` line before you store a secret in the environment. An environment with deployment rules from before keeps them. Under **Settings > Environments > release**, add a `*.*.*` tag rule when no rule matches your version tags. Then delete every branch rule and every tag rule that matches more than your version tags, such as `*`. Then check that **Required reviewers** lists at least 1 maintainer.
 
@@ -97,11 +97,13 @@ The key expires after 2 years. Before then, extend it with `gpg --quick-set-expi
 
 ### PHP release asset
 
-`Release PHP` builds `sanitizer.phar` and attaches it to the release. Its checksum and attestation go in `sanitizer-php-TAG.sha256` and `sanitizer-php-TAG.intoto.jsonl`.
+`Release PHP` builds `sanitizer.phar`, attaches it to the release and publishes the release. It also attaches these files:
+
+- `sanitizer-php-TAG.sha256`, the checksum
+- `sanitizer-php-TAG.sha256.asc`, the signature of the checksum file
+- `sanitizer-php-TAG.intoto.jsonl`, the attestation
 
 The PHAR is built in the official Composer image, which has both Composer and PHP. `BUILD_IMAGE` in `release-php.yml` pins it by digest, and `vendor-bin/box/composer.lock` pins Box, which writes the PHAR. Renovate updates both in 1 pull request, named after the `build tools` group. These tools can change what a release contains, so review it before you merge it. Renovate merges no pull request on its own.
-
-Then the workflow publishes the release.
 
 ## Release a version
 

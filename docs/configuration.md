@@ -44,7 +44,7 @@ Sanitizer checks the keys of every profile in each run. An unknown key is an err
 
 ## Rules for tables
 
-Each entry in `tables` is for the table with that name. In a name, `*` stands for any characters, and upper and lower case differ. In the names of columns, they're the same. An entry is 1 of these words, or a group of keys:
+Each entry in `tables` is for the table with that name. In a name, `*` stands for any characters, and upper and lower case differ. In the name of a column, case doesn't matter. An entry is 1 of these words, or a group of keys:
 
 | Word        | In the dump                 |
 |-------------|-----------------------------|
@@ -76,6 +76,8 @@ tables:
 ```
 
 YAML needs quotes around a name that starts with `*`.
+
+A view has no rows of its own, so it can only have `keep` or `exclude`. Anything else under its exact name is an error, such as `structure` or `columns`. A name with `*` that matches a view leaves it in the dump, unless its word or `mode` is `exclude`.
 
 ### Export only some tables
 
@@ -171,7 +173,7 @@ Follow these rules when you choose a replacement:
 
 - A value that is `NULL` in the site stays `NULL`, whatever the replacement. An empty text stays empty with the 3 `randomize` replacements, `jsonData` and `serializedData`.
 - For a column with a unique index, use `template` with the ID of the row. Random and made-up values can repeat, and a dump with a repeated value fails to load.
-- `randomizeText`, `randomizeEmail` and `serializedData` need a text or binary column. `randomizeNumber` also works on numbers, and `jsonData` on `JSON` columns.
+- The 3 `randomize` replacements, `jsonData` and `serializedData` work on text and binary columns. `randomizeNumber` also works on number columns, and `jsonData` on `JSON` columns.
 - A spatial or vector column takes only `setNull` and `keep`.
 - A generated column can't have a rule. Write the rule for the columns that the server fills it from.
 - A new value that doesn't fit its column ends the run with an error.
@@ -189,7 +191,7 @@ columns:
 
 The value of `label` for row 7 is `Customer 7 of {shop}`.
 
-`{column}` writes the real value, so use only columns without personal data. A column that has a rule of its own is an error there.
+`{column}` writes the real value, so use only columns without personal data. A binary column, a generated column or a column with a rule other than `keep` is an error there.
 
 ### Use Faker
 
@@ -286,7 +288,7 @@ Follow these rules for a list:
 - With several columns in `when`, a row has to match all of them.
 - To match `NULL`, write `null`.
 
-`when` compares the real values. Text has to match exactly, with upper and lower case.
+`when` compares the real values. Text has to match exactly, with upper and lower case. A binary or generated column in `when` is an error.
 
 ### Values inside JSON and serialized PHP
 
@@ -315,7 +317,7 @@ These rules apply to `values`:
 - A key with a dot in its name can't be reached. Use the path of the key that holds it, which replaces everything in that key.
 - Each rule can be any replacement except `jsonData` and `serializedData`. It can't have `when`.
 
-If Sanitizer can't read the JSON or the serialized PHP of a row, the dump has an empty structure in its place. The report that `export db` prints counts these rows, and it lists the paths that no row had.
+If Sanitizer can't read the JSON or the serialized PHP of a row, the dump has `{}` or `a:0:{}` in its place. The same happens when a path leads into a PHP object or a single value, such as `contact.email` in a row where `contact` is a text. The report that `export db` prints counts these rows, and it lists the paths that no row had.
 
 ## Rules for files
 
@@ -326,7 +328,7 @@ Sanitizer replaces the content of every file with a dummy, which is a small gene
 - Before the colon, a pattern says which files the rule is for, such as `'forms/*.pdf'`.
 - After the colon, an action says what the copy gets in place of those files, such as `exclude`. `file` needs a path and `dummy` can have a text, each on the next line.
 
-This example uses each of the 5 actions:
+This example uses the 4 actions, and `dummy` both with and without a text:
 
 ```yaml
 files:
@@ -350,7 +352,7 @@ The rules have these results:
 | `'forms/*.pdf'`  | `file` with a path    | The PDF files in `forms`  | The content of your own file, `dummies/form.pdf`. |
 | `'tmp/**'`       | `exclude`             | Everything in `tmp`       | Nothing. The files are left out.                  |
 
-The path of your own file starts from the directory of `sanitizer.yml`. Create this file yourself. It replaces only files of its own type. If the pattern is `'forms/**'`, `forms/leave.docx` gets a dummy.
+The path of your own file starts from the directory of `sanitizer.yml`. Create this file yourself. It replaces only files of its [own type](#extensions-that-share-a-type). With the pattern `'forms/**'` and the same PDF, `forms/leave.docx` gets a dummy.
 
 ### When 2 rules match a file
 
@@ -389,7 +391,7 @@ A pattern is compared with the path of each file inside the directory that you e
 
 `*` stands for any characters except `/`. `**` stands for any number of directories, and has to be a whole part of the path. At the end of a pattern, it stands for every file below. Upper and lower case are the same for all letters, so `É.pdf` also matches `é.pdf`.
 
-A pattern that starts with `/` is a regular expression of PHP. It can match any part of the path, so `/invoice-\d+/i` matches `2024/Invoice-7.pdf`. To match only at the start, begin with `^`. Without `i` at the end, upper and lower case differ. `i` alone covers only the letters `A` to `Z`. For all letters, use `iu`. This rule leaves out every file with `invoice-` and a number in its path:
+A pattern that starts with `/` is a regular expression of PHP. It can match any part of the path, so `/invoice-\d+/i` matches `2024/Invoice-7.pdf`. To match only at the start of the path, write `^` after the first `/`. Without `i` at the end, upper and lower case differ. `i` alone covers only the letters `A` to `Z`. For all letters, use `iu`. This rule leaves out every file with `invoice-` and a number in its path:
 
 ```yaml
 map:
@@ -418,15 +420,36 @@ The type of the file decides if the dummy can show the text:
 | Type                                                                                     | Dummy                                                       |
 |------------------------------------------------------------------------------------------|-------------------------------------------------------------|
 | `txt`, `html`, `csv`, `json`, `xml`, `yml`, `pdf`, `rtf`                                 | A small file with the text.                                 |
-| Office files such as `docx`, `xlsx` and `odt`                                            | A document with the text.                                   |
+| `docx`, `docm`, `dotx`, `xlsx`, `xlsm`, `xltx`, `pptx`, `pptm`, `potx`, `ppsx`           | An Office document with the text.                           |
+| `odt`, `ods`, `odp`, `odg`, `fodt`, `fods`, `fodp`, `fodg`                               | An OpenDocument file with the text.                         |
 | `zip`, `tar`, `gz`, `tar.gz`                                                             | An archive with the text in it.                             |
 | `png`, `jpg`, `gif`, `webp`, `avif`                                                      | An image of the same size, with the text if it fits. If PHP has no `gd` extension, a small image. |
 | `svg`, `svgz`                                                                            | A drawing of the same size, with the text.                  |
 | `doc`, `xls`, `ppt`, `7z`, `rar`, `xz`, `bz2`, `tar.xz`, `tar.bz2`                       | A valid file that always says `This is a dummy file.`       |
-| Audio and video, such as `mp3` and `mp4`                                                 | A short valid file without a text.                          |
+| `aac`, `flac`, `m4a`, `mp3`, `ogg`, `opus`, `wav`, `wma`                                 | A short valid audio file without a text.                    |
+| `3gp`, `avi`, `flv`, `mkv`, `mov`, `mp4`, `mpg`, `ogv`, `webm`, `wmv`                    | A short valid video without a text.                         |
 | Any other type                                                                           | An empty file.                                              |
 
 The text is plain text, so `<b>` in an HTML dummy shows as those 3 characters.
+
+### Extensions that share a type
+
+The type of a file comes from its extension, in upper or lower case. These extensions count as another type:
+
+| Extension              | Type      |
+|------------------------|-----------|
+| `log`, `md`, `text`    | `txt`     |
+| `htm`                  | `html`    |
+| `tsv`                  | `csv`     |
+| `yaml`                 | `yml`     |
+| `jpeg`, `jpe`, `jfif`  | `jpg`     |
+| `jar`                  | `zip`     |
+| `tgz`                  | `tar.gz`  |
+| `tbz`, `tbz2`          | `tar.bz2` |
+| `txz`                  | `tar.xz`  |
+| `oga`                  | `ogg`     |
+| `m4v`                  | `mp4`     |
+| `mpeg`                 | `mpg`     |
 
 ## What's next
 

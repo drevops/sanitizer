@@ -178,12 +178,14 @@ Follow these rules for every pull request:
 
 - Open the pull request against `main`.
 - Add tests with every feature and every bug fix. A test for a bug fix fails without the fix.
-- Make every check on the pull request pass. The `main` branch ruleset blocks the merge until they do.
+- Make every check on the pull request pass. The `main` branch ruleset blocks the merge until the linters, the tests, the PHAR build and the Codecov checks pass.
 
-The checks come from these workflows:
+The checks come from these places:
 
-- `Test PHP`
-- `Compare performance`, which runs when a change can affect the speed of the commands
+- The `Test PHP` workflow
+- Codecov, which compares the test coverage with `main`
+- The `Compare performance` workflow, which runs when a change can affect the speed of the commands
+- The `Benchmark` workflow, which runs when a pull request changes the benchmark
 
 To report a security issue, follow [`SECURITY.md`](SECURITY.md) instead of opening a pull request.
 
