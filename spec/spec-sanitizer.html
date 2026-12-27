@@ -405,7 +405,7 @@
 <header>
   <h1>Sanitizer</h1>
   <p class="doc-type">Technical specification</p>
-  <p class="subtitle">A standalone command line app that makes a sanitized copy of a site's database and files. 2026-12-26.</p>
+  <p class="subtitle">A standalone command-line app that makes a sanitized copy of a site's database and files. 2026-12-27.</p>
 </header>
 
 <nav class="toc">
@@ -429,14 +429,14 @@
 <h2 id="s-what">1. What it is</h2>
 <p class="lead">It takes the place of <code>mysqldump</code>. It reads a database without changing it, and replaces personal data while it writes the dump. It does the same for a files directory.</p>
 <ul>
-  <li><strong>The real data never touches the disk.</strong> There's no raw dump to clean up afterwards, and no second database to sanitize in.</li>
+  <li><strong>The real data never touches the disk.</strong> There's no raw dump to clean up afterward, and no second database to sanitize in.</li>
   <li><strong>It runs where the data is</strong>, inside a hosting environment, so real data doesn't have to leave Production.</li>
   <li><strong>It works for any MySQL or MariaDB site.</strong> What it knows about Drupal is a preset (section 8).</li>
 </ul>
 <h3 id="what-not">What it doesn't do</h3>
 <ul>
   <li>Change a database. To sanitize one that's already loaded, export it and load the result.</li>
-  <li>Upload, compress, schedule, or name copies. The caller does that.</li>
+  <li>Upload, compress, schedule or name copies. The caller does that.</li>
   <li>Promise that data is anonymous. It replaces what the rules name, and nothing else. A column without a rule is exported as it is.</li>
 </ul>
 
@@ -570,6 +570,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
 <ul>
   <li><strong>1 word is short for <code>mode</code>.</strong> It says nothing about columns: with <code>users_field_data: keep</code>, the preset's column rules still apply.</li>
   <li><strong>A map without <code>mode</code> doesn't change the mode.</strong> To get the rows of a table that the preset leaves empty, with 1 column replaced, write both: <code>watchdog: {mode: keep, columns: {hostname: setNull}}</code>.</li>
+  <li><strong>A view has only <code>keep</code> and <code>exclude</code>.</strong> Any other rule under its exact name is an error. A pattern with another rule leaves the view in the dump.</li>
   <li><strong>To export only some tables</strong>, leave out the rest: <code>'*': exclude</code>, with <code>mode: keep</code> for each table by its exact name.</li>
   <li><strong>The rows of a table depend only on its own entry.</strong> Rows in other tables that point to a missing row with a foreign key stay. The dump still loads, because it switches the checks off. <code>check db</code> lists these foreign keys. To leave such rows out too, give their table its own <code>where</code>, which can have a subquery.</li>
 </ul>
@@ -632,7 +633,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
   <li><strong>The random ones and the 2 for structured data need a text or binary column</strong>, except <code>randomizeNumber</code>, which works on numbers too. <code>jsonData</code> works on <code>JSON</code> columns.</li>
   <li><strong>A replacement has to fit its column.</strong> A <code>value</code> that is too long or out of range is an error before the dump. A <code>template</code> or <code>faker</code> result that is ends the run with an error, which names the column and not the value.</li>
   <li><strong>A generated column can't have a rule</strong>, because the server fills it from other columns. Put the rule on those.</li>
-  <li><strong><code>faker</code> refuses the formatters <code>file</code> and <code>image</code></strong>, which copy and download files, and the ones that don't return a text or a number, such as <code>dateTime</code>.</li>
+  <li><strong><code>faker</code> refuses some formatters:</strong> the ones that copy, download or create files or run a function, such as <code>file</code> and <code>image</code>, and the ones that don't return a text or a number, such as <code>dateTime</code>.</li>
 </ul>
 
 <h4 id="s-when">Rules for only some rows</h4>
@@ -994,7 +995,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
   </thead>
   <tbody>
     <tr><td><code>0</code></td><td>Complete</td></tr>
-    <tr><td><code>1</code></td><td>Failed: Drush, the connection, the disk, or the export</td></tr>
+    <tr><td><code>1</code></td><td>Failed: Drush, the connection, the disk or the export</td></tr>
     <tr><td><code>2</code></td><td>An option, the configuration, the target directory or the cache directory is wrong. Nothing was written or changed</td></tr>
     <tr><td>Over <code>128</code></td><td>Stopped by a signal, such as <code>130</code> for Ctrl-C</td></tr>
   </tbody>
@@ -1005,7 +1006,7 @@ sanitizer export db --profile=migration --database=old_site</pre>
   <li><strong>It ships as 1 PHAR file</strong>, <code>sanitizer.phar</code>, attached to each release of <a href="https://github.com/drevops/sanitizer">the <code>drevops/sanitizer</code> repository</a>.</li>
   <li><strong>The PHAR contains every library it uses</strong> and asks nothing of the project's <code>vendor</code> directory. So it runs next to any Drupal version, and needs no container.</li>
   <li><strong>PHP 8.4 or newer</strong>, with <code>pdo_mysql</code>, <code>phar</code> and <code>zlib</code>. It doesn't run on a host where PHP can't open PHAR files.</li>
-  <li><strong>Licence:</strong> GPL-3.0-or-later.</li>
+  <li><strong>License:</strong> GPL-3.0-or-later.</li>
 </ul>
 
 <h2 id="s-acceptance">11. When it's done</h2>

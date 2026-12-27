@@ -2,19 +2,23 @@
 
 This page lists every option, variable and exit code of the 4 commands. To learn how to use them, read [Export a database](export-database.md) and [Export files](export-files.md).
 
-An option on the command line wins over its variable. An empty variable counts as not set, and an empty option is an error.
+An option on the command line wins over its variable. An empty variable counts as not set, and an empty option, such as `--host=`, is an error. An unknown option or a missing argument ends the run with exit code 1, before anything is written.
 
 ## Options of every command
 
 All 4 commands have these options:
 
-| Option      | Variable            | Value                                                                                  |
-|-------------|---------------------|----------------------------------------------------------------------------------------|
-| `--config`  | `SANITIZER_CONFIG`  | The configuration file. Default: `sanitizer.yml` in the current directory.             |
-| `--profile` | `SANITIZER_PROFILE` | The profile to use. Default: `sanitizer.profile` in the configuration file.            |
-| `--quiet`   | None                | Hides the report and the warnings, and shows only errors.                              |
-| `--help`    | None                | Shows the arguments and options of the command.                                        |
-| `--version` | None                | Shows the version of Sanitizer.                                                        |
+| Option                 | Variable            | Value                                                                                 |
+|------------------------|---------------------|---------------------------------------------------------------------------------------|
+| `--config`             | `SANITIZER_CONFIG`  | The configuration file. Default: `sanitizer.yml` in the current directory.            |
+| `--profile`            | `SANITIZER_PROFILE` | The profile to use. Default: `sanitizer.profile` in the configuration file.           |
+| `--quiet`              | None                | Shows only errors. Hides the report, the warnings and the result of a check.          |
+| `--silent`             | None                | Hides errors too, so only the exit code shows the result.                             |
+| `--verbose`            | None                | Adds technical details to some errors, such as the one for an unknown option.         |
+| `--ansi`, `--no-ansi`  | None                | Turns the colors of messages on or off. Default: on if the terminal supports them.    |
+| `--no-interaction`     | None                | Has no effect, because the commands ask no questions.                                 |
+| `--help`               | None                | Shows the arguments and options of the command.                                       |
+| `--version`            | None                | Shows the version of Sanitizer.                                                       |
 
 ## `export db` and `check db`
 
@@ -32,8 +36,8 @@ sanitizer.phar check db [options]
 | `--socket`           | `SANITIZER_DB_SOCKET`           | The path of a Unix socket, in place of a host and a port.                                   |
 | `--user`             | `SANITIZER_DB_USER`             | The database user.                                                                          |
 | None                 | `SANITIZER_DB_PASSWORD`         | The password.                                                                               |
-| `--database`         | `SANITIZER_DB_DATABASE`         | The name of the database.                                                                   |
-| `--ssl-ca`           | `SANITIZER_DB_SSL_CA`           | The path of a CA certificate. Without it, a server on another machine gives a warning.      |
+| `--database`         | `SANITIZER_DB_DATABASE`         | The name of the database. Required if you set any other part of the connection.             |
+| `--ssl-ca`           | `SANITIZER_DB_SSL_CA`           | The path of a CA certificate. Without it, Sanitizer warns about a server on another machine. |
 | `--structure-tables` | `SANITIZER_DB_STRUCTURE_TABLES` | More tables to write without their rows. A comma-separated list of names, `*` allowed.      |
 | `--exclude-tables`   | `SANITIZER_DB_EXCLUDE_TABLES`   | More tables to leave out completely. A comma-separated list of names, `*` allowed.          |
 
@@ -62,13 +66,13 @@ The exit code of `export db` shows the result:
 sanitizer.phar export files [options] <source> [<directory>]
 ```
 
-`export files` writes the copy of `<source>` to `<directory>`, which has to be empty or new. Without `<directory>`, it writes a tar archive to standard output. It has these options:
+`export files` writes the copy of `<source>` to `<directory>`, which has to be empty or new. With neither `<directory>` nor `--in-place`, it writes a tar archive to standard output. It has these options:
 
 | Option        | Variable                   | Value                                                                                                     |
 |---------------|----------------------------|-----------------------------------------------------------------------------------------------------------|
 | `--exclude`   | `SANITIZER_FILES_EXCLUDE`  | More paths to leave out. A comma-separated list, `*` and `**` allowed.                                    |
-| `--cache-dir` | `SANITIZER_CACHE_DIR`      | The directory for generated dummies. Default: `$XDG_CACHE_HOME/sanitizer` or `~/.cache/sanitizer`.        |
-| `--in-place`  | `SANITIZER_FILES_IN_PLACE` | Replaces the files in `<source>` itself. The variable is `1` or `0`. `--no-in-place` turns the variable off. |
+| `--cache-dir` | `SANITIZER_CACHE_DIR`      | The directory for generated dummies. Default: `$XDG_CACHE_HOME/sanitizer`, or `~/.cache/sanitizer` without that variable.        |
+| `--in-place`  | `SANITIZER_FILES_IN_PLACE` | Replaces the files in `<source>` itself. The variable is `1` or `0`. `--no-in-place` wins over it. |
 
 The exit code shows the result:
 

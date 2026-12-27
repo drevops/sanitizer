@@ -104,6 +104,8 @@ To leave out more files than the profile does, use `--exclude`. It wins over eve
 ./sanitizer.phar export files --exclude='styles/**,**/*.zip' sites/default/files files-copy
 ```
 
+For a regular expression, or a path with a comma in it, write an `exclude` rule in `sanitizer.yml`.
+
 ## Write an archive
 
 Without a target directory, `export files` writes a tar archive to standard output. Use it to compress the copy or send it to another machine:
