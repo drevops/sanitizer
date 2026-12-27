@@ -34,6 +34,12 @@ class FilesTarget implements TargetInterface {
   protected const string CLEANUP_SCRIPT = '[ -f "./$2" ] || exit 0; find . ! -name . ! -name "$2" -prune -exec rm -rf -- {} + && rm -f -- "$2" && cd / && [ "$3" = new ] && rmdir -- "$1"';
 
   /**
+   * The type bits of a file mode, and their value for a directory.
+   */
+  protected const int TYPE_MASK = 0170000;
+  protected const int TYPE_DIRECTORY = 0040000;
+
+  /**
    * Absolute path to the directory, with links resolved.
    */
   protected string $target = '';
@@ -57,13 +63,6 @@ class FilesTarget implements TargetInterface {
    * The umask of the app, or NULL when the target isn't open.
    */
   protected ?int $umask = NULL;
-
-  /**
-   * The type bits of a file mode, and their value for a directory.
-   */
-  protected const int TYPE_MASK = 0170000;
-
-  protected const int TYPE_DIRECTORY = 0040000;
 
   /**
    * The status of the open target directory.

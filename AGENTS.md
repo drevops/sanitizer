@@ -541,7 +541,7 @@ Key workflows:
 - `.github/workflows/test-php.yml` - PHP testing
 - `.github/workflows/compare-performance.yml` - Compares the time and memory of a
   pull request with its base
-- `.github/workflows/release-php.yml` - Runs on a pushed version tag: checks it, then attaches the asset, its checksum and its provenance attestation to the draft release before the release is published
+- `.github/workflows/release-php.yml` - Runs on a pushed version tag: checks it, then attaches the asset, its checksum with a signature and its provenance attestation to the draft release before publishing it
   - Builds the PHAR to attach
 
 The `main` branch ruleset requires these checks by name:
