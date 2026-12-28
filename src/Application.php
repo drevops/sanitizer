@@ -9,6 +9,8 @@ use DrevOps\Sanitizer\Command\CheckFilesCommand;
 use DrevOps\Sanitizer\Command\ExportDbCommand;
 use DrevOps\Sanitizer\Command\ExportFilesCommand;
 use Symfony\Component\Console\Application as ConsoleApplication;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Exception\ExceptionInterface;
 use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -16,9 +18,15 @@ use Symfony\Component\Console\Output\OutputInterface;
 /**
  * Sanitizer console application.
  *
- * Supports command names of 2 words, such as "export db".
+ * Supports command names of 2 words, such as "export db". A wrong command name,
+ * option or argument ends the run with the exit code Command::INVALID.
  */
 class Application extends ConsoleApplication {
+
+  /**
+   * Whether the run has got to a command.
+   */
+  protected bool $hasCommand = FALSE;
 
   public function __construct(string $version = 'UNKNOWN') {
     parent::__construct('Sanitizer', $version);
@@ -28,6 +36,7 @@ class Application extends ConsoleApplication {
    * {@inheritdoc}
    */
   public function run(?InputInterface $input = NULL, ?OutputInterface $output = NULL): int {
+    $this->hasCommand = FALSE;
     $input ??= new ArgvInput();
 
     if ($input instanceof ArgvInput) {
@@ -38,6 +47,34 @@ class Application extends ConsoleApplication {
     }
 
     return parent::run($input, $output);
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function doRun(InputInterface $input, OutputInterface $output): int {
+    try {
+      $code = parent::doRun($input, $output);
+    }
+    catch (ExceptionInterface $exception) {
+      // The parent class uses the code of an exception as the exit code.
+      (new \ReflectionProperty(\Exception::class, 'code'))->setValue($exception, Command::INVALID);
+
+      throw $exception;
+    }
+
+    // For a name with 1 similar command, the parent class asks whether to run
+    // that command. It returns Command::FAILURE when the answer is no.
+    return $code === Command::FAILURE && !$this->hasCommand ? Command::INVALID : $code;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  protected function doRunCommand(Command $command, InputInterface $input, OutputInterface $output): int {
+    $this->hasCommand = TRUE;
+
+    return parent::doRunCommand($command, $input, $output);
   }
 
   /**

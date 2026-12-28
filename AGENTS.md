@@ -21,7 +21,8 @@ Multi-command CLI application structure:
 
 - **Entry point:** `bin/sanitizer`
 - **Application:** `src/Application.php` registers the commands and joins the 2
-  words of a command name, such as `export db`, before Symfony Console reads it
+  words of a command name, such as `export db`, before Symfony Console reads it.
+  It also turns every input error of Symfony Console into exit code 2
 - **Commands:** `src/Command/` directory
 
 ### Database export and check
