@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace DrevOps\Sanitizer\Tests\Benchmark;
 
-use DrevOps\Sanitizer\Application;
 use DrevOps\Sanitizer\Database\Dump\Column;
 use DrevOps\Sanitizer\Database\Dump\RowTransformer;
 use DrevOps\Sanitizer\Database\Dump\Table;
@@ -50,7 +49,8 @@ class ReplacementBench {
     // PHPBench turns this off, but the app runs with it.
     gc_enable();
 
-    $root = dirname((string) (new \ReflectionClass(Application::class))->getFileName(), 2);
+    // Another class would add code that the rules do not use to the memory.
+    $root = dirname((string) (new \ReflectionClass(RuleParser::class))->getFileName(), 4);
     /** @var array{tables: array<string, mixed>} $preset */
     $preset = Yaml::parseFile($root . '/resources/presets/drupal.yml');
     $table = new Table($parameters['table'], '', [new Column('uid', 'int', 'int unsigned'), new Column($parameters['column'], 'varchar', 'varchar(255)', TRUE, FALSE, 255)]);
