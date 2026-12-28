@@ -221,7 +221,7 @@ jobs:
   upload-coverage:
     name: Upload to Codecov, ${{ matrix.name }}
     needs: test-php
-    if: ${{ !cancelled() && !github.event.pull_request.head.repo.fork }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
 
     permissions:
@@ -266,12 +266,19 @@ jobs:
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
+      # GitHub gives no secrets to a fork. Codecov accepts coverage without a token
+      # from a fork of a public repository that it knows, so a copy of this
+      # repository still needs a token.
       - name: Upload coverage report to Codecov
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
-        if: env.CODECOV_TOKEN != '' && hashFiles('.logs/cobertura.xml') != ''
+        if: >-
+          hashFiles('.logs/cobertura.xml') != ''
+          && (env.CODECOV_TOKEN != '' || (github.repository == 'drevops/sanitizer' && github.event.pull_request.head.repo.fork))
         with:
           version: ${{ env.CODECOV_CLI_VERSION }}
           files: .logs/cobertura.xml
+          # The default plugins run programs that read files of the checkout.
+          plugins: noop
           fail_ci_if_error: true
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}

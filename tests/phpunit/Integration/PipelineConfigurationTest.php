@@ -93,6 +93,21 @@ final class PipelineConfigurationTest extends IntegrationTestCase {
     }
   }
 
+  public function testCoverageOfForkIsUploadedWithoutToken(): void {
+    $job = $this->readWorkflow('test-php')['upload-coverage'];
+    $steps = array_column($job['steps'], NULL, 'name');
+    $results = $steps['Upload test results to Codecov'];
+    $coverage = $steps['Upload coverage report to Codecov'];
+    $repository = $this->readJson('composer.json')['name'];
+
+    $this->assertSame('${{ !cancelled() }}', $job['if']);
+    $this->assertSame([], array_column($job['steps'], 'run'));
+    $this->assertSame("env.CODECOV_TOKEN != ''", $results['if']);
+    $this->assertSame("hashFiles('.logs/cobertura.xml') != '' && (env.CODECOV_TOKEN != '' || (github.repository == '" . $repository . "' && github.event.pull_request.head.repo.fork))", $coverage['if']);
+    $this->assertTrue($coverage['with']['fail_ci_if_error']);
+    $this->assertSame('noop', $coverage['with']['plugins']);
+  }
+
   public function testTagKeepsReleaseNotes(): void {
     $workflow = Yaml::parseFile(self::$root . '/.github/workflows/draft-release-notes.yml');
     $this->assertIsArray($workflow);

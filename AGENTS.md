@@ -455,6 +455,11 @@ Codecov, which combines them. Its matrix has the names of these jobs, so change 
 together. The `comment-coverage` job posts the coverage of the `MySQL 9.7` job as a
 comment on the pull request. Neither job runs code of the project, and the jobs that
 do have no secrets and only `contents: read`. Keep it that way.
+
+GitHub gives no secrets to a pull request from a fork, so its coverage is uploaded
+without a token. A failed upload fails the job, because the required Codecov checks
+then never report. The test results are uploaded only with a token.
+
 The `MySQL 9.7` job fails if the coverage is below 90%. To change the limit, set the
 `CI_CODE_COVERAGE_THRESHOLD` variable of the GitHub repository.
 
